@@ -181,6 +181,22 @@ paths in `c/dfl_det_path.c`) and to the plain MATLAB programs, with the same nam
   regime); the case strings `'SU'`, `'ST'` and `'DG'` take `opts.vol` with their start and detrending. A fixed start
   (`opts.g0 ~= 0`) is refused with more than one regime: the engine's paths of a fixed start are laid for a constant
   variance and persistence, and under regimes they fail or lose accuracy for starts of moderate size.
+  From six regimes on the same transform is computed by two sweeps over the regimes, with the design's own functionals
+  only (`c/dfl_det_step.c`, `dfdet_step`; the model `StepModel` of `src/DFDet_step.jl` of DFLimit.jl): the linear system
+  of the lead paper's section on the joint moment generating function (its differential equation) is solved backward
+  and forward by the 2 x 2 transfer matrix of each regime, and the covariance kernel of the functionals is the Green's
+  function of the two solutions. Its cost is linear in the number of regimes, where that of the model with a functional
+  per regime grows with its cube, so that a path with one regime per observation is practical; the two give the same
+  values to rounding (1e-13 in the distribution function), and the choice is automatic (`DFL_STEP_MIN` in
+  `c/dflimit.h`, `ltratio_mex('switch', 'step_min')`, `dfdet_step('min')`: 6, the threshold of DFLimit.jl; the seasonal
+  statistics keep the first model). `variance_profile(y, D, lags, residuals)` makes such a path from a series y for the
+  design D (`dfl_variance_profile` in C, `ltratio('profile', ...)` in the MEX folder; `variance_profile` of DFLimit.jl):
+  the squared residuals of the differences on the differenced trend functions, with the jumps of the trend functions
+  left in, and then on their own `lags` lags (the unit root imposed, `residuals = 'null'`, the default; `'level'` the
+  residuals of the regression with the lagged level, which estimate the same profile but make the test reject too
+  often), the observation after a jump taking the next one's value and the first `lags + 1` the mean of the first that
+  exist: the estimator of the lead paper's proposition "An estimated variance path", at which the regime calls give the
+  p-value of the t-ratio when the innovation variance changes in an unknown way.
 - **A normal component.** `opts.rho`: the limit rho tau_c0 + sqrt(1 - rho^2) Z, Z standard normal and independent of
   the t-ratio's limit tau_c0, which is the limit of the covariate-augmented t-ratio of Hansen (1995) at
   `c0 = cadf_c0(c, rho, R)` and of the t-ratio of the slope in a predictive regression with a regressor local to unity
@@ -207,7 +223,12 @@ measured again on November 28, 2026, on the 70-degree hyperbola, 1.5 times the 3
 break), F and f at one point by the lines 28 to 80 ms and by the mixture 70 to 530 ms at c0 = 0 (6.4 s with an
 intercept at c = -5, c0 = 5), a 5% quantile 69 to 381 ms; `hegy_t3_*` (single-threaded) F and f 0.09 to 0.15 ms on a
 cached contour and a 5% quantile 0.2 to 0.7 ms. On one thread these times are 2 to 4 times longer (`hegy_t3_*` the
-same).
+same). At the variance profile of the Treasury bill series of the lead paper's illustration (681 observations, one
+regime each, 19 lags; the four statistics of the illustration; November 30, 2026, warm, the same machine) the profile
+takes 0.2 ms, a first p-value from empty caches 0.17 to 0.27 s and each further one 2.6 to 8.2 ms in C on ten threads
+(0.16 to 0.30 s and 3.3 to 10.9 ms on four), and 0.9 to 1.7 s and 33 to 80 ms in the MATLAB programs; the model with a
+functional per regime took six to nine minutes there in the Julia engine with a thinned estimate of t_*, and in C its
+estimate of t_* alone would need some 60 GB.
 
 ```matlab
 V = volpath(0.3, [1 3]);                                        % the standard deviation triples at 30% of the sample
@@ -218,14 +239,17 @@ ltratio_icdf(0.05, 'SU', -5, struct('vol', V))                        % the stat
 ltratio_cdf(1.645, 'DU', 0, struct('rho', -0.95, 'c0', predictive_c0(0, -0.95)))   % the predictive regression
 dfdet_cdf(-2.5, dfdet_trend(1), -5, struct('rho', sqrt(0.6), 'c0', cadf_c0(-5, sqrt(0.6), sqrt(0.4))))
 hegy_t3_quantile(0.05, dfdet_trend(0))                          % the 5% critical value with seasonal dummies
+D = dfdet_perron('C', 0.5); V = variance_profile(y, D, 4);     % the variance profile of a series y, one regime per observation
+dfdet_cdf(tau, D, 0, struct('vol', V))                          % the p-value of the t-ratio tau at it
 ```
 
 The MEX file takes them too: `ltratio('cdf', x, cas, c, opts)` (and `'pdf'`, `'icdf'`) with `opts.vol` (a structure
 with the fields `breaks` and `omega`, as `volpath` makes it) and `opts.rho`, `ltratio('det', 't3cdf', D, x, c, opts)`
 (and `'t3pdf'`, `'t3icdf'`); with its folder ahead on the path the user-level routines hand such a call to the C
 router. `ext_test` checks the MATLAB programs against the reference values of the Julia engine
-(`matlab/validation/ext_ref.txt`) and, where the MEX file is found, against the C engine; `c/dfl_test_ext.c` checks the
-C engine against the same file.
+(`matlab/validation/ext_ref.txt`; for the regimes by two sweeps and the variance profile `matlab/validation/step_ref.txt`)
+and, where the MEX file is found, against the C engine; `c/dfl_test_ext.c` and `c/dfl_test_step.c` check the C engine
+against the same files.
 
 ## The rules of one evaluation
 
@@ -340,14 +364,16 @@ reference values of the Julia engine in `c/test/`:
 
 ```sh
 cd c
-for t in prim single gen fixed mom dbl app det kan ext; do ./dfl_test_$t test/${t}_ref.txt; done
+for t in prim single gen fixed mom dbl app det kan ext step; do ./dfl_test_$t test/${t}_ref.txt; done
 ./dfl_test_batch test/single_ref.txt    # the fixed node layouts against the adaptive rules
 ./dfl_test_vmath
 ./dfl_test_bounds
 ```
 
 Every program ends with a line that counts the checks and the failures (`dfl_test_fixed` also reads
-`test/contour_ref.txt`, the reference values of the contour integral; `dfl_test_bounds` has its reference values in
+`test/contour_ref.txt`, the reference values of the contour integral; `dfl_test_step` reads `test/tb3ms.txt`, the
+Treasury bill series of the lead paper's illustration, and checks the regimes by two sweeps against the model with a
+functional per regime as well; `dfl_test_bounds` has its reference values in
 the source: the points of the repairs of 0.5.0, where the line integral exceeds the bounds of the engine or, with a
 fixed start, climbed, and those of the upper tail above the unit root of November 23, 2026). The workflow "C engine" (`.github/workflows/c.yml`)
 runs the same tests on Linux, macOS and Windows, on a push that changes `c/`, on a tag `v*` and by hand.
@@ -356,8 +382,9 @@ The MATLAB programs: `ltratio_test` runs 337 checks in about seven minutes and r
 (`ltratio_test(true)` is the quick version, `ltratio_test(false, true)` raises an error on a failure); `dfx_test` checks
 the line integral against stored values of the Julia engine (`matlab/validation/python_exact_reference.json`); `kan_test` checks the devices of Bao and Kan against the values of
 DFLimit.jl in `matlab/validation/kan_ref.txt` (a copy of `c/test/kan_ref.txt`); `ext_test` checks the extensions of the
-limit against `matlab/validation/ext_ref.txt` (a copy of `c/test/ext_ref.txt`) and, where it finds the MEX file, against
-the C engine. Start
+limit against `matlab/validation/ext_ref.txt` (a copy of `c/test/ext_ref.txt`), the regimes by two sweeps and the
+variance profile against `matlab/validation/step_ref.txt` (a copy of `c/test/step_ref.txt`) and, where it finds the MEX
+file, against the C engine (1071 checks in about five minutes). Start
 MATLAB in a folder other than `matlab/`. With the folder of the MEX file ahead of `matlab/` on the path the same
 `ltratio_test` runs on the C engine, in about 35 seconds, which is the check of a built MEX file.
 
@@ -375,7 +402,9 @@ engine-merge or later) in the environment, and those of the devices of Bao and K
 `c/test/kan_ref.txt`, copied to `matlab/validation/kan_ref.txt`) and `c/test/prim_ref.txt` (the branch at the point) a
 DFLimit.jl with the module DFKan (commit c9fecd6 of its main branch or later), and the sections of the rules of one
 evaluation in `c/test/det_ref.jl` and `matlab/validation/det_ref.jl` a DFLimit.jl with those rules (commit d95305c or
-later). `c/test/dbl_ref.txt` and `c/test/contour_ref.txt` hold checked values (`verified = true`), against which the
+later), and those of the regimes by two sweeps and the variance profile (`c/test/step_ref.jl`, which writes
+`c/test/step_ref.txt`, copied to `matlab/validation/step_ref.txt`) a DFLimit.jl with `src/DFDet_step.jl` (branch
+order-n, commit 96d64e5, or later). `c/test/dbl_ref.txt` and `c/test/contour_ref.txt` hold checked values (`verified = true`), against which the
 tests compare the checked computation and, at looser tolerances, one evaluation.
 
 ## The C engine upstream of R and Python
@@ -383,7 +412,9 @@ tests compare the checked computation and, at looser tolerances, one evaluation.
 The C sources in `c/` are the upstream of the R package [`dflimit`](https://github.com/s-broda/dflimit) and of the
 Python package dflimit-py: each copies the engine sources of `c/` and `c/faddeeva/` (not the test programs, `c/test/`
 or `c/mex/`) into its own tree with its `tools/sync-engine.sh /path/to/dflimit-matlab` and records the commit it copied from. A change to the
-engine is made here, tested here, and then synced into the two packages. The Julia engine, of which the C engine is a
+engine is made here, tested here, and then synced into the two packages. (The scripts name the files they copy:
+`c/dfl_det_step.c`, the regimes by two sweeps and the variance profile, is new and has to be added to their lists and to
+the packages' builds.) The Julia engine, of which the C engine is a
 port, lives in the Julia package [`DFLimit.jl`](https://github.com/s-broda/DFLimit.jl), which also has the same
 functions with the same names and arguments.
 

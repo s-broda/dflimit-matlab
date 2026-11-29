@@ -64,6 +64,19 @@ ltratio('det', 'lincdf', ltratio('design', 'trend', 1), -0.5, -7.3, 0, struct('g
 ltratio('lincdf', -0.2639, -3.5, ltratio('design', 'trend', 0), -5, struct('start', 'stationary'))   % the linear form through a design
 ```
 
+The extensions of the limit take `opts.vol`, a volatility path (a structure with the fields `breaks` and `omega`, as
+`volpath` of the MATLAB programs makes it), and `opts.rho` (the README of the repository, "The extensions of the
+limit"). A path may have any number of regimes: from six on the C engine computes its transform by two sweeps over the
+regimes, at a cost linear in their number (`ltratio('switch', 'step_min')`, 6). `ltratio('profile', y, D, lags,
+residuals)` estimates the variance profile of a series y for the design D with one regime per observation
+(`dfl_variance_profile`; residuals `'null'`, the default, or `'level'`), a path for `opts.vol`:
+
+```matlab
+D = ltratio('design', 'perron', 'C', 0.5);
+V = ltratio('profile', y, D, 4);                      % the variance profile of the series y
+ltratio('cdf', tau, D, 0, struct('vol', V))           % the p-value of the t-ratio tau at it
+```
+
 The case `'DG'` is the GLS-detrended trend case of Elliott, Rothenberg and Stock (1996) at cbar = -13.5 (the DF-GLS
 tests of the companion paper): zero start, the single integral only, no moments, and no tail recomputation (far in the tails the values carry the single integral's absolute error).  `opts.method` is `'auto'`
 (the default), `'single'` or `'line'` (the line integral representation), `'double'` or `'conditional'` (the conditional integral
@@ -152,7 +165,7 @@ From the repository root, on macOS (Linux: `c++ -shared`, extension `mexa64`; ad
 ```sh
 mkdir -p build
 for f in dfl_special dfl_mgf dfl_single dfl_moments dfl_double dfl_gilpelaez dfl_api dfl_threads tables \
-         dfl_det_la dfl_det_design dfl_det_mgf dfl_det_path dfl_det_inner dfl_det_api dfl_det_paper2 dfl_det_route dfl_det_line dfl_det_tables dfl_kan dfl_det_kan dfl_det_ext; do
+         dfl_det_la dfl_det_design dfl_det_mgf dfl_det_path dfl_det_inner dfl_det_api dfl_det_paper2 dfl_det_route dfl_det_line dfl_det_tables dfl_kan dfl_det_kan dfl_det_ext dfl_det_step; do
   cc -std=c11 -O2 -c c/$f.c -o build/$f.o; done
 cc -std=c11 -O3 -c c/dfl_gen.c -o build/dfl_gen.o    # -O3: the l-rule of the fixed start is written to be vectorized
 cc -std=c11 -O3 -c c/dfl_batch.c -o build/dfl_batch.o    # (and the sums over the nodes of the fixed layouts)

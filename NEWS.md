@@ -1,5 +1,59 @@
 # News
 
+## Unreleased
+
+### Regimes at a cost linear in their number
+
+- **A second transform for volatility and persistence regimes**, ported from DFLimit.jl (branch order-n, `src/DFDet_step.jl`,
+  the model `StepModel`) to the C engine (`c/dfl_det_step.c`; the model, `det_step_model`, in `c/dfl_det_path.c` beside
+  the volatility model and in its cache), the MEX file and the plain MATLAB programs (`dfdet_step`). The model of 0.5.0
+  carries the value of the path at every regime date as a functional, so that one evaluation of the transform costs the
+  cube of the number of regimes and its estimate of t_* takes 128 quadrature nodes per regime; at 55 regimes the C engine
+  needs a 7000-node eigenvalue problem for it, and the MEX file took at most 64 regimes. The new model has the design's
+  own functionals only (three for a linear trend, six for a break in level and slope) and obtains their covariances from
+  two sweeps over the regimes: the linear system of the lead paper's section on the joint moment generating function (its
+  differential equation), solved backward from r = 1 and forward from r = 0 by the 2 x 2 transfer matrix of each regime,
+  with the covariance kernel as the Green's function of the two solutions, and t_* by a scan of D_V from zero. One
+  evaluation is linear in the number of regimes (0.65 ms in C and 2.1 ms in MATLAB at 681 regimes with a linear trend),
+  and a first p-value with one regime per observation, 681 regimes, takes 0.17 to 0.27 s in C (0.9 to 1.7 s in the MATLAB
+  programs), each further one 3 to 8 ms (33 to 80 ms).
+- **Chosen automatically; nothing in the interface changes.** The regime calls (`dfl_det_dist`, `dfl_det_quantile`, the
+  router's `dfl_engine_dist_ext`, `dfl_engine_icdf_ext`; `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf`, `ltratio_cdf`,
+  `ltratio_pdf`, `ltratio_icdf` with `opts.vol`; `ltratio('cdf', ...)` of the MEX folder) take the new model from six
+  regimes on (`DFL_STEP_MIN` in `c/dflimit.h`, `ltratio_mex('switch', 'step_min')`, `dfdet_step('min')`; the threshold of
+  DFLimit.jl, `STEP_MIN`) and the model of 0.5.0 below, whose values are unchanged bit for bit. Least squares detrending,
+  the statistic that detrends first, GLS detrending, a zero and a stationary start, and a c that changes with the regime
+  all take either route; the fixed start under regimes is refused as before; the seasonal statistics keep the model of
+  0.5.0. The two routes agree to 1e-13 in the distribution function and the density and to 1e-12 in the 5% points at 18
+  and 55 regimes (C: 5.5e-14, 3.3e-14 and 5.6e-13), and the C engine agrees with the Julia engine to 7e-14. A regime of
+  negligible variance does no harm by the new route (tested down to 1e-14 of its standard deviation); below six regimes,
+  where the model of 0.5.0 computes, a ratio of standard deviations beyond about 1e7 gives wrong values without a warning,
+  as before. The MEX gateway takes a volatility path of any number of regimes (it took at most 64).
+- **`dfl_variance_profile`** (new, `c/dflimit.h`), **`variance_profile(y, D, lags, residuals)`** (new, MATLAB) and
+  **`ltratio('profile', y, D, lags, residuals)`** (the MEX folder) estimate the variance path of a series with one regime
+  per observation, the rule of `variance_profile` of DFLimit.jl, so that `dfdet_cdf(tau, D, 0, struct('vol',
+  variance_profile(y, D, k)))` is the p-value of the t-ratio when the innovation variance changes in an unknown way: the
+  limit at the estimated profile of the lead paper's proposition "An estimated variance path". The unit root is imposed,
+  in two steps (`residuals = 'null'`, the default): the differences are regressed on the differenced trend functions,
+  with the jumps of the trend functions left in, and those residuals on their own `lags` lags; the squared residual of an
+  observation that follows a jump is that of the next observation, and the first `lags + 1` take the mean of the first
+  that exist. `residuals = 'level'` takes the residuals of the regression with the lagged level instead, which estimate the
+  same profile but make the test reject too often; it is there so that the comparison can be reproduced. A residual that is
+  zero is refused. In MATLAB the profile is computed by the C engine where the MEX folder is ahead on the path. Reference
+  values: the Treasury bill rate of the paper's illustration (`c/test/tb3ms.txt`, `matlab/validation/tb3ms.txt`):
+  p-values 0.392, 0.217, 0.021 and 0.019 for the linear trend, the break in level and slope, the break in the slope with
+  the statistic that detrends first and with GLS detrending.
+- **Tests.** `c/dfl_test_step.c` against `c/test/step_ref.txt` (written by the new `c/test/step_ref.jl` from DFLimit.jl
+  with `src/DFDet_step.jl`; the cases of its `test/extensions/order_n.jl` and `profile.jl`): the transform, t_*, the
+  distribution functions, densities and 5% points at 18 and 55 regimes, the two routes against each other there (at 55
+  regimes the model of 0.5.0 with the thinned Nystrom estimate of t_*, `DET_NYSTROM_M = 5`, as in the Julia test), the
+  choice of the model, 240 and 661 regimes of equal variance against the engine without regimes, a path of 400 regimes
+  against the same path written with 800, a regime of negligible variance, the checked computation and the router; the
+  profile against the Julia values, its p-values and 5% points at the Treasury bill series, its rule and its refusals: 820
+  comparisons. `matlab/ext_test.m` checks the MATLAB programs against `matlab/validation/step_ref.txt` (a copy), the two
+  routes at 18 regimes, and with the MEX file the C engine on the same lines. `c/build.sh` and the workflow "C engine"
+  build and run `dfl_test_step`; the new source file is in the build lists of the workflows and of `c/mex/README.md`.
+
 ## 0.5.0 (2026-11-27)
 
 ### The general engine and the automatic choice
