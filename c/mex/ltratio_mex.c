@@ -34,7 +34,9 @@
  *   n = ltratio_mex('threads'[, n])                                      the number of threads (sets it with n)
  *   v = ltratio_mex('switch', name[, v])                                 the switches of the quantile searches, 'mom_start'
  *                     (the start from the moments from jets, DFL_MOM_START) and 'dist2' (F and f from one pass of the general
- *                     engine's paths, DFL_DIST2): the value (1 on, the default; 0 the computation of before), set with v
+ *                     engine's paths, DFL_DIST2): the value (1 on, the default; 0 the computation of before), set with v; and
+ *                     'step_min', the number of regimes from which a volatility path takes the transform by two sweeps
+ *                     (DFL_STEP_MIN, 6; Inf turns it off, 2 takes it for every path)
  *   [r, n] = ltratio_mex('rule', what, ...)                              the rules of one evaluation: 'paths' fixed rank1 c c0
  *                     (dfl_det_path_region: 1 present, 2 thin, 3 inner, 4 outer, 5 fine, 6 finestep), 'contour' c c0 g0
  *                     (dfl_ctr_rule: r the nodes, n the factor of the outer step), 'conditional' model c c0 g0 stat
@@ -55,6 +57,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
+#include <limits.h>
 #ifdef DFLIMIT_STUB
 #include "mexstub.h"
 DFLIMIT_DEFINE_APIVERSION
@@ -176,8 +179,9 @@ static void det_design_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *pr
  * average with rho: dfl_det_dist, dfl_det_quantile), then [rule hfac n ntail], then the extensions of the limit [rho nreg
  * breaks(nreg - 1) omega(nreg) c(nreg)]: rho the normal component (NaN: 1), nreg the regimes of a volatility path (NaN or
  * 0: none), their break dates and standard deviations, and the c of the regimes (left out: the c of the call) */
-#define MEX_MAXREG 64
-static double VOLB[MEX_MAXREG], VOLO[MEX_MAXREG], VOLC[MEX_MAXREG];
+/* (the arrays of the path grow with the number of regimes: a path with one regime per observation, VARIANCE_PROFILE, has
+ * hundreds; they are kept between calls) */
+static double *VOLB, *VOLO, *VOLC; static int VOLCAP = 0;
 static dfl_vol VOLP;
 /* the extensions [rho nreg breaks omega c] from p (m values) into o */
 static void extopts(const double *p, int m, dfl_det_opts *o)
@@ -186,7 +190,14 @@ static void extopts(const double *p, int m, dfl_det_opts *o)
     if (m > 1 && !isnan(p[1]) && p[1] > 0) {
         int nreg = (int) p[1], rest = m - 2 - (2 * nreg - 1);
         const double *q = p + 2;
-        if (nreg != p[1] || nreg > MEX_MAXREG || !(rest == 0 || rest == nreg)) mexErrMsgIdAndTxt("ltratio:args", "the volatility path in the options: [nreg breaks(nreg - 1) omega(nreg) c(nreg)] after rho, nreg at most %d", MEX_MAXREG);
+        if (nreg != p[1] || !(rest == 0 || rest == nreg)) mexErrMsgIdAndTxt("ltratio:args", "the volatility path in the options: [nreg breaks(nreg - 1) omega(nreg) c(nreg)] after rho");
+        if (nreg > VOLCAP) {
+            int nc = nreg < 64 ? 64 : nreg;
+            double *b = realloc(VOLB, nc * sizeof(double)), *w = b ? realloc(VOLO, nc * sizeof(double)) : NULL, *c = w ? realloc(VOLC, nc * sizeof(double)) : NULL;
+            if (b) VOLB = b; if (w) VOLO = w; if (c) VOLC = c;
+            if (!b || !w || !c) mexErrMsgIdAndTxt("ltratio:engine", "out of memory");
+            VOLCAP = nc;
+        }
         for (int i = 0; i < nreg - 1; i++) VOLB[i] = q[i];
         for (int i = 0; i < nreg; i++) VOLO[i] = q[nreg - 1 + i];
         for (int i = 0; rest && i < nreg; i++) VOLC[i] = q[2 * nreg - 1 + i];
@@ -212,7 +223,9 @@ static dfl_det_opts detopts(const mxArray *a)
  *   'pticdf' p cbar method tol N umax | 'ptpower' cbar c level method tol N umax | 'ptenvelope' cs level method tol N umax |
  *   'coefgp' y c method tol N umax (coef_cdf_gp) | 'lmcdf' x c | 'lmicdf' p c | 'mzacdf' y c gls | 'mzaicdf' p c gls | 'msbcdf' x c
  *   gls | 'msbicdf' p c gls | 't3cdf' 't3pdf' x c | 't3icdf' p c x0 tol (the first seasonal t-ratio, dfl_hegy_t3: opts supplies
- *   c0, verified and the volatility path)
+ *   c0, verified and the volatility path) | 'profile' y lags residuals (0 null, the default, 1 level): [breaks, omega] =
+ *   ltratio_mex('det', 'profile', br, C, loc, first, y, lags, residuals), the variance profile of the series y with one regime
+ *   per observation (dfl_variance_profile; omega scaled as a volatility path has them)
  * (method of the point-optimal functions and coef_cdf_gp: 0 automatic, the single inversion of Bao and Kan up to c = 4 (5 for
  * coef_cdf_gp) and the fixed grid beyond or where N or umax is given; 5 the single inversion, 7 the fixed grid; their second
  * output the error estimates, NaN on the grid)
@@ -280,6 +293,14 @@ static void det_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         for (int k = 0; k < n && !rc; k++) rc = dfl_det_msb_quantile(&D, mxGetPr(xa)[k], SC(1, "c", 0.0), SC(2, "gls", -13.5), mxGetPr(plhs[0]) + k, err, sizeof err);
     } else if (!strcmp(what, "t3cdf") || !strcmp(what, "t3pdf")) { dfl_det_opts o = OPTS(2); plhs[0] = like(xa); rc = dfl_hegy_t3(what[2] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "c", 0.0), &o, mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "t3icdf")) { dfl_det_opts o = OPTS(4); plhs[0] = like(xa); rc = dfl_hegy_t3_quantile(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "x0", -2.0), SC(3, "tol", 1e-10), &o, mxGetPr(plhs[0]), err, sizeof err); }
+    else if (!strcmp(what, "profile")) {
+        /* (the variance profile of the series x for the design: the break dates and the scaled standard deviations of a path
+         * with one regime per observation, dfl_variance_profile) */
+        int lags = na > 1 && mxGetNumberOfElements(a[1]) > 0 ? intarg(a[1], "lags") : 0, res = na > 2 && mxGetNumberOfElements(a[2]) > 0 ? intarg(a[2], "residuals") : DFL_PROFILE_NULL;
+        plhs[0] = mxCreateDoubleMatrix(1, n > 1 ? n - 1 : 0, mxREAL); mxArray *om = mxCreateDoubleMatrix(1, n, mxREAL);
+        rc = dfl_variance_profile(n, mxGetPr(xa), &D, lags, res, mxGetPr(plhs[0]), mxGetPr(om), err, sizeof err);
+        if (nlhs > 1) plhs[1] = om;      /* (an array not returned is destroyed by MATLAB at the end of the call) */
+    }
     else mexErrMsgIdAndTxt("ltratio:args", "unknown function %s of the general engine", what);
 #undef OPTS
 #undef SC
@@ -424,8 +445,19 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (strcmp(op, "switch") == 0) {
         need(nrhs, 2, "ltratio_mex('switch', name[, value])");
         char nm[16]; if (!mxIsChar(prhs[1])) mexErrMsgIdAndTxt("ltratio:args", "the name of the switch must be a string"); mxGetString(prhs[1], nm, sizeof nm);
+        if (!strcmp(nm, "step_min")) {
+            /* (the number of regimes from which the regime calls take the transform by two sweeps, DFL_STEP_MIN: an integer of at
+             * least 2, Inf for INT_MAX, the route off) */
+            plhs[0] = mxCreateDoubleScalar(DFL_STEP_MIN == INT_MAX ? INFINITY : DFL_STEP_MIN);
+            if (nrhs > 2) {
+                double v = scalar(prhs[2], "value");
+                if (!(v >= 2 && (v == floor(v) || isinf(v)))) mexErrMsgIdAndTxt("ltratio:args", "step_min must be an integer of at least 2, or Inf (the transform by two sweeps off)");
+                DFL_STEP_MIN = isinf(v) || v >= INT_MAX ? INT_MAX : (int) v;      /* (the caches keep the two models apart) */
+            }
+            return;
+        }
         int *sw = !strcmp(nm, "mom_start") ? &DFL_MOM_START : !strcmp(nm, "dist2") ? &DFL_DIST2 : NULL;
-        if (!sw) mexErrMsgIdAndTxt("ltratio:args", "the switches are 'mom_start' and 'dist2'");
+        if (!sw) mexErrMsgIdAndTxt("ltratio:args", "the switches are 'mom_start', 'dist2' and 'step_min'");
         plhs[0] = mxCreateDoubleScalar(*sw);
         if (nrhs > 2) *sw = scalar(prhs[2], "value") != 0;
         return;

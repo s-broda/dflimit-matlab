@@ -19,9 +19,12 @@ function [theta,ld,mu,fx] = dfdet_mgf(Mo,c,t,light)
 %   the fields cf, H, w1, p1, w2, p2 and mt (the mean of L'(ell + g0 yb) under
 %   the tilt per unit g0); fx = [] otherwise.  DFDET_MGF(Mo,c,t,true) returns
 %   theta and ld only (and mu, fx empty), the zero-start parts of a fixed start.
+%   For a volatility model (DFDET_VOL) and for the model by two sweeps
+%   (DFDET_STEP) their transforms: log D_V(t) and the reciprocal roots.
 %
 %   See also DFDET_MODEL, DFDET_SIGMA, DFDET_DVAL.
 if nargin < 4, light = false; end
+if isfield(Mo,'step'), [theta,ld,mu] = step_parts(Mo,t,light); fx = []; return, end
 if isfield(Mo,'vm'), [theta,ld,mu] = vol_parts(Mo,t,light); fx = []; return, end
 P = Mo.P;
 theta = sqrt(complex(c*c - 2*t)); gam = (c + theta)/2;
@@ -118,6 +121,19 @@ function [thl,ld,mu] = vol_parts(VM,t,light)
 [th,gam,ex,S] = dfdet_vol('tilt',VM,t);
 M0 = eye(VM.N) - 2*((t*VM.B + diag(gam))*S);
 ld = ex + ldet(M0); thl = th(end); mu = [];
+if light, return, end
+X = M0\VM.Lx;
+H = 2*(VM.Dv.*(VM.Lx.'*(S*X)));
+mu = eig(H);
+end
+
+function [thl,ld,mu] = step_parts(VM,t,light)
+% the transform by two sweeps at t (mgfparts of a StepModel, DFDET_STEP): log D_V(t) = int c + log W + log det{I - 2 (t B -
+% b_1/2 E_11) Sigma} (the imaginary part not reduced) and the reciprocal roots mu, the eigenvalues of 2 Dv L' Sigma M0^{-1} L
+[S,lw,b1] = dfdet_step('sweeps',VM,t,false);
+Q0 = t*VM.B; Q0(1,1) = Q0(1,1) - b1/2;
+M0 = eye(VM.N) - 2*(Q0*S);
+ld = lw + VM.C1 + ldet(M0); thl = sqrt(complex(VM.c(end)^2 - 2*t*VM.om2(end))); mu = [];
 if light, return, end
 X = M0\VM.Lx;
 H = 2*(VM.Dv.*(VM.Lx.'*(S*X)));

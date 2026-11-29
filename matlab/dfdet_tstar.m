@@ -16,6 +16,7 @@ function [ts,mult] = dfdet_tstar(Mo,c)
 %   omega (t = (c^2 + omega^2)/2) for its first sign change or a double zero.
 %
 %   See also DFDET_MGF, DFDET_CPATH.
+if isfield(Mo,'step'), [ts,mult] = dfdet_step('tstar',Mo); return, end     % (the model by two sweeps: its scan from zero)
 if isfield(Mo,'vm'), [ts,mult] = vol_tstar(Mo); return, end
 if strcmp(Mo.start,'stationary') && c >= 0, error('dfdet:args','%s',dfdet_msg('stat_c')); end
 f = @(t) real(exp(ldv(Mo,c,t)));

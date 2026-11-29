@@ -22,12 +22,23 @@ function nfail = ext_test(strict)
 %   deterministic terms, the endpoints and the reflection of rho); and, where
 %   the MEX file ltratio_mex is found (the folder c/mex of the repository is
 %   appended to the path for the test), the MATLAB programs against the C
-%   engine, the regime variants included.  It prints each group
+%   engine, the regime variants included.  Then the regimes by two sweeps
+%   (DFDET_STEP, the transform whose cost is linear in the number of regimes)
+%   and the variance profile of a series (VARIANCE_PROFILE) against
+%   validation/step_ref.txt (written by c/test/step_ref.jl from DFLimit.jl;
+%   the cases of test/extensions/order_n.jl and profile.jl there): the
+%   transform, t_*, the distribution functions, densities and 5% points at 18
+%   and 55 regimes, the two routes against each other at 18 regimes, the
+%   choice of the model, many regimes of equal variance, a regime of
+%   negligible variance, the profile, its p-values and 5% points at the
+%   Treasury bill series of the lead paper's illustration
+%   (validation/tb3ms.txt), its rule and its refusals, and with the MEX file
+%   the C engine on the same lines.  It prints each group
 %   with its count and largest deviation and returns the number of failures;
 %   EXT_TEST(true) raises an error at the end when a check has failed.  (The
 %   second seasonal t-ratio and the F statistic are not part of the release
 %   0.5.0; their lines left the reference file on November 27, 2026.)
-%   About three minutes.
+%   About five minutes.
 %
 %   See also DFDET_TEST, VOLPATH, HEGY_T3_CDF.
 if nargin < 1 || isempty(strict), strict = false; end
@@ -348,6 +359,164 @@ chk('upperphi',CP.phi,70*pi/180,0,'the regime path of case 1 starts at 70 degree
 chk('upperphi',[dfdet_vol('startphi') dfdet_vol('hfac',1.5,'thin') dfdet_vol('hfac',1.5,'outer') dfdet_vol('hfac',1,'present') dfdet_vol('hfac',0.7,'given')],[70*pi/180 2 2 1 0.7],0,'the constants of the regime path');
 CP = dfdet_cpath(dfdet_startmodel(T1,-5,'zero',0,[]),-5);
 chk('upperphi',CP.phi,pi/4,0,'the engine''s path of trend(1) at c = -5 starts at 45 degrees');
+% ---------------------------------------------------------------------------------------------------------------------
+% the regimes by two sweeps (DFDET_STEP: the transform whose cost is linear in the number of regimes, from DFDET_STEP('min')
+% = 6 regimes on) and the variance profile of a series (VARIANCE_PROFILE), against the Julia engine (validation/step_ref.txt,
+% written by c/test/step_ref.jl from DFLimit.jl with src/DFDet_step.jl; the tags in its header) at 18 and 55 regimes, the
+% two routes against each other at 18 regimes (the model of DFDET_VOL, whose Nystrom estimate of t_* takes seconds there),
+% the choice of the model, the Treasury bill series of the lead paper's illustration (validation/tb3ms.txt) with the
+% p-values and 5% points at its profile, the rule and the refusals of the profile; and the MEX file where it is found
+SL = strsplit(strtrim(fileread(fullfile(here,'validation','step_ref.txt'))),newline);
+fid_ = fopen(fullfile(here,'validation','tb3ms.txt')); TBL = textscan(fid_,'%s','Delimiter','\n'); fclose(fid_);
+TBL = TBL{1}; TBL = TBL(~cellfun(@isempty,TBL) & ~strncmp(TBL,'#',1)); ytb = str2double(TBL);
+SD = {}; SP = {}; SS = {[] ytb []};
+for i = 1:numel(SL)
+    l = strtrim(SL{i}); if isempty(l) || l(1) == '#', continue, end
+    w = strsplit(l,' '); tag = w{1};
+    switch tag
+        case 'design'
+            id = str2double(w{2});
+            if strcmp(w{3},'trend'), SD{id} = dfdet_trend(str2double(w{4})); %#ok<AGROW>
+            else, q = str2double(w{5}); SD{id} = dfdet_perron(w{4},str2double(w(6:5+q))); end %#ok<AGROW>
+        case 'path'
+            id = str2double(w{2}); B = str2double(w{3});
+            SP{id} = volpath((1:B-1)/B,str2double(w(4:3+B))); %#ok<AGROW>
+        case 'series'
+            id = str2double(w{2}); n = str2double(w{3}); SS{id} = str2double(w(4:3+n)).'; %#ok<AGROW>
+        case {'sdval','sdlit','ststar','sval','squant'}
+            k0 = 2; fn = '';
+            if strcmp(tag,'sval'), fn = w{2}; k0 = 3; end
+            D = SD{str2double(w{k0})}; V = SP{str2double(w{k0+1})}; nc = str2double(w{k0+2}); c = str2double(w(k0+3:k0+2+nc)); k = k0 + 3 + nc;
+            st = str2double(w{k}); gl = str2double(w{k+1}); fi = str2double(w{k+2}); num = str2double(w(k+3:end));
+            if fi == 1, D = dfdet_detrend_first(D); end
+            stn = {'zero','fixed','stationary'}; stv = stn{st + 1};
+            if isnan(gl), glv = []; else, glv = gl; end
+            B = numel(V.om); w_ = sprintf('%s, %d regimes, c(1) = %g, start %s%s',D.name,B,c(1),stv,tern(isempty(glv),'',', GLS'));
+            if all(c == c(1)), cc = c(1); else, cc = c; end
+            o = struct('vol',V,'start',stv,'gls',glv);
+            switch tag
+                case {'sdval','sdlit'}
+                    SM = dfdet_step('model',D,V,c,stv,glv);
+                    d = dfdet_step('dval',SM,complex(num(1),num(2)),complex(num(3),num(4)),strcmp(tag,'sdlit'));
+                    chk(tag,abs(d - complex(num(5),num(6))),0,num(7),[w_ ': D(s,t)']);
+                    if B <= 18 && strcmp(tag,'sdval')
+                        VM = dfdet_vol('model',D,V,c,stv,0,glv); dv = dfdet_vol('dval',VM,complex(num(1),num(2)),complex(num(3),num(4)));
+                        chk('sroutes',abs(d - dv)/max(1,abs(dv)),0,tern(num(4) == 0 && num(3) > 0,1e-8,1e-9),[w_ ': D(s,t) by the two routes']);
+                    end
+                case 'ststar'
+                    SM = dfdet_step('model',D,V,c,stv,glv); [ts,m_] = dfdet_tstar(SM,min(c));
+                    chk('ststar',ts,num(1),num(2),[w_ ': t_*']); chk('ststar',m_,1,0,[w_ ': a simple zero']);
+                    if B <= 18
+                        VM = dfdet_vol('model',D,V,c,stv,0,glv);
+                        chk('sroutes',abs(dfdet_tstar(VM,min(c)) - ts)/ts,0,1e-10,[w_ ': t_* by the two routes']);
+                    end
+                case 'sval'
+                    c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
+                    o.c0 = c0;
+                    if strcmp(fn,'cdf'), v = dfdet_cdf(x,D,cc,o); else, v = dfdet_pdf(x,D,cc,o); end
+                    chk(['s' fn],v,ref,tol,w_);
+                    if B <= 18
+                        s0_ = dfdet_step('min'); dfdet_step('min',Inf);
+                        try
+                            if strcmp(fn,'cdf'), vv = dfdet_cdf(x,D,cc,o); else, vv = dfdet_pdf(x,D,cc,o); end
+                        catch ME_, vv = NaN(size(x)); fprintf('  (%s)\n',ME_.message); end
+                        dfdet_step('min',s0_);
+                        chk('sroutes',v,vv,1e-11,[w_ ': ' fn ' by the two routes']);
+                    end
+                    if hasmex, chk(['mexs' fn],v,mexdet(fn,D,x,c(1),[c0 st 0 gl 0 NaN NaN NaN NaN NaN NaN B V.lam(2:end-1) V.om c]),1e-12,w_); end
+                case 'squant'
+                    o.c0 = num(1); o.x0 = num(3);
+                    q = dfdet_icdf(num(2),D,cc,o);
+                    chk('squant',q,num(4),num(5),[w_ ': the 5% point']);
+                    if hasmex, chk('mexsquant',q,mexdet('icdf',D,num(2),c(1),{num(3),1e-10,[num(1) st 0 gl 0 NaN NaN NaN NaN NaN NaN B V.lam(2:end-1) V.om c]}),1e-9,w_); end
+            end
+        case 'prof'
+            sid = str2double(w{2}); D = SD{str2double(w{3})}; fi = str2double(w{4}); k = str2double(w{5}); rs = str2double(w{6}); n = str2double(w{7});
+            om = str2double(w(8:7+n)); tol = str2double(w{8+n});
+            if fi == 1, D = dfdet_detrend_first(D); end
+            rsn = {'null','level'};
+            w_ = sprintf('series %d (%d observations), %s, lags %d, residuals %s',sid,n,D.name,k,rsn{rs + 1});
+            Vp = variance_profile(SS{sid},D,k,rsn{rs + 1});
+            chk('profile',Vp.om,om,tol*max(abs(om)),w_);
+            chk('profile',[numel(Vp.om) Vp.lam(end) numel(Vp.lam)],[n 1 n + 1],0,[w_ ': one regime per observation']);
+            if hasmex
+                d_ = ltratio_croute('design',D); [b_,om_] = ltratio_mex('det','profile',d_{:},SS{sid},k,rs);
+                chk('mexprofile',[b_(:); om_(:)],[Vp.lam(2:end-1).'; Vp.om(:)],1e-12,w_);
+            end
+        case {'pval','pquant'}
+            q_ = strcmp(tag,'pquant');
+            sid = str2double(w{2}); D = SD{str2double(w{3})}; fi = str2double(w{4}); gl = str2double(w{5}); k = str2double(w{6}); rs = str2double(w{7});
+            num = str2double(w(8:end));
+            if fi == 1, D = dfdet_detrend_first(D); end
+            rsn = {'null','level'}; V = variance_profile(SS{sid},D,k,rsn{rs + 1});
+            o = struct('vol',V); if ~isnan(gl), o.gls = gl; end
+            w_ = sprintf('the Treasury bill series, %s%s, lags %d, residuals %s',D.name,tern(isnan(gl),'',', GLS'),k,rsn{rs + 1});
+            if q_
+                o.x0 = num(2); v = dfdet_icdf(num(1),D,0,o);
+                chk('pquant',v,num(3),num(4),[w_ ': the 5% point']);
+                if hasmex, chk('mexpquant',v,mexdet('icdf',D,num(1),0,{num(2),1e-10,[0 0 0 gl 0 NaN NaN NaN NaN NaN NaN numel(V.om) V.lam(2:end-1) V.om]}),1e-9,w_); end
+            else
+                v = dfdet_cdf(num(1),D,0,o);
+                chk('pval',v,num(2),num(3),[w_ ': the p-value']);
+                if hasmex, chk('mexpval',v,mexdet('cdf',D,num(1),0,[0 0 0 gl 0 NaN NaN NaN NaN NaN NaN numel(V.om) V.lam(2:end-1) V.om]),1e-12,w_); end
+            end
+    end
+end
+% the choice of the model (vol_args): the model of DFDET_VOL below six regimes and for the seasonal statistic, the model by
+% two sweeps from six on, with GLS detrending and a stationary start too; one regime the engine itself
+rp_ = @(B) volpath((1:B-1)/B,exp(1.3*sin(1.7*(1:B)) + 0.6*cos(0.37*(1:B).^2)));
+chk('schoice',dfdet_step('min'),6,0,'the threshold is 6');
+[VM,~] = dfdet_vol('args','f',T1,0,struct('vol',rp_(5)),'zero',0,[]); chk('schoice',isfield(VM,'step'),0,0,'5 regimes: the model with a functional per regime');
+[VM,~] = dfdet_vol('args','f',T1,0,struct('vol',rp_(6)),'zero',0,[]); chk('schoice',isfield(VM,'step'),1,0,'6 regimes: the model by two sweeps');
+[VM,~] = dfdet_vol('args','f',T1,0,struct('vol',rp_(40)),'zero',0,[],true); chk('schoice',isfield(VM,'step'),0,0,'40 regimes, dense (the seasonal statistic): the model with a functional per regime');
+[VM,~] = dfdet_vol('args','f',T1,-3,struct('vol',rp_(9)),'stationary',0,[]); chk('schoice',isfield(VM,'step'),1,0,'9 regimes, a stationary start: by two sweeps');
+[VM,~] = dfdet_vol('args','f',dfdet_perron('B',0.4),0,struct('vol',rp_(9)),'zero',0,-17); chk('schoice',isfield(VM,'step'),1,0,'9 regimes, GLS detrending: by two sweeps');
+dfdet_step('min',Inf); [VM,~] = dfdet_vol('args','f',T1,0,struct('vol',rp_(40)),'zero',0,[]); dfdet_step('min',6);
+chk('schoice',isfield(VM,'step'),0,0,'40 regimes with the threshold at Inf: the model with a functional per regime');
+chkerr('schoice',@() dfdet_cdf(-3,T1,-2,struct('vol',rp_(9),'start','fixed','g0',1)),'fixed start','9 regimes: a fixed start is refused');
+chkerr('schoice',@() dfdet_cdf(-3,T1,0,struct('vol',rp_(9),'start','stationary')),'c < 0','9 regimes: the stationary start needs c < 0 on the first regime');
+h1_ = hegy_t3_cdf(-3,T0,0,struct('vol',rp_(9))); dfdet_step('min',Inf); h2_ = hegy_t3_cdf(-3,T0,0,struct('vol',rp_(9))); dfdet_step('min',6);
+chk('schoice',h1_,h2_,0,'the seasonal t-ratio at 9 regimes: the same whatever the threshold');
+% many regimes of equal variance are the engine without regimes; a regime of negligible variance does no harm
+for B = [240 661]
+    V = volpath((1:B-1)/B);
+    chk('smany',dfdet_cdf(-3.41,T1,0,struct('vol',V)),dfdet_cdf(-3.41,T1,0,struct('method','paths')),1e-10,sprintf('trend(1), %d regimes of equal variance',B));
+    chk('smany',dfdet_cdf(-3.41,T1,-7,struct('vol',V,'start','stationary')),dfdet_cdf(-3.41,T1,-7,struct('start','stationary','method','paths')),1e-10,sprintf('trend(1), %d regimes of equal variance, stationary start',B));
+end
+om0 = exp(1.3*sin(1.7*(1:120)) + 0.6*cos(0.37*(1:120).^2));
+for pos = [37 49 120]
+    Fn = zeros(1,3); e_ = [1e-6 1e-8 1e-14];
+    for j = 1:3
+        om = om0; om(pos) = om(pos)*e_(j); lastwarn('');
+        Fn(j) = dfdet_cdf(-3.6,T1,0,struct('vol',volpath((1:119)/120,om)));
+        chk('snegl',double(~isempty(lastwarn)),0,0,sprintf('regime %d of 120 at %g of its standard deviation: no warning',pos,e_(j)));
+    end
+    chk('snegl',Fn(2:3),Fn(1),1e-9,sprintf('regime %d of 120 at 1e-8 and 1e-14 of its standard deviation against 1e-6',pos));
+end
+% the rule of the profile (validation/tb3ms.txt) and its refusals
+lamtb = 342/681; Vc = variance_profile(ytb,dfdet_perron('C',lamtb),19);
+chk('srule',[numel(ytb) ytb(1) ytb(end)],[681 1.47 3],0,'the Treasury bill series');
+chk('srule',Vc.om(343),Vc.om(344),0,'the observation after the break takes the next one''s');
+chk('srule',Vc.om(1:20),Vc.om(1),0,'the first 20 observations take one value');
+e2_ = Vc.om.^2; sh_ = sum(e2_(343:378))/sum(e2_);
+chk('srule',double(sh_ > 0.48 && sh_ < 0.52),1,0,'the 36 months from October 1979 carry half the variance');
+chk('srule',variance_profile(ytb,T1,19).om(343),2.572141545798,1e-9,'trend(1): observation 343 (the value of the package''s test)');
+chk('srule',variance_profile(ytb,dfdet_detrend_first(dfdet_perron('B',lamtb)),19).om,variance_profile(ytb,dfdet_perron('B',lamtb),19).om,0,'the statistic that detrends first has the trend functions of its design');
+yz_ = cumsum(sin(3.1*(1:60)) + 0.4*cos(0.7*(1:60).^2));
+chkerr('serr',@() variance_profile(yz_,T1,0,'ols'),'''null''','variance_profile, residuals ''ols''');
+chkerr('serr',@() variance_profile(yz_,T1,-1),'negative','variance_profile, lags -1');
+chkerr('serr',@() variance_profile([yz_ NaN],T1),'finite','variance_profile, a series with NaN');
+chkerr('serr',@() variance_profile(yz_(1:12),T1,4),'too few','variance_profile, 12 observations and 4 lags');
+chkerr('serr',@() variance_profile(1:40,T1),'zero','variance_profile, a series without noise');
+if hasmex
+    % the threshold of the C engine through the MEX file, and its two routes at 18 regimes
+    chk('mexschoice',ltratio_mex('switch','step_min'),6,0,'the C threshold is 6');
+    V = rp_(18); ov = [0 NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN 18 V.lam(2:end-1) V.om];
+    F1_ = mexdet('cdf',T1,[-5 -4 -3],0,ov); ltratio_mex('switch','step_min',Inf);
+    F2_ = mexdet('cdf',T1,[-5 -4 -3],0,ov); ltratio_mex('switch','step_min',6);
+    chk('mexschoice',F1_,F2_,1e-11,'the C engine at 18 regimes: the two routes');
+    chk('mexschoice',ltratio_mex('switch','step_min'),6,0,'the C threshold restored');
+end
 % the summary
 fprintf('%-12s %8s %8s %12s\n','group','values','failed','largest dev');
 ks = keys(G);
@@ -357,8 +526,9 @@ if strict && nfail > 0, error('ext_test:fail','ext_test: %d checks failed',nfail
 end
 
 function v = mexdet(fn,D,x,c,o)
+% (o the options vector, or a cell of the arguments after c that ends with it: x0, tol, opts for 'icdf')
 d = ltratio_croute('design',D);
-v = ltratio_mex('det',fn,d{:},x,c,o);
+if iscell(o), v = ltratio_mex('det',fn,d{:},x,c,o{:}); else, v = ltratio_mex('det',fn,d{:},x,c,o); end
 end
 function v = mexcase(fn,cas,x,c,c0,V)
 % a case string with a volatility path on the C router of the MEX file (as LTRATIO_EXT: the case as [model start g0],

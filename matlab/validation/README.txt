@@ -16,6 +16,12 @@ ext_ref.txt    the reference values of the extensions of the limit (volatility r
                the statistic that detrends first and a stationary start, a normal component, the seasonal
                statistics) of the Julia engine, written by dev/ext_ref.jl of DFLimit.jl (the same file as
                c/test/ext_ref.txt), read by ../ext_test.m
+step_ref.txt   the reference values of the regimes by two sweeps (the transform whose cost is linear in the number
+               of regimes, at 18 and 55 regimes) and of the variance profile of a series (variance_profile; its
+               p-values at the Treasury bill series) of the Julia engine, written by c/test/step_ref.jl (the same
+               file as c/test/step_ref.txt), read by ../ext_test.m
+tb3ms.txt      the three-month Treasury bill rate, April 1951 to December 2007 (681 monthly observations), the
+               series of the lead paper's illustration (the same file as c/test/tb3ms.txt), read by ../ext_test.m
 python_exact_reference.json   the twelve stored reference values of the Julia engine (computed
                on 31 October 2026), read by ../dfx_test.m
 tratio_legacy/ the limit computations of the earlier, combined version of the finite-sample

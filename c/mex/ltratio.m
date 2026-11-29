@@ -17,7 +17,16 @@ function varargout = ltratio(what,varargin)
 %   v = LTRATIO('switch',name[,v])     the switches of the quantile searches: 'mom_start' (the start from the moments
 %                                      from jets of Bao and Kan) and 'dist2' (F and f from one pass of the general
 %                                      engine's paths where the rule gives a Newton step's point to it); 1 (on, the
-%                                      default) or 0 (the computation of before), set with v
+%                                      default) or 0 (the computation of before), set with v; 'step_min', the number of
+%                                      regimes from which a volatility path takes the transform by two sweeps, whose
+%                                      cost is linear in the number of regimes (6; Inf turns it off, 2 takes it always)
+%   V = LTRATIO('profile',y,D,lags,residuals)   the variance profile of the series y for the design D, one regime per
+%                                      observation, as a volatility path for opts.vol (the fields breaks and omega,
+%                                      and lam, om as VOLPATH has them): the squared residuals of the differences on the
+%                                      differenced trend functions and then on their own lags lags (residuals 'null',
+%                                      the default, the unit root imposed; 'level' those of the regression with the
+%                                      lagged level), the estimator of the lead paper's proposition "An estimated
+%                                      variance path"; VARIANCE_PROFILE of the MATLAB programs, the same rule
 %   D = LTRATIO('design',kind,...)     a design of the general engine (any deterministic terms): kind 'trend' p,
 %                                      'perron' model lam ('A', 'B', 'C', breaks lam), 'ltrend' p, 'matrix' X [TB],
 %                                      'first' D (the statistic that detrends first), 'fun' f K [breaks]
@@ -139,6 +148,16 @@ if any(strcmpi(what,{'coefcdf','coefpdf','coeficdf','coefmom'}))   % the coeffic
     end
     if ~strcmpi(what,'coefmom'), v = reshape(v, size(x)); E = reshape(E, size(x)); end
     varargout{1} = v; varargout{2} = E; return
+end
+if strcmpi(what,'profile')                            % the variance profile of a series (dfl_variance_profile)
+    if nargin < 3, error('ltratio:args','usage: V = ltratio(''profile'', y, D, lags, residuals)'); end
+    y = varargin{1}; D = varargin{2};
+    lags = 0; if nargin > 3 && ~isempty(varargin{3}), lags = varargin{3}; end
+    res = 'null'; if nargin > 4 && ~isempty(varargin{4}), res = lower(char(varargin{4})); end
+    if ~any(strcmp(res,{'null','level'})), error('ltratio:args','variance_profile: residuals must be ''null'' (the unit root imposed) or ''level'' (the regression with the lagged level)'); end
+    if ~(isstruct(D) && isfield(D,'br')), error('ltratio:args','the design must be a structure made by ltratio(''design'', ...)'); end
+    [b,om] = ltratio_mex('det', 'profile', D.br, D.C, double(D.loc), double(D.first), double(y(:).'), double(lags), double(strcmp(res,'level')));
+    varargout{1} = struct('lam',[0 b 1],'om',om,'breaks',b,'omega',om); return
 end
 if strcmpi(what,'design')                             % a design of the general engine (dfl_design)
     if nargin < 2, error('ltratio:args','usage: D = ltratio(''design'', kind, ...)'); end

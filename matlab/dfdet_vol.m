@@ -34,10 +34,14 @@ function varargout = dfdet_vol(op,varargin)
 %   d = DFDET_VOL('dval',VM,s,t): D(s,t) = exp{sum_j (c_j + theta_j) L_j}
 %   det{I - 2 (s A + t B + Gamma) Sigma}, M(s,t) = e^{-s/2} D(s,t)^{-1/2}
 %   (with the stationary start the matrices of (ell, J(0))).
-%   [VM,c1] = DFDET_VOL('args',fn,D,c,opts,start,g0,gls): the checks of the
-%   arguments with opts.vol (vol_args of DFDet_vol.jl) and the model; VM = []
+%   [VM,c1] = DFDET_VOL('args',fn,D,c,opts,start,g0,gls,dense): the checks of
+%   the arguments with opts.vol (vol_args of DFDet_vol.jl) and the model; VM = []
 %   for one regime, which the engine itself computes at c1 with the start and
-%   the detrending of the call.  The variants: least squares detrending with
+%   the detrending of the call.  The model is this one below DFDET_STEP('min')
+%   regimes (6) and always with dense = true (the seasonal statistics), from
+%   there on the model by two sweeps over the regimes (DFDET_STEP), whose cost
+%   is linear in the number of regimes; the same statistic and the same values
+%   to rounding.  The variants: least squares detrending with
 %   a zero or a stationary start (that of the first regime), and with a zero
 %   start GLS detrending (opts.gls = cbar) and the statistic that detrends
 %   first (DFDET_DETREND_FIRST); a fixed start is refused with more than one
@@ -53,7 +57,7 @@ function varargout = dfdet_vol(op,varargin)
 %   designs) and hf otherwise (VOL_PHI, VOL_HFAC, start_phi and vol_hfac of
 %   DFDet_vol.jl; the reason in the comment of vol_consts).
 %
-%   See also VOLPATH, DFDET_CDF.
+%   See also VOLPATH, VARIANCE_PROFILE, DFDET_STEP, DFDET_CDF.
 switch op
     case 'startphi', varargout = {vol_consts()};
     case 'hfac'
@@ -186,6 +190,7 @@ end
 end
 
 function d = vol_dval(VM,s,t)
+if isfield(VM,'step'), d = dfdet_step('dval',VM,s,t); return, end     % (the model by two sweeps)
 [~,gam,ex,S] = vol_tilt(VM,complex(t));
 M = eye(VM.N) - 2*((s*VM.A + t*VM.B + diag(gam))*S);
 d = exp(ex)*det(M);
@@ -221,8 +226,11 @@ end
     end
 end
 
-function [VM,c1] = vol_args(fn,D,c,opts,start,g0,gls)
-% the checks of the arguments of the volatility extension (vol_args of DFDet_vol.jl, in its order) and its model
+function [VM,c1] = vol_args(fn,D,c,opts,start,g0,gls,dense)
+% the checks of the arguments of the volatility extension (vol_args of DFDet_vol.jl, in its order) and its model: the model
+% with a functional per regime below DFDET_STEP('min') regimes and always with dense = true (the seasonal statistics), the
+% model by two sweeps (DFDET_STEP) from there on
+if nargin < 8 || isempty(dense), dense = false; end
 V = opts.vol;
 if ~(isstruct(V) && isfield(V,'lam') && isfield(V,'om')), error('dfdet:args','%s: vol must be a volatility path, volpath(breaks, omega)',fn); end
 k = numel(V.om);
@@ -252,6 +260,7 @@ c1 = cr(1);
 if k == 1, VM = []; return, end
 if ~(zero0 || strcmp(start,'stationary')), error('dfdet:args','%s: %s',fn,dfdet_msg('vol_fixed')); end
 if zero0, st = 'zero'; else, st = 'stationary'; end
+if ~dense && k >= dfdet_step('min'), VM = dfdet_step('model',D,V,cr,st,gls); return, end
 VM = vol_model(D,V,cr,st,0,gls);
 end
 

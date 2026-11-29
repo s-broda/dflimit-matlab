@@ -175,14 +175,23 @@
 %                   vector of one value per regime (every c in [-480, 0]; least squares or GLS detrending, the
 %                   statistic that detrends first, a zero or a stationary start, that of the first regime; a
 %                   fixed start refused with more than one regime; the inversion on paths of the volatility
-%                   transform)
+%                   transform, from six regimes on by two sweeps over the regimes, at a cost linear in their
+%                   number, dfdet_step)
+%   variance_profile - the variance profile of a series estimated with one regime per observation, as a
+%                   volatility path: the p-value of the t-ratio when the variance changes in an unknown way
+%                   (the lead paper's proposition "An estimated variance path"; residuals 'null', the unit
+%                   root imposed, or 'level')
 %   cadf_c0, predictive_c0 - the local null values of the covariate-augmented t-ratio of Hansen (1995) and of
 %                   the t-ratio of the slope in a predictive regression, with opts.rho: the limit
 %                   rho tau_c0 + sqrt(1 - rho^2) Z (opts.method 'auto', 'lines' or 'mixture')
 %   hegy_t3_cdf, hegy_t3_pdf, hegy_t3_quantile - the first seasonal t-ratio of Hylleberg, Engle, Granger and
 %                   Yoo at a harmonic frequency, any design (the sum of the residues on the outer contour)
 %   dfdet_vol, dfdet_cov, dfdet_t3, dfdet_ext, ltratio_ext - their engines and dispatch
-%   ext_test      - the extensions against the Julia engine (validation/ext_ref.txt) and the MEX file
+%   dfdet_step    - the transform under regimes by two sweeps (the backward and the forward solution of the
+%                   paper's differential equation, the covariance kernel as their Green's function), taken from
+%                   six regimes on (dfdet_step('min')): a path with one regime per observation is practical
+%   ext_test      - the extensions against the Julia engine (validation/ext_ref.txt; the regimes by two
+%                   sweeps and the variance profile, validation/step_ref.txt) and the MEX file
 %   dfdet_prep    - the prepared design: the functionals ell, the matrices A, B of U + 1/2 and V - int J^2, the
 %                   roots and their signs (least squares, GLS, the point-optimal and the LM statistics)
 %   dfdet_model, dfdet_startmodel - the design with its start (the shift of the fixed start, the extended

@@ -26,7 +26,7 @@ function CP = t3_path(fn,D,c,opts)
 if ~(isstruct(D) && isfield(D,'br') && isfield(D,'C') && isfield(D,'detrend')), error('dfdet:args','dfdet: the design must be a structure built by dfdet_determ, dfdet_trend, dfdet_perron, ...'); end
 vol = []; if isfield(opts,'vol'), vol = opts.vol; end
 if ~isempty(vol)
-    [VM,c1] = dfdet_vol('args',fn,D,c,struct('vol',vol),'zero',0,[]);
+    [VM,c1] = dfdet_vol('args',fn,D,c,struct('vol',vol),'zero',0,[],true);     % (the seasonal statistics keep the model of DFDET_VOL)
     if ~isempty(VM), CP = dfdet_cpath(VM,min(VM.cr)); return, end
     c = c1;
 end
