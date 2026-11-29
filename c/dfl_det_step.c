@@ -80,10 +80,10 @@ static inline void step_chsh(cdouble z, cdouble *ch, cdouble *sh)
     *ch = CPX(ca * cb, sa * sb); *sh = CPX(sa * cb, ca * sb);
 }
 /* cosh(theta x) and sinh(theta x)/theta (x itself for |theta| < 1e-8: step_shc), ith = 1/theta */
-static inline void step_cs(cdouble th, cdouble ith, int small, double x, cdouble *ch, cdouble *shc)
+static inline void step_cs(cdouble th, cdouble ith, int th0, double x, cdouble *ch, cdouble *shc)
 {
     cdouble sh; step_chsh(cscale(x, th), ch, &sh);
-    *shc = small ? CPX(x, 0) : cmul(sh, ith);
+    *shc = th0 ? CPX(x, 0) : cmul(sh, ith);
 }
 /* the basis functions g_1..g_p of the prepared design at r on its piece j (step_g!) */
 static inline void step_g(double *g, const det_prep *P, int j, double r)
@@ -140,17 +140,17 @@ int det_step_sweeps(det_swork *W, cdouble t, int lit, cdouble *lwout, cdouble *b
     cdouble pp = DONE, x = b1; double L = 0;
     for (int k = K - 1; k >= 0; k--) {
         double c = W->cs[k], w2 = W->ws[k], h = W->hs[k], rR = W->rs[k] + h; int j = W->pcs[k];
-        cdouble th = W->ths[k], ith = DZERO, ch, shc; int small = cabs(th) < 1e-8;
-        if (!small) ith = cinv(th);
+        cdouble th = W->ths[k], ith = DZERO, ch, shc; int th0 = cabs(th) < 1e-8;
+        if (!th0) ith = cinv(th);
         cdouble fb = cadd(cscale(c, pp), cscale(w2, x));
         for (int q = 0; q < nq; q++) {
             double y = h * z[q];
-            step_cs(th, ith, small, y, &ch, &shc);
+            step_cs(th, ith, th0, y, &ch, &shc);
             cdouble v = cscale(h * w[q], csub(cmul(ch, pp), cmul(shc, fb)));
             step_g(g, P, j, rR - y);
             for (int i = 0; i < p; i++) T[i] = cadd(T[i], cscale(g[i], v));
         }
-        step_cs(th, ith, small, h, &ch, &shc);
+        step_cs(th, ith, th0, h, &ch, &shc);
         cdouble pn = csub(cmul(ch, pp), cmul(shc, fb)), xn = csub(cmul(ch, x), cmul(shc, csub(cmul(t2, pp), cscale(c, x))));
         double sc = dmax(cabs(pn), cabs(xn));
         pp = cdivr(pn, sc); x = cdivr(xn, sc); L += log(sc);
@@ -167,8 +167,8 @@ int det_step_sweeps(det_swork *W, cdouble t, int lit, cdouble *lwout, cdouble *b
     for (int k = 0; k < K; k++) {
         if (W->js[k] > 0) step_point(W, k, W->js[k], a, pf, L0, Wr);
         double c = W->cs[k], w2 = W->ws[k], h = W->hs[k], rl = W->rs[k]; int j = W->pcs[k];
-        cdouble th = W->ths[k], ith = DZERO, ch, shc; int small = cabs(th) < 1e-8;
-        if (!small) ith = cinv(th);
+        cdouble th = W->ths[k], ith = DZERO, ch, shc; int th0 = cabs(th) < 1e-8;
+        if (!th0) ith = cinv(th);
         cdouble fbk = cadd(cscale(c, W->pb[k]), cscale(w2, W->xb[k])), ff = cadd(cscale(c, pf), cscale(w2, xf));
         cdouble fac = cdiv(CPX(exp(a + W->Lb[k] - L0), 0), Wr);
         for (int q = 0; q <= nq; q++) {
@@ -176,13 +176,13 @@ int det_step_sweeps(det_swork *W, cdouble t, int lit, cdouble *lwout, cdouble *b
             for (int i = 0; i < p; i++) I1[i] = DZERO;
             for (int m = 0; m < nq; m++) {                        /* int_0^xq g F (scaled by e^a) */
                 double xm = xq * z[m];
-                step_cs(th, ith, small, xm, &ch, &shc);
+                step_cs(th, ith, th0, xm, &ch, &shc);
                 cdouble v = cscale(xq * w[m], cadd(cmul(ch, pf), cmul(shc, ff)));
                 step_g(g, P, j, rl + xm);
                 for (int i = 0; i < p; i++) I1[i] = cadd(I1[i], cscale(g[i], v));
             }
             if (q < nq) {
-                step_cs(th, ith, small, xq, &ch, &shc);
+                step_cs(th, ith, th0, xq, &ch, &shc);
                 cdouble wt = cmul(cscale(h * w[q], fac), cadd(cmul(ch, W->pb[k]), cmul(shc, fbk)));
                 step_g(g, P, j, rl + xq);
                 for (int i2 = 0; i2 < p; i2++) for (int i1 = 0; i1 <= i2; i1++) {
@@ -192,7 +192,7 @@ int det_step_sweeps(det_swork *W, cdouble t, int lit, cdouble *lwout, cdouble *b
                 }
             }
         }
-        step_cs(th, ith, small, h, &ch, &shc);
+        step_cs(th, ith, th0, h, &ch, &shc);
         cdouble pn = cadd(cmul(ch, pf), cmul(shc, ff)), xn = cadd(cmul(ch, xf), cmul(shc, csub(cmul(t2, pf), cscale(c, xf))));
         double sc = dmax(cabs(pn), cabs(xn));
         pf = cdivr(pn, sc); xf = cdivr(xn, sc); a += log(sc);
