@@ -120,7 +120,9 @@ static double *SER[8]; static int NSER[8];
 static int read_tb3ms(const char *ref, int sid)
 {
     char path[1024]; snprintf(path, sizeof path, "%s", ref);
-    char *sl = strrchr(path, '/'); if (sl) sl[1] = 0; else path[0] = 0;
+    char *sl = strrchr(path, '/'), *bs = strrchr(path, '\\');      /* either separator: the Windows job passes test\step_ref.txt */
+    if (bs && (!sl || bs > sl)) sl = bs;
+    if (sl) sl[1] = 0; else path[0] = 0;
     strncat(path, "tb3ms.txt", sizeof path - strlen(path) - 1);
     FILE *f = fopen(path, "r"); if (!f) { printf("FAIL no %s\n", path); return 1; }
     char line[256]; double *y = malloc(2000 * sizeof(double)); int n = 0;
