@@ -42,8 +42,10 @@
 - **Tests:** `matlab/par_test.m` (350 checks), `c/dfl_test_par.c` (162 cases), `c/test/par_guard.c` (the hand-over,
   forced), `c/mex/par_mex_check.m` (shipped in the MEX zip with `par_ref.txt`); the suites of the old engines call the
   `_old` functions, with no tolerance changed. A held-out comparison with Julia is in `matlab/validation/held/`.
-- **Not done:** the manual `doc/ltratio_manual.tex` still describes the interface of 0.5.0; GNU Octave untested; the
-  MEX file built and run on Apple silicon only.
+- **The manual** (`matlab/doc/ltratio_manual.pdf`) describes the new interface: a section on the form along parabolas
+  (the formula, the computation, the range, the guard and the check, the MEX route), the functions of before as
+  `*_old`, and the timings of the new method.
+- **Not done:** GNU Octave untested; the MEX file built and run on Apple silicon only.
 
 ### Regimes at a cost linear in their number
 
