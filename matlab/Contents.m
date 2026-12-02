@@ -268,8 +268,8 @@
 %                   the point-optimal statistic, the branch at the point of dfx_core) against the values of the
 %                   Julia package (validation/kan_ref.txt, the file c/test/kan_ref.txt of the C engine's test)
 %   par_test      - the formula along parabolas (dfdet_par and the six functions on it) against the Julia
-%                   package (validation/par_ref.txt, written by validation/par_ref.jl from DFLimit.jl, the branch
-%                   parabola-src), Psi itself, the refusals and the behaviour of the Julia tests; and the
+%                   package (validation/par_ref.txt, written by validation/par_ref.jl from DFLimit.jl,
+%                   version 0.6.0), Psi itself, the refusals and the behaviour of the Julia tests; and the
 %                   reference values of dfdet_test and ext_test by the new functions
 %   dfdet_test    - the general engine and the router against the Julia engine DFLimit.DFDet
 %                   (validation/det_ref.txt, written by validation/det_ref.jl), with a failure count

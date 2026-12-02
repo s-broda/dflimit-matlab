@@ -14,7 +14,7 @@ function varargout = dfdet_par(op,varargin)
 %   and Psi tabulated lazily in L = log|om| on Chebyshev leaves (the tables
 %   built where an argument needs them, an asymptotic fit above); a value is
 %   then one integral over y by a fixed rule.  Every rule and constant is that
-%   of src/DFPar.jl of DFLimit.jl (the branch parabola-src, 1 December 2026),
+%   of src/DFPar.jl of DFLimit.jl (version 0.6.0, 2 December 2026),
 %   which documents them; the MATLAB code evaluates the nodes of a whole
 %   stretch of a parabola at once instead of one at a time.
 %

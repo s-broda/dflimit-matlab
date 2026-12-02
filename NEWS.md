@@ -4,7 +4,7 @@
 
 ### One method for the t-ratio's distribution
 
-- **The form along parabolas** of the lead paper's inversion formula, ported from DFLimit.jl (branch parabola-src,
+- **The form along parabolas** of the lead paper's inversion formula, ported from DFLimit.jl (version 0.6.0,
   `src/DFPar.jl`) to the plain MATLAB programs (`matlab/dfdet_par.m`), the C engine (`c/dfl_par.c`, `c/dfl_par_api.c`)
   and the MEX front end (`c/mex/ltratio.m`): the characteristic function integrated along parabolas is tabulated once
   for a law, and every value is one integral of a fixed kernel. `ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf`,
