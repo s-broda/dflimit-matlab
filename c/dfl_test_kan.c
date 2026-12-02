@@ -147,7 +147,7 @@ static int general_line(FILE *f, const char *tag)
         dfl_design Dl = D;
         if (first) { if (dfl_design_detrend_first(&D, &Dl, err, sizeof err)) { printf("FAIL dline: %s\n", err); nfail++; dfl_design_free(&D); return 0; } }
         dfl_det_opts o; dfl_det_defaults(&o); o.start = st; o.method = DFL_DET_LINE;
-        rc = dfl_det_dist(2, &Dl, n, x, c, &o, got, err, sizeof err);
+        rc = dfl_det_dist_old(2, &Dl, n, x, c, &o, got, err, sizeof err);
         for (int k = 0; k < n; k++) {
             snprintf(what, sizeof what, "%s%s start %d c = %g x = %g: %.15g vs %.15g %s", first ? "detrend_first " : "", ds, st, c, x[k], got[k], v[k], rc ? err : "");
             check(tag, rc ? INFINITY : fabs(got[k] - v[k]), what);
@@ -206,7 +206,7 @@ static void selftests(void)
     rc = dfl_engine_coef_x(1, y, &DK, 20.5, 0.0, DFL_ENGINE_AUTO, NULL, v, e, err, sizeof err);
     SELF(!rc && isnan(e[0]), "coef_cdf at c = 20.5: the engines (estimate NaN)");
     io.method = DFL_METHOD_ENGINE;
-    rc = dfl_engine_coef_x(1, y, &DU, -5.0, 0.0, DFL_ENGINE_AUTO, &io, v, e, err, sizeof err) || dfl_engine_dist(2, 1, &x0, &DU, -5.0, -9.0, DFL_ENGINE_AUTO, 0, 0, w, err, sizeof err);
+    rc = dfl_engine_coef_x(1, y, &DU, -5.0, 0.0, DFL_ENGINE_AUTO, &io, v, e, err, sizeof err) || dfl_engine_dist_old(2, 1, &x0, &DU, -5.0, -9.0, DFL_ENGINE_AUTO, 0, 0, w, err, sizeof err);
     SELF(!rc && v[0] == w[0] && isnan(e[0]), "coef_cdf with method engine is the t-ratio at 0 with the null value c0 + y");
     rc = dfl_engine_coef_x(1, y, &DU, -5.0, 0.0, DFL_ENGINE_CLASSICAL, NULL, w + 1, e, err, sizeof err);
     SELF(!rc && w[1] == w[0], "coef_cdf with engine classical: the engines");

@@ -29,7 +29,7 @@ switch op
         [S,o,e] = spec_(cas,c,opts);
         if ltratio_croute('on')
             [spec,ev,cs] = mexargs_(cas,S,c,opts);
-            F = reshape(ltratio_mex('route',mode,e,spec{:},double(x),cs,double(o.c0),method_(opts),ev),size(x));
+            F = reshape(ltratio_mex('route',[mode '_old'],e,spec{:},double(x),cs,double(o.c0),method_(opts),ev),size(x));   % (the router's old functions)
         else
             F = dfdet_dist(x,S.D,c,o,mode);
             if strcmp(mode,'pdf'), F(F < 0) = 0; end
@@ -42,10 +42,10 @@ switch op
         tol = getf(opts,'tol',1e-10);
         if ltratio_croute('on')
             [spec,ev,cs] = mexargs_(cas,S,c,opts);
-            q = reshape(ltratio_mex('route','icdf',e,spec{:},double(p),cs,double(o.c0),double(tol),method_(opts),ev),size(p));
+            q = reshape(ltratio_mex('route','icdf_old',e,spec{:},double(p),cs,double(o.c0),double(tol),method_(opts),ev),size(p));
         else
             o.tol = tol;
-            q = dfdet_icdf(p,S.D,c,o);
+            q = dfdet_icdf_old(p,S.D,c,o);
         end
         varargout = {q,struct('engine','general')};
     otherwise

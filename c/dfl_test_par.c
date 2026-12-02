@@ -1,0 +1,393 @@
+/* dfl_test_par.c: the formula along parabolas (dfl_par.c, dfl_par_api.c) against the Julia branch (DFLimit.jl, src/DFPar.jl):
+ * the reference values of c/test/par_ref.txt, written by c/test/par_ref.jl (the public functions dist_cdf, dist_pdf,
+ * dist_quantile and ltratio_cdf, ltratio_pdf, ltratio_icdf at full precision, Psi itself, the refusals), and the behaviour
+ * of the interface: the refusal above c = 12, the removed engine and method, verified = 1, the guard's count, the point x*,
+ * a vector of points over the threads against the scalar calls, and the cache of laws.
+ * Agreement required: F within 1e-10, the density within 1e-10 max(1, |f|), the quantiles within 1e-9; Psi is reported
+ * (an intermediate check) and required within 1e-8 max(1, |Psi|).
+ *   ./dfl_test_par [ref file (default test/par_ref.txt)] [workers (default: the machine's)] */
+#include "dfl_par_int.h"
+
+static int NFAIL = 0;
+static void fail(const char *fmt, ...) { va_list ap; va_start(ap, fmt); printf("FAIL: "); vprintf(fmt, ap); printf("\n"); va_end(ap); NFAIL++; }
+
+/* ---- the cases of the reference ---- */
+typedef struct {
+    int id, kcase;                   /* kcase: a case string (the router) */
+    dfl_design D; int hasD;
+    double c, c0, gamma0, gls; int start;
+    int nreg; double br[256], om[256], cv[256]; int hasc;
+    dfl_vol vol;
+    dfl_spec S;
+    char name[64];
+} rcase;
+#define MAXC 400
+static rcase CS[MAXC]; static int NC = 0;
+static rcase *findc(int id) { for (int i = 0; i < NC; i++) if (CS[i].id == id) return &CS[i]; return NULL; }
+static int parse_design(char *tok, dfl_design *D, char *err, size_t errlen)
+{
+    if (!strncmp(tok, "first:", 6)) {
+        dfl_design B; if (parse_design(tok + 6, &B, err, errlen)) return 1;
+        int rc = dfl_design_detrend_first(&B, D, err, errlen); dfl_design_free(&B); return rc;
+    }
+    if (!strncmp(tok, "trend:", 6)) return dfl_design_trend(atoi(tok + 6), D, err, errlen);
+    if (!strncmp(tok, "perron", 6)) {
+        char m = tok[6]; char *p = tok + 8; int q = (int) strtol(p, &p, 10); double lam[16];
+        for (int i = 0; i < q; i++) { p++; lam[i] = strtod(p, &p); }
+        return dfl_design_perron(m, q, lam, D, err, errlen);
+    }
+    snprintf(err, errlen, "unknown design %s", tok); return 1;
+}
+typedef struct { char kind; int id; double x, v; } rval;
+static rval *RV; static int NRV = 0, CAPRV = 0;
+typedef struct { int id; double L; int sg; double vr, vi, dr, di; } rpsi;
+static rpsi *RP; static int NRP = 0, CAPRP = 0;
+typedef struct { char fn[16]; int id; double arg; char msg[1024]; } rref;
+static rref RR[64]; static int NRR = 0;
+typedef struct { int id, neng; } rneng;
+static rneng RN[400]; static int NRN = 0;
+typedef struct { int id, nz, r, ndirect, ne; double lam, Rt, taum; } rgrid;
+static rgrid RG[64]; static int NRG = 0;
+
+static int read_ref(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) { printf("cannot open %s\n", path); return 1; }
+    static char line[1 << 16];
+    char err[512];
+    while (fgets(line, sizeof line, f)) {
+        char *p = line, t = line[0];
+        if (t == 'C') {
+            rcase *C = &CS[NC++]; memset(C, 0, sizeof *C);
+            char tok[512]; int off;
+            sscanf(p + 2, "%d %511s %n", &C->id, tok, &off); p += 2 + off;
+            if (parse_design(tok, &C->D, err, sizeof err)) { printf("design %s: %s\n", tok, err); return 1; }
+            C->hasD = 1; snprintf(C->name, sizeof C->name, "%s", tok);
+            C->c = strtod(p, &p); C->c0 = strtod(p, &p); C->start = (int) strtol(p, &p, 10); C->gamma0 = strtod(p, &p); C->gls = strtod(p, &p);
+            C->nreg = (int) strtol(p, &p, 10);
+            if (C->nreg > 0) {
+                for (int i = 0; i < C->nreg - 1; i++) C->br[i] = strtod(p, &p);
+                for (int i = 0; i < C->nreg; i++) C->om[i] = strtod(p, &p);
+                C->hasc = (int) strtol(p, &p, 10);
+                if (C->hasc) for (int i = 0; i < C->nreg; i++) C->cv[i] = strtod(p, &p);
+                C->vol.nreg = C->nreg; C->vol.breaks = C->br; C->vol.omega = C->om; C->vol.c = C->hasc ? C->cv : NULL;
+                if (C->hasc) C->c = C->cv[0];
+            }
+        } else if (t == 'K') {
+            rcase *C = &CS[NC++]; memset(C, 0, sizeof *C);
+            char cas[8]; double g0;
+            sscanf(p + 2, "%d %7s %lf %lf %lf", &C->id, cas, &C->c, &C->c0, &g0);
+            C->kcase = 1; snprintf(C->name, sizeof C->name, "case %s", cas);
+            int model = cas[1] == 'K' ? 1 : cas[1] == 'U' ? 2 : cas[1] == 'T' ? 3 : 4;
+            if (!strcmp(cas, "DG")) model = 4;
+            C->S.D = NULL; C->S.model = model; C->S.start = cas[0] == 'S' ? DFL_START_STAT : DFL_START_ZERO; C->S.g0 = g0; C->S.gls = NAN;
+        } else if (t == 'F' || t == 'f' || t == 'Q') {
+            if (NRV == CAPRV) { CAPRV = CAPRV ? 2 * CAPRV : 4096; RV = realloc(RV, CAPRV * sizeof(rval)); }
+            rval *v = &RV[NRV++]; v->kind = t;
+            v->id = (int) strtol(p + 2, &p, 10); v->x = strtod(p, &p); v->v = strtod(p, &p);
+        } else if (t == 'P') {
+            if (NRP == CAPRP) { CAPRP = CAPRP ? 2 * CAPRP : 1024; RP = realloc(RP, CAPRP * sizeof(rpsi)); }
+            rpsi *v = &RP[NRP++];
+            v->id = (int) strtol(p + 2, &p, 10); v->L = strtod(p, &p); v->sg = (int) strtol(p, &p, 10);
+            v->vr = strtod(p, &p); v->vi = strtod(p, &p); v->dr = strtod(p, &p); v->di = strtod(p, &p);
+        } else if (t == 'R') {
+            rref *r = &RR[NRR++]; int off;
+            sscanf(p + 2, "%15s %d %lf %n", r->fn, &r->id, &r->arg, &off);
+            snprintf(r->msg, sizeof r->msg, "%s", p + 2 + off); r->msg[strcspn(r->msg, "\n")] = 0;
+        } else if (t == 'N') {
+            sscanf(p + 2, "%d %d", &RN[NRN].id, &RN[NRN].neng); NRN++;
+        } else if (t == 'G') {
+            rgrid *g = &RG[NRG++];
+            sscanf(p + 2, "%d %d %d %lf %lf %lf %d %d", &g->id, &g->nz, &g->r, &g->lam, &g->Rt, &g->taum, &g->ndirect, &g->ne);
+        }
+    }
+    fclose(f);
+    return 0;
+}
+static void opts_of(const rcase *C, dfl_det_opts *o)
+{
+    dfl_det_defaults(o);
+    o->c0 = C->c0; o->start = C->start; o->gamma0 = C->gamma0; o->gls = C->gls; o->vol = C->nreg > 0 ? &C->vol : NULL;
+}
+/* the values of a case: kind 'F' 'f' 'Q' at n points */
+static int eval(const rcase *C, char kind, int n, const double *x, double *out, char *err, size_t errlen)
+{
+    if (C->kcase) {
+        if (kind == 'Q') return dfl_engine_icdf_ext(n, x, &C->S, C->c, C->c0, 0, 0, NAN, NULL, 1.0, out, err, errlen);
+        return dfl_engine_dist_ext(kind == 'F' ? 2 : 1, n, x, &C->S, C->c, C->c0, 0, 0, 0, NULL, 1.0, out, err, errlen);
+    }
+    dfl_det_opts o; opts_of(C, &o);
+    if (kind == 'Q') return dfl_det_quantile(&C->D, n, x, C->c, NAN, NAN, &o, out, err, errlen);
+    return dfl_det_dist(kind == 'F' ? 2 : 1, &C->D, n, x, C->c, &o, out, err, errlen);
+}
+
+/* ---- the comparisons with Julia ---- */
+static double MAXD[3]; static char MAXW[3][160]; static int NNOISE = 0; static double MAXNOISE = 0;
+static void reference(void)
+{
+    char err[2048];
+    int nvals = 0, nbad = 0;
+    double *x = malloc(NRV * sizeof(double)), *v = malloc(NRV * sizeof(double)), *out = malloc(NRV * sizeof(double));
+    int *ix = malloc(NRV * sizeof(int));
+    for (int ci = 0; ci < NC; ci++) {
+        rcase *C = &CS[ci];
+        for (int kk = 0; kk < 3; kk++) {
+            char kind = "FfQ"[kk]; int n = 0;
+            for (int i = 0; i < NRV; i++) if (RV[i].id == C->id && RV[i].kind == kind) { x[n] = RV[i].x; v[n] = RV[i].v; ix[n++] = i; }
+            if (n == 0) continue;
+            det_warn_clear();
+            if (eval(C, kind, n, x, out, err, sizeof err)) { fail("case %d (%s, c = %g, c0 = %g): %c: %s", C->id, C->name, C->c, C->c0, kind, err); continue; }
+            for (int i = 0; i < n; i++) {
+                double d;
+                if (isinf(v[i]) || isinf(out[i]) || isnan(v[i]) || isnan(out[i])) d = (v[i] == out[i] || (isnan(v[i]) && isnan(out[i]))) ? 0 : INFINITY;
+                else d = fabs(out[i] - v[i]) / (kind == 'f' ? dmax(1.0, fabs(v[i])) : 1.0);
+                /* (the quantiles: 1e-9 max(1, |q|), the method's own stopping rule being relative, |dx| < 1e-11 max(1, |x|): far above
+                 * the unit root q reaches 1e5; the density: 1e-10 max(1, |f|), except inside the gap |x| < 0.1 of a fixed start with
+                 * |c gamma0| >= 25, where both engines return noise of order 1e-8 for a true density of 1e-40 (listed below)) */
+                if (kind == 'Q') d = fabs(out[i] - v[i]) / dmax(1.0, fabs(v[i]));
+                double tol = kind == 'Q' ? 1e-9 : 1e-10;
+                int noise = kind == 'f' && !C->kcase && C->start == 1 && fabs(C->c * C->gamma0) >= 25 && fabs(x[i]) < 0.1;
+                if (noise) { NNOISE++; if (d > MAXNOISE) MAXNOISE = d; if (d > 1e-10) printf("  noise exception: case %d (%s, c = %g, gamma0 = %g): f at %g: C %.6e, Julia %.6e, difference %.3g\n", C->id, C->name, C->c, C->gamma0, x[i], out[i], v[i], d); tol = 1e-9; }
+                nvals++;
+                if (!noise && d > MAXD[kk]) { MAXD[kk] = d; snprintf(MAXW[kk], sizeof MAXW[kk], "case %d (%s, c = %g, c0 = %g) at %g", C->id, C->name, C->c, C->c0, x[i]); }
+                if (!(d <= tol)) { nbad++; if (nbad <= 40) fail("case %d (%s, c = %g, c0 = %g, start %d, g0 %g): %c at %.17g: C %.17g, Julia %.17g, difference %.3g", C->id, C->name, C->c, C->c0, C->start, C->kcase ? C->S.g0 : C->gamma0, kind, x[i], out[i], v[i], d); }
+            }
+        }
+    }
+    printf("reference values: %d compared, %d beyond the tolerance; %d densities in the gap of fixed starts with |c gamma0| >= 25 (noise of 1e-8 in both engines), largest difference %.3g\n", nvals, nbad, NNOISE, MAXNOISE);
+    printf("  largest difference of F: %.3g (%s)\n  of f (relative to max(1, f)): %.3g (%s)\n  of the quantiles (relative to max(1, |q|)): %.3g (%s)\n", MAXD[0], MAXW[0], MAXD[1], MAXW[1], MAXD[2], MAXW[2]);
+    free(x); free(v); free(out); free(ix);
+}
+static void refusals(void)
+{
+    char err[2048];
+    for (int i = 0; i < NRR; i++) {
+        rref *r = &RR[i]; rcase *C = findc(r->id); double out;
+        int rc = eval(C, r->fn[0] == 'c' ? 'F' : r->fn[0] == 'p' ? 'f' : 'Q', 1, &r->arg, &out, err, sizeof err);
+        int needs12 = strstr(r->msg, "the distribution is computed for c <= 12") != NULL;
+        int needs3 = strstr(r->msg, "with a fixed start the distribution is computed for c <= 3") != NULL;
+        if (!rc) fail("refusal %d (%s, c = %g): C computes %g; Julia: %s", r->id, C->name, C->c, out, r->msg);
+        else if (needs12 && !strstr(err, "the distribution is computed for c <= 12")) fail("refusal %d: C refuses with another message: %s", r->id, err);
+        else if (needs3 && !strstr(err, "with a fixed start the distribution is computed for c <= 3")) fail("refusal %d: C refuses with another message: %s", r->id, err);
+        else printf("  refused (%s, c = %g): C: %s\n                          Julia: %.160s\n", C->name, C->c, err, r->msg);
+    }
+}
+static void psi_check(void)
+{
+    char err[512]; double mx = 0, mxr = 0; const char *wh = ""; static char whb[200];
+    int n = 0;
+    for (int ci = 0; ci < NC; ci++) {
+        rcase *C = &CS[ci]; int any = 0;
+        for (int i = 0; i < NRP; i++) if (RP[i].id == C->id) { any = 1; break; }
+        if (!any) continue;
+        par_args_t a = {C->c0, C->start, C->gamma0, C->gls, C->nreg > 0 ? &C->vol : NULL};
+        par_law *Q;
+        if (par_law_build(&C->D, C->c, &a, &Q, err, sizeof err)) { fail("Psi case %d: %s", C->id, err); continue; }
+        for (int g = 0; g < NRG; g++) if (RG[g].id == C->id) {
+            int nz, r, nd; double lam, Rt, taum; par_law_info(Q, &nz, &r, &lam, &Rt, &taum, &nd);
+            if (nz != RG[g].nz || r != RG[g].r || nd != RG[g].ndirect)
+                printf("  note: case %d (%s): the grid has %d nodes (Julia %d), %d transforms (Julia %d), r = %d (%d); Rt %.6g (%.6g), taum %.6g (%.6g)\n",
+                       C->id, C->name, nz, RG[g].nz, nd, RG[g].ndirect, r, RG[g].r, Rt, RG[g].Rt, taum, RG[g].taum);
+        }
+        double cmx = 0;
+        for (int i = 0; i < NRP; i++) if (RP[i].id == C->id) {
+            cdouble v, d; par_psid(Q, RP[i].L, RP[i].sg, &v, &d);
+            double e1 = cabs(csub(v, CPX(RP[i].vr, RP[i].vi))), e2 = cabs(csub(d, CPX(RP[i].dr, RP[i].di)));
+            double s1 = dmax(1.0, cabs(CPX(RP[i].vr, RP[i].vi))), s2 = dmax(1.0, cabs(CPX(RP[i].dr, RP[i].di)));
+            double e = dmax(e1 / s1, e2 / s2); n++;
+            cmx = dmax(cmx, e);
+            if (dmax(e1, e2) > mx) mx = dmax(e1, e2);
+            if (e > mxr) { mxr = e; snprintf(whb, sizeof whb, "case %d (%s, c = %g, c0 = %g) at L = %g, sg = %d", C->id, C->name, C->c, C->c0, RP[i].L, RP[i].sg); wh = whb; }
+            if (!(e <= 1e-8)) fail("Psi case %d (%s) at L = %g, sg = %d: C %.15g%+.15gi / %.15g%+.15gi, Julia %.15g%+.15gi / %.15g%+.15gi", C->id, C->name, RP[i].L, RP[i].sg,
+                                  creal(v), cimag(v), creal(d), cimag(d), RP[i].vr, RP[i].vi, RP[i].dr, RP[i].di);
+        }
+        printf("  Psi case %d (%s, c = %g, c0 = %g): largest relative difference %.3g\n", C->id, C->name, C->c, C->c0, cmx);
+        par_law_free(Q);
+    }
+    printf("Psi: %d values (Psi and dPsi/dL, or S and A), largest difference %.3g, relative to max(1, |.|) %.3g (%s)\n", n, mx, mxr, wh);
+}
+
+/* ---- the behaviour of the interface ---- */
+static int has(const char *s, const char *sub) { return s && strstr(s, sub) != NULL; }
+static void interface(void)
+{
+    char err[2048]; dfl_design T0, T1, Tm, PCd;
+    dfl_design_trend(0, &T0, err, sizeof err); dfl_design_trend(1, &T1, err, sizeof err); dfl_design_trend(-1, &Tm, err, sizeof err);
+    double lam5 = 0.5; dfl_design_perron('C', 1, &lam5, &PCd, err, sizeof err);
+    dfl_det_opts o; double out[256], o2[256];
+    /* the removed engine and method */
+    dfl_spec SU = {NULL, 2, 0, 0.0, NAN};
+    double x2 = -2.0, p5 = 0.05;
+    if (!dfl_engine_dist(2, 1, &x2, &SU, -5, 0, DFL_ENGINE_CLASSICAL, 0, 0, out, err, sizeof err) || !has(err, "engine was removed")) fail("engine classical not refused: %s", err);
+    if (!dfl_engine_dist(2, 1, &x2, &SU, -5, 0, 0, 2, 0, out, err, sizeof err) || !has(err, "method was removed")) fail("method 2 not refused: %s", err);
+    if (!dfl_engine_icdf(1, &p5, &SU, 0, 0, 0, 1, NAN, out, err, sizeof err) || !has(err, "method was removed")) fail("icdf method 1 not refused: %s", err);
+    dfl_det_defaults(&o); o.method = DFL_DET_PATHS;
+    if (!dfl_det_dist(2, &T0, 1, &x2, -5, &o, out, err, sizeof err) || !has(err, "method was removed")) fail("dist method paths not refused: %s", err);
+    if (!dfl_det_quantile(&T0, 1, &p5, -5, NAN, NAN, &o, out, err, sizeof err) || !has(err, "method was removed")) fail("quantile method paths not refused: %s", err);
+    dfl_det_defaults(&o); o.rule = DFL_RULE_PRESENT;
+    if (!dfl_det_dist(2, &T0, 1, &x2, -5, &o, out, err, sizeof err) || !has(err, "rule")) fail("rule without verified not refused: %s", err);
+    /* a fixed start (gamma0 != 0) above c = 3 is refused (PAR_CMAX_FIXED); c = 3, and gamma0 = 0 (the zero start), are computed */
+    {
+        const char *M3 = "with a fixed start the distribution is computed for c <= 3";
+        double x0 = 0.0; int nr = 0;
+        dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 0.5;
+        if (!dfl_det_dist(2, &T0, 1, &x2, 3.5, &o, out, err, sizeof err) || !has(err, M3)) fail("intercept c = 3.5 g0 = 0.5 not refused: %s", err); else nr++;
+        o.gamma0 = -1.0;
+        if (!dfl_det_dist(1, &T1, 1, &x0, 9.0, &o, out, err, sizeof err) || !has(err, M3)) fail("trend c = 9 g0 = -1 not refused: %s", err); else nr++;
+        o.gamma0 = 2.0;
+        if (!dfl_det_quantile(&Tm, 1, &p5, 4.0, NAN, NAN, &o, out, err, sizeof err) || !has(err, M3)) fail("quantile c = 4 g0 = 2 not refused: %s", err); else nr++;
+        dfl_spec DK1 = {NULL, 1, 1, 1.0, NAN};
+        if (!dfl_engine_dist(2, 1, &x0, &DK1, 5.0, 0, 0, 0, 0, out, err, sizeof err) || !has(err, M3) || !has(err, "ltratio_cdf")) fail("case DK c = 5 g0 = 1 not refused: %s", err); else nr++;
+        dfl_spec PC3 = {&PCd, 0, 1, 0.3, NAN};
+        if (!dfl_engine_dist(1, 1, &x0, &PC3, 6.0, 0, 0, 0, 0, out, err, sizeof err) || !has(err, M3)) fail("Perron C c = 6 g0 = 0.3 not refused: %s", err); else nr++;
+        dfl_spec DT15 = {NULL, 3, 1, 1.5, NAN};
+        if (!dfl_engine_icdf(1, &p5, &DT15, 3.01, 0, 0, 0, NAN, out, err, sizeof err) || !has(err, M3)) fail("quantile DT c = 3.01 g0 = 1.5 not refused: %s", err); else nr++;
+        dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 1.0; o.verified = 1;
+        if (!dfl_det_dist(2, &T0, 1, &x2, 5.0, &o, out, err, sizeof err) || !has(err, M3)) fail("verified, c = 5 g0 = 1 not refused by the limit: %s", err); else nr++;
+        dfl_spec DU15 = {NULL, 2, 1, 1.5, NAN};
+        double x5 = 0.5;
+        if (dfl_engine_dist(2, 1, &x5, &DU15, 3.0, 0, 0, 0, 0, out, err, sizeof err) || !isfinite(out[0])) fail("case DU c = 3 g0 = 1.5 not computed: %s", err);
+        dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 0.0;
+        if (dfl_det_dist(2, &T0, 1, &x2, 9.0, &o, out, err, sizeof err) || !isfinite(out[0])) fail("intercept c = 9 gamma0 = 0 not computed: %s", err);
+        else { dfl_det_defaults(&o); dfl_det_dist(2, &T0, 1, &x2, 9.0, &o, o2, err, sizeof err); if (out[0] != o2[0]) fail("gamma0 = 0 with start fixed is not the zero start: %.17g %.17g", out[0], o2[0]); }
+        dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 1.0;
+        if (dfl_det_dist_old(2, &T0, 1, &x2, 5.0, &o, out, err, sizeof err)) fail("the old function at c = 5 g0 = 1 refuses: %s", err);
+        printf("  a fixed start above c = 3: %d of 7 calls refused; c = 3 g0 = 1.5 and gamma0 = 0 at c = 9 computed; the old function keeps its range\n", nr);
+    }
+    /* (with rho != 1 the old engines with their method) */
+    double xr[3] = {-2.0, -1.0, 0.5}, r1[3], r2[3];
+    if (dfl_engine_dist_ext(2, 3, xr, &SU, -5, 0, 0, DFL_METHOD_MIXTURE, 0, NULL, 0.5, r1, err, sizeof err)) fail("rho 0.5, method mixture: %s", err);
+    else if (dfl_engine_dist_ext_old(2, 3, xr, &SU, -5, 0, 0, DFL_METHOD_MIXTURE, 0, NULL, 0.5, r2, err, sizeof err) || memcmp(r1, r2, sizeof r1)) fail("rho 0.5: not the old function's values");
+    else printf("  rho = 0.5 (method mixture) takes the old engines: %.15g %.15g %.15g\n", r1[0], r1[1], r1[2]);
+    /* verified = 1: agreeing (no warning, the formula's values), and no second evaluation */
+    double xv[3] = {-3.0, -2.0, -1.0}, F1[3], F2[3], Fo[3];
+    det_warn_clear();
+    if (dfl_engine_dist(2, 3, xv, &SU, -5, 0, 0, 0, 1, F1, err, sizeof err)) fail("verified DU: %s", err);
+    else {
+        const char *w = dfl_det_warning();
+        if (w) fail("verified DU warns: %s", w);
+        dfl_engine_dist(2, 3, xv, &SU, -5, 0, 0, 0, 0, F2, err, sizeof err);
+        if (memcmp(F1, F2, sizeof F1)) fail("verified DU: not the formula's values");
+        dfl_engine_dist_old(2, 3, xv, &SU, -5, 0, DFL_ENGINE_CLASSICAL, 0, 1, Fo, err, sizeof err);
+        double d = 0; for (int i = 0; i < 3; i++) d = dmax(d, fabs(F1[i] - Fo[i]));
+        printf("  verified = 1, case DU at c = -5: no warning; the formula and the classical engine's checked values differ by %.3g\n", d);
+        if (!(d < 1e-9)) fail("verified DU: differs from the classical engine by %g", d);
+    }
+    dfl_det_defaults(&o); o.verified = 1;
+    det_warn_clear();
+    if (dfl_det_dist(2, &PCd, 3, xv, -5, &o, F1, err, sizeof err)) fail("verified Perron C: %s", err);
+    else if (dfl_det_warning()) fail("verified Perron C warns: %s", dfl_det_warning());
+    dfl_det_defaults(&o); o.verified = 1; double q;
+    if (dfl_det_quantile(&T1, 1, &p5, -5, NAN, NAN, &o, &q, err, sizeof err)) fail("verified quantile: %s", err);
+    else { dfl_det_defaults(&o); double Fq; dfl_det_dist_old(2, &T1, 1, &q, -5, &o, &Fq, err, sizeof err); printf("  verified quantile, linear trend, c = -5: F_old(q) - 0.05 = %.3g\n", Fq - 0.05); if (!(fabs(Fq - 0.05) < 1e-9)) fail("verified quantile: F_old(q) - p = %g", Fq - 0.05); }
+    dfl_spec DK25 = {NULL, 1, 0, 2.5, NAN};
+    if (!dfl_engine_dist(2, 1, &x2, &DK25, 0, 0, 0, 0, 1, out, err, sizeof err) || !has(err, "no second evaluation")) fail("verified DK g0 = 2.5 not refused: %s", err);
+    else printf("  verified, case DK with g0 = 2.5: %s\n", err);
+    if (dfl_engine_dist(2, 1, &x2, &DK25, 0, 0, 0, 0, 0, out, err, sizeof err) || !isfinite(out[0])) fail("DK g0 = 2.5 one evaluation: %s", err);
+    /* the point x*: no deterministic terms, c0 = 2 (x* = -2, the density infinite there); with g0 = 1, x* = -2 sqrt 2 */
+    dfl_spec DK = {NULL, 1, 0, 0.0, NAN};
+    double xs6[6] = {-2.0 * (1 - 1e-3), -2.0, -2.0 * (1 + 1e-3), -4.0, -1.0, -0.05}, f6[6], F6[6], Fc;
+    dfl_det_defaults(&o); o.c0 = 2;
+    dfl_det_dist(1, &Tm, 6, xs6, 0, &o, f6, err, sizeof err); dfl_det_dist(2, &Tm, 6, xs6, 0, &o, F6, err, sizeof err);
+    if (!(f6[1] == INFINITY && isfinite(f6[0]) && isfinite(f6[2]) && isfinite(f6[3]))) fail("x*: the density %g %g %g", f6[0], f6[1], f6[2]);
+    double dF = 0; for (int i = 0; i < 6; i++) { dfl_engine_dist_old(2, 1, &xs6[i], &DK, 0, 2, DFL_ENGINE_CLASSICAL, 0, 0, &Fc, err, sizeof err); dF = dmax(dF, fabs(F6[i] - Fc)); }
+    printf("  x* (case DK, c0 = 2): the density Inf at -2, F within %.3g of the classical engine\n", dF);
+    if (!(dF < 1e-10)) fail("x*: F differs from the classical engine by %g", dF);
+    dfl_spec DK1 = {NULL, 1, 0, 1.0, NAN}; double xst = -2 * sqrt(2.0);
+    if (dfl_engine_dist(1, 1, &xst, &DK1, 0, 2, 0, 0, 0, out, err, sizeof err) || out[0] != INFINITY) fail("x* with g0 = 1: %g %s", out[0], err);
+    /* a vector of points over the threads: the scalar calls bit for bit */
+    double xs[200]; for (int i = 0; i < 200; i++) xs[i] = -4.0 + 5.0 * i / 199;
+    struct { dfl_design *D; double c; double c0; int start; } VC[3] = {{&T0, -5.0, 0, 0}, {&Tm, 0.0, 2.0, 0}, {&T1, -10.0, 0, 2}};
+    int nw = dfl_nworkers();
+    for (int k = 0; k < 3; k++) for (int kind = 1; kind <= 2; kind++) {
+        dfl_det_empty_caches();
+        dfl_det_defaults(&o); o.c0 = VC[k].c0; o.start = VC[k].start;
+        double *A = malloc(200 * sizeof(double)), *B = malloc(200 * sizeof(double));
+        dfl_det_dist(kind, VC[k].D, 200, xs, VC[k].c, &o, A, err, sizeof err);
+        for (int i = 0; i < 200; i++) dfl_det_dist(kind, VC[k].D, 1, &xs[i], VC[k].c, &o, &B[i], err, sizeof err);
+        if (memcmp(A, B, 200 * sizeof(double))) fail("vector against scalar calls (%d workers): case %d kind %d", nw, k, kind);
+        /* (and on one worker) */
+        dfl_det_empty_caches(); dfl_set_nworkers(1);
+        dfl_det_dist(kind, VC[k].D, 200, xs, VC[k].c, &o, B, err, sizeof err);
+        dfl_set_nworkers(nw);
+        if (memcmp(A, B, 200 * sizeof(double))) { double d = 0; for (int i = 0; i < 200; i++) d = dmax(d, fabs(A[i] - B[i])); fail("%d workers against one: case %d kind %d differ by %g", nw, k, kind, d); }
+        free(A); free(B);
+    }
+    printf("  a vector of 200 points on %d workers: the scalar calls and one worker bit for bit (3 laws, F and f)\n", nw);
+    /* the cache of laws */
+    dfl_det_empty_caches();
+    if (par_cache_size() != 0) fail("cache not empty after dfl_det_empty_caches");
+    dfl_spec DT = {NULL, 3, 0, 0.0, NAN}; double a, b;
+    dfl_engine_dist(2, 1, &x2, &DT, -7, 0, 0, 0, 0, &a, err, sizeof err);
+    if (par_cache_size() != 1) fail("cache: %d laws after one", par_cache_size());
+    dfl_engine_dist(2, 1, &x2, &DT, -7, 0, 0, 0, 0, &b, err, sizeof err);
+    if (a != b) fail("cache: the second value differs");
+    for (int k = 1; k <= 12; k++) dfl_engine_dist(2, 1, &x2, &DT, -k, 0, 0, 0, 0, &b, err, sizeof err);
+    if (par_cache_size() > 8) fail("cache: %d laws", par_cache_size());
+    dfl_det_empty_caches();
+    dfl_engine_dist(2, 1, &x2, &DT, -7, 0, 0, 0, 0, &b, err, sizeof err);
+    if (par_cache_size() != 1 || a != b) fail("cache: after emptying %d laws, value %s", par_cache_size(), a == b ? "same" : "differs");
+    printf("  the cache of laws: at most 8, emptied by dfl_det_empty_caches, the same values after\n");
+    /* a case string with a vector c (vol) is the design's */
+    double brk[2] = {0.3, 0.7}, om[3] = {1.0, 2.0, 0.5}, cv[3] = {-5.0, 0.0, -20.0}; dfl_vol V = {3, brk, om, cv};
+    double xq[4] = {-4.0, -2.5, -1.0, 0.5};
+    dfl_det_defaults(&o); o.vol = &V;
+    dfl_det_dist(2, &T0, 4, xq, -5, &o, out, err, sizeof err);
+    if (dfl_engine_dist_ext(2, 4, xq, &SU, -5, 0, 0, 0, 0, &V, 1.0, o2, err, sizeof err) || memcmp(out, o2, 4 * sizeof(double))) fail("vol: the case string's values differ from the design's: %s", err);
+    double dv = 0; dfl_det_dist_old(2, &T0, 4, xq, -5, &o, o2, err, sizeof err); for (int i = 0; i < 4; i++) dv = dmax(dv, fabs(out[i] - o2[i]));
+    printf("  a vector c (three regimes), intercept: the case string's values are the design's; the old general engine within %.3g\n", dv);
+    if (!(dv < 1e-10)) fail("vol: differs from the old general engine by %g", dv);
+    /* local power (the t-ratio through the formula) */
+    double cs[3] = {0.0, -5.0, -10.0}, pw[3];
+    dfl_det_defaults(&o);
+    if (dfl_det_local_power(&T0, 3, cs, 0.05, 0, &o, pw, err, sizeof err)) fail("local power: %s", err);
+    else printf("  local power of the 5%% test, intercept: %.12f %.12f %.12f\n", pw[0], pw[1], pw[2]);
+    /* points next to zero (the series about q = 0) and the non-finite ones */
+    double xz[9] = {0.0, -0.0, 1e-20, -1e-20, -1e-100, -1e-200, -5e-324, 5e-324, NAN}, Fz[9], fz[9];
+    double xi[3] = {-INFINITY, INFINITY, NAN}, Fi[3], fi[3];
+    dfl_det_defaults(&o);
+    if (dfl_det_dist(2, &T0, 9, xz, 1.0, &o, Fz, err, sizeof err) || dfl_det_dist(1, &T0, 9, xz, 1.0, &o, fz, err, sizeof err)) fail("x next to zero: %s", err);
+    else {
+        double d = 0; for (int i = 1; i < 8; i++) d = dmax(d, dmax(fabs(Fz[i] - Fz[0]), fabs(fz[i] - fz[0])));
+        printf("  x next to zero (intercept, c = 1): F(0) = %.15g, f(0) = %.15g, the values at +-1e-20 .. +-5e-324 within %.3g; NaN at NaN: %s\n", Fz[0], fz[0], d, isnan(Fz[8]) && isnan(fz[8]) ? "yes" : "NO");
+        if (!(d < 1e-12) || !isnan(Fz[8])) fail("x next to zero: %g", d);
+    }
+    dfl_det_dist(2, &T0, 3, xi, -5, &o, Fi, err, sizeof err); dfl_det_dist(1, &T0, 3, xi, -5, &o, fi, err, sizeof err);
+    if (!(Fi[0] == 0 && Fi[1] == 1 && isnan(Fi[2]) && fi[0] == 0 && fi[1] == 0 && isnan(fi[2]))) fail("non-finite x: %g %g %g / %g %g %g", Fi[0], Fi[1], Fi[2], fi[0], fi[1], fi[2]);
+    dfl_design_free(&T0); dfl_design_free(&T1); dfl_design_free(&Tm); dfl_design_free(&PCd);
+}
+
+int main(int argc, char **argv)
+{
+    const char *path = argc > 1 ? argv[1] : "test/par_ref.txt";
+    if (argc > 2) dfl_set_nworkers(atoi(argv[2]));
+    printf("dfl_test_par: %d workers\n", dfl_nworkers());
+    if (read_ref(path)) return 2;
+    printf("%d cases, %d values, %d values of Psi, %d refusals\n", NC, NRV, NRP, NRR);
+    double t0 = dfl_wtime();
+    psi_check();
+    printf("(Psi: %.1f s)\n", dfl_wtime() - t0); t0 = dfl_wtime();
+    reference();
+    printf("(reference values: %.1f s)\n", dfl_wtime() - t0);
+    /* (the guard's count of values handed on: every reference law again, its F, f and quantiles in Julia's order) */
+    int nn = 0, nmis = 0;
+    for (int i = 0; i < NRN; i++) {
+        rcase *C = findc(RN[i].id); char err[1024];
+        if (!C || C->kcase) continue;
+        dfl_det_empty_caches();
+        double x[1200], out[1200];
+        for (int kk = 0; kk < 3; kk++) {
+            int n = 0; char kind = "FfQ"[kk];
+            for (int j = 0; j < NRV && n < 1200; j++) if (RV[j].id == C->id && RV[j].kind == kind) x[n++] = RV[j].x;
+            if (n) eval(C, kind, n, x, out, err, sizeof err);
+        }
+        par_args_t a = {C->c0, C->start, C->gamma0, C->gls, C->nreg > 0 ? &C->vol : NULL};
+        int ne = par_cache_neng(&C->D, C->c, &a); nn++;
+        if (ne != RN[i].neng) { nmis++; fail("case %d (%s, c = %g): the guard handed on %d values, Julia %d", C->id, C->name, C->c, ne, RN[i].neng); }
+    }
+    printf("the guard: %d laws, the count of values handed on as in Julia in %d\n", nn, nn - nmis);
+    refusals();
+    interface();
+    printf("%s: %d failures\n", NFAIL ? "FAILED" : "PASSED", NFAIL);
+    return NFAIL ? 1 : 0;
+}

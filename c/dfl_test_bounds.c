@@ -59,7 +59,7 @@ static void refused(const char *lbl, int kind, int model, double c, double c0, d
 static double rdist(int eng, int kind, int model, bool stat, double c, double x)
 {
     double v = NAN; char err[1024] = ""; int rc;
-    if (eng == 0) { dfl_spec S = {NULL, model, stat ? DFL_START_STAT : DFL_START_ZERO, 0, NAN}; rc = dfl_engine_dist(kind, 1, &x, &S, c, 0, DFL_ENGINE_AUTO, 0, 0, &v, err, sizeof err); }
+    if (eng == 0) { dfl_spec S = {NULL, model, stat ? DFL_START_STAT : DFL_START_ZERO, 0, NAN}; rc = dfl_engine_dist_old(kind, 1, &x, &S, c, 0, DFL_ENGINE_AUTO, 0, 0, &v, err, sizeof err); }
     else rc = dfl_dist(kind, 1, &x, model, c, 0, 0, stat, 0, NULL, NULL, &v, NULL, err, sizeof err);
     if (rc) { printf("     (model %d stat %d c %g x %.17g: rc %d, %s)\n", model, stat, c, x, rc, err); return NAN; }
     return v;
@@ -68,7 +68,7 @@ static double rdist(int eng, int kind, int model, bool stat, double c, double x)
 static double rpaths(int method, int kind, int model, double c, double x)
 {
     double v = NAN; char err[1024] = ""; dfl_spec S = {NULL, model, DFL_START_ZERO, 0, NAN};
-    int rc = dfl_engine_dist(kind, 1, &x, &S, c, 0, method ? DFL_ENGINE_GENERAL : DFL_ENGINE_AUTO, method, 0, &v, err, sizeof err);
+    int rc = dfl_engine_dist_old(kind, 1, &x, &S, c, 0, method ? DFL_ENGINE_GENERAL : DFL_ENGINE_AUTO, method, 0, &v, err, sizeof err);
     if (rc) { printf("     (model %d c %g x %.17g method %d: rc %d, %s)\n", model, c, x, method, rc, err); return NAN; }
     return v;
 }
@@ -164,7 +164,7 @@ int main(void)
     {   /* the general engine (cases DK, c = 10, c0 = 9: the line cut to the rate with c0; was 0.6372, 0.99735, 1.0000000112) */
         dfl_design D; char err[1024] = ""; double xs[3] = {1e3, 3e3, 1e4}, v[3], r[3] = {0.636120922790, 0.993550212928, 1.0};
         dfl_det_opts o; dfl_det_defaults(&o); o.c0 = 9;
-        int rc = dfl_design_trend(-1, &D, err, sizeof err) || dfl_det_dist(2, &D, 3, xs, 10, &o, v, err, sizeof err);
+        int rc = dfl_design_trend(-1, &D, err, sizeof err) || dfl_det_dist_old(2, &D, 3, xs, 10, &o, v, err, sizeof err);
         double e = 0; for (int k = 0; k < 3; k++) e = fmax(e, fabs(v[k] - r[k]));
         nchk++;
         if (rc || !(e < 1e-10)) { nfail++; printf("FAIL the general engine, DK c = 10 c0 = 9: rc %d (%s), worst difference %.1e\n", rc, err, e); }
@@ -197,7 +197,7 @@ int main(void)
         {   /* (the general engine's line integral at the same ulps) */
             dfl_design D; char err[1024] = ""; double xs[2] = {nextafter(-7.8125, INFINITY), nextafter(nextafter(-7.8125, INFINITY), INFINITY)}, v[2] = {NAN, NAN};
             dfl_det_opts o; dfl_det_defaults(&o);
-            int rc = dfl_design_trend(-1, &D, err, sizeof err) || dfl_det_dist(2, &D, 2, xs, 0, &o, v, err, sizeof err);
+            int rc = dfl_design_trend(-1, &D, err, sizeof err) || dfl_det_dist_old(2, &D, 2, xs, 0, &o, v, err, sizeof err);
             nchk++;
             if (rc || !isfinite(v[0]) || !isfinite(v[1])) { nfail++; printf("FAIL the general engine, trend(-1), c = 0, two ulps above -7.8125: rc %d (%s), F %g %g\n", rc, err, v[0], v[1]); }
             else printf("ok   the general engine, trend(-1), c = 0, two ulps above -7.8125: F %.3e %.3e\n", v[0], v[1]);
@@ -220,7 +220,7 @@ int main(void)
         val("DK c = 0 x = 1e-160 F (was NaN)", 2, 1, 0, 0, 0, false, 0, 1e-160, 0.682689492137086, 1e-12, 0, 0);
         val("DU c = 0 x = 1e-160 F (was NaN)", 2, 2, 0, 0, 0, false, 0, 1e-160, 0.9575655898802359, 1e-12, 0, 0);
         {   dfl_design D; char err[1024] = ""; double x = 1e-160, v = NAN; dfl_det_opts o; dfl_det_defaults(&o);
-            int rc = dfl_design_trend(0, &D, err, sizeof err) || dfl_det_dist(2, &D, 1, &x, 0, &o, &v, err, sizeof err);
+            int rc = dfl_design_trend(0, &D, err, sizeof err) || dfl_det_dist_old(2, &D, 1, &x, 0, &o, &v, err, sizeof err);
             agree("the general engine, trend(0), c = 0, x = 1e-160: F against case DU at x = 0", rc ? NAN : fabs(v - rdist(0, 2, 2, false, 0, 0)), 1e-12);
             dfl_design_free(&D); }
         /* (the general engine's paths, forced: the rule of the C router takes them in cases DU, DT for 0 < c <= 0.5 only, the
@@ -244,7 +244,7 @@ int main(void)
             agree(lbl, fmax(0, dt - 60), 0);
         }
         {   dfl_design D; char err[1024] = ""; double lam = 0.3, xs[2] = {-1e-200, 1e-200}, v[2] = {NAN, NAN}; dfl_det_opts o; dfl_det_defaults(&o);
-            int rc = dfl_design_perron('C', 1, &lam, &D, err, sizeof err) || dfl_det_dist(1, &D, 2, xs, -5, &o, v, err, sizeof err);
+            int rc = dfl_design_perron('C', 1, &lam, &D, err, sizeof err) || dfl_det_dist_old(1, &D, 2, xs, -5, &o, v, err, sizeof err);
             nchk++;
             if (rc || !isfinite(v[0]) || !isfinite(v[1])) { nfail++; printf("FAIL Perron C at 0.3, c = -5, f(+-1e-200): rc %d (%s), %g %g\n", rc, err, v[0], v[1]); }
             else printf("ok   Perron C at 0.3, c = -5, f(+-1e-200): %.15g %.15g\n", v[0], v[1]);

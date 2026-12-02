@@ -1,0 +1,19 @@
+2026-12-01 23:03; Now drawing from 'AC Power'; MATLAB 26.2.0.3433840 (R2026b) Update 1, nrep = 3 (another job may have been running on the machine)
+model                                          | one value from scratch (ms) | 1,000 values from scratch (ms) | a further value (ms)        | max diff
+                                               |      parabola     old route |      parabola     old route |      parabola     old route |
+no deterministic terms, c = 0                  |          18.0         102.8 |         101.2       16682.8 |          1.31         37.29 | 1.3e-13
+intercept, c = 0                               |          27.6          69.9 |         102.7       17440.5 |          1.17         25.72 | 3.0e-13
+linear trend, c = 0                            |          28.4          62.9 |          89.0       17742.2 |          0.94         27.33 | 7.9e-14
+linear trend, c = -10                          |          25.6          64.3 |          75.2       21224.6 |          0.87         29.53 | 1.7e-13
+linear trend, c = -80                          |          43.7         144.5 |          85.8       33856.9 |          0.88         43.47 | 3.4e-12
+intercept, c = 2                               |          25.6         286.6 |         131.0       40729.9 |          0.70         87.18 | 1.1e-12
+intercept, stationary start, c = -10           |          29.6          76.0 |          81.5       23825.9 |          0.74         35.97 | 1.4e-13
+intercept, fixed start 1, c = -10              |          47.8         264.2 |          90.9       57026.6 |          0.98         55.45 | 8.2e-14
+linear trend, GLS at -13.5, c = -10            |          26.4          81.7 |          61.7       26859.6 |          0.82         24.64 | 1.4e-13
+level and slope break at 0.5, c = 0            |          46.2         125.5 |          98.3       19797.9 |          0.40         31.83 | 9.3e-14
+level and slope break at 0.5, c = -10          |          42.1         160.2 |          92.6       23270.1 |          0.40         27.79 | 9.3e-14
+two breaks at 0.3 and 0.7, c = -20             |          62.3         218.7 |          97.2       25943.1 |          0.53         34.18 | 3.1e-13
+linear trend, sd triples at 0.3, c = -10       |          42.8         154.6 |          95.0       35931.0 |          0.42         47.62 | 8.7e-14
+linear trend, 200 variance regimes, c = -10    |         268.5         521.5 |         297.8       36197.8 |          0.70         46.31 | 4.8e-14
+intercept, c = c0 = -5                         |          19.3          61.5 |         808.0       23453.8 |          0.48         60.17 | 3.8e-11
+linear trend, c = c0 = -10                     |          21.8          61.2 |         663.4       26645.0 |          0.48         41.42 | 2.5e-13

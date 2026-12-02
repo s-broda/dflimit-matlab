@@ -1,0 +1,15 @@
+2026-12-01 23:11; Now drawing from 'AC Power'; MATLAB 26.2.0.3433840 (R2026b) Update 1, nrep = 3 (another job may have been running on the machine)
+one value from scratch on the turning side                 |  argument | parabola (ms) | old route (ms) | difference
+intercept, c = 0, c0 = 1.2                                 |   -3.0687 |        484.4 |         81.7 | 5.3e-15
+linear trend, c = -11, c0 = 3.3                            |   -4.3040 |        445.1 |         71.9 | 1.2e-13
+no deterministic terms, c = -2, c0 = 8                     |   -5.9715 |        233.7 |         40.9 | 4.6e-15
+intercept, c = -35, c0 = 6                                 |   -5.7418 |        486.4 |         92.2 | 5.1e-13
+cubic trend, c = -7, c0 = 0.8                              |   -4.3504 |        548.4 |         77.9 | 2.5e-14
+level break at 0.62, c = -3, c0 = 2.7                      |   -4.1285 |        432.6 |        151.7 | 1.9e-13
+linear trend, GLS at -13.5, c = -13.5, c0 = 1.6            |   -3.9776 |        453.5 |        360.7 | 2.8e-11
+intercept, stationary start, c = -6, c0 = 4                |   -3.8754 |        299.1 |         63.9 | 1.5e-14
+intercept, fixed start 0.6, c = -8, c0 = 2.4               |   -3.9639 |        341.7 |        343.5 | 5.2e-13
+linear trend, three variance regimes, c = -9, c0 = 1.1     |   -4.4847 |        507.7 |        149.5 | 1.1e-14
+intercept, c = c0 = -7 (upper tail)                        |    1.1877 |        303.1 |         55.2 | 0.0e+00
+linear trend, c = -2, c0 = -15 (upper tail)                |    4.8318 |        230.0 |         57.1 | 7.6e-14
+two breaks at 0.25 and 0.6, c = -7, c0 = -4 (upper tail)   |   -1.3838 |         65.8 |        236.7 | 6.2e-15

@@ -147,7 +147,7 @@ qa = vertcat(q{:});
 Fq = double(qa >= lo);
 ib = lo <= qa & qa <= hi;
 if any(ib)
-    Fq(ib) = dfdet_cdf(qa(ib),D,c,struct('c0',c0,'start',start,'g0',g0,'verified',verified));
+    Fq(ib) = dfdet_cdf_old(qa(ib),D,c,struct('c0',c0,'start',start,'g0',g0,'verified',verified));
 end
 F = zeros(1,nx); f = F; k0 = 0;
 for i = 1:nx
@@ -193,7 +193,7 @@ if rho < 0
     o1 = opts; if ~isempty(x0), o1.x0 = -x0; end
     if rho == -1
         o1 = struct('c0',c0,'start',start,'g0',g0,'tol',tol); if ~isempty(x0), o1.x0 = -x0; end
-        q = -dfdet_icdf(1 - p,D,c,o1);
+        q = -dfdet_icdf_old(1 - p,D,c,o1);
     else
         o1.rho = -rho; q = -cov_icdf(1 - p,D,c,o1);
     end

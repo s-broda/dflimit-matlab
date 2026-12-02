@@ -45,6 +45,7 @@
  *                     'trend' p, 'perron' model lam (1 A, 2 B, 3 C), 'ltrend' p, 'matrix' X TB, 'first' br C loc first,
  *                     'fun' f K breaks (a function handle); br the break points, C the coefficient matrices side by side
  *   v = ltratio_mex('det', what, br, C, loc, first, ..., opts)          the general engine (dfl_det_*; see det_op below)
+ *   ltratio_mex('clear')                                                 empties the caches of the engine (dfl_det_empty_caches)
  *   v = ltratio_mex('route', what, engine, spec, ...)                    the router over the two engines (dfl_engine_*)
  *   [v, err] = ltratio_mex('route', what, ...)                          with the error estimates of the single inversion of Bao
  *                     and Kan (coefcdf, coeficdf, coefpdf, coefmom, mom, lincdf, envelope; NaN where the engines computed)
@@ -216,8 +217,38 @@ static dfl_det_opts detopts(const mxArray *a)
     if (m > 10) extopts(mxGetPr(a) + 10, m - 10, &o);
     return o;
 }
+/* the options of the t-ratio's new functions after opts: [vtol phi] (NaN: the defaults 1e-9 and the rule's angle; phi applies
+ * to the check of verified = 1 only, as rule and hfac) */
+static void paropts(const mxArray *a, dfl_det_opts *o)
+{
+    double v[2]; optvec(a, v, 2);
+    if (!isnan(v[0])) o->vtol = v[0];
+    o->phi = v[1];
+}
+/* the warnings of the t-ratio's new functions, one for each message of the engine: dfdet:parabola where the guard handed
+ * values to the old engines, dfdet:verified where verified = 1 found the old engines beyond vtol (the identifiers of
+ * DFDET_PAR of the MATLAB programs), ltratio:det otherwise */
+static void par_warnings(void)
+{
+    const char *w = dfl_det_warning();
+    if (!w) return;
+    char buf[1024];
+    while (*w) {
+        const char *e = strchr(w, '\n'); size_t len = e ? (size_t) (e - w) : strlen(w);
+        if (len >= sizeof buf) len = sizeof buf - 1;
+        memcpy(buf, w, len); buf[len] = 0;
+        const char *id = strstr(buf, "leaves its table unresolved") ? "dfdet:parabola" : strstr(buf, "verified = 1: the formula along parabolas and") ? "dfdet:verified" : "ltratio:det";
+        mexWarnMsgIdAndTxt(id, "%s", buf);
+        if (!e) break;
+        w = e + 1;
+    }
+}
 /* v = ltratio_mex('det', what, br, C, loc, first, a1, a2, ..., opts): the general engine (dfl_det_*); what and its arguments
- *   'cdf' 'pdf' x c | 'icdf' p c x0 tol | 'coefcdf' 'coefpdf' y c | 'coeficdf' p c y0 tol | 'mom' pmax c |
+ *   'cdf' 'pdf' x c opts vp | 'icdf' p c x0 tol opts vp (the formula along parabolas; x0, tol NaN: -1.5, 1e-11; vp =
+ *   [vtol phi] of verified = 1, NaN the defaults; warnings dfdet:parabola, dfdet:verified, ltratio:det by message) |
+ *   'handed' c opts (the guard's count of the cached law, -1 where it is not cached: dfl_det_par_handed) | 'cdf_old',
+ *   'pdf_old' x c | 'icdf_old' p c x0 tol (the old functions dfl_det_dist_old, dfl_det_quantile_old, x0 -2, tol 1e-9) |
+ *   'coefcdf' 'coefpdf' y c | 'coeficdf' p c y0 tol | 'mom' pmax c |
  *   'lincdf' 'linpdf' b a c (a = NaN: the law of V) | 'linicdf' p a c b0 tol | 'adfcdf' 'adfpdf' x c | 'adficdf' p c x0 tol |
  *   'power' cs level statistic (0 t-ratio, 1 coefficient) | 'envelope' cs level | 'ptcdf' 'ptpdf' q cbar c method tol N umax |
  *   'pticdf' p cbar method tol N umax | 'ptpower' cbar c level method tol N umax | 'ptenvelope' cs level method tol N umax |
@@ -245,8 +276,18 @@ static void det_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 #define OPTS(k) detopts(na > (k) ? a[k] : NULL)
 #define SC(k, nm, dflt) (na > (k) && mxGetNumberOfElements(a[k]) > 0 ? scalar(a[k], nm) : (dflt))
     int n; const mxArray *xa = vecarg(a[0], "x", &n);
-    if (!strcmp(what, "cdf") || !strcmp(what, "pdf")) { dfl_det_opts o = OPTS(2); plhs[0] = like(xa); rc = dfl_det_dist(what[0] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "c", 0.0), &o, mxGetPr(plhs[0]), err, sizeof err); }
-    else if (!strcmp(what, "icdf")) { dfl_det_opts o = OPTS(4); plhs[0] = like(xa); rc = dfl_det_quantile(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "x0", -2.0), SC(3, "tol", 1e-9), &o, mxGetPr(plhs[0]), err, sizeof err); }
+    /* (the t-ratio by the formula along parabolas, dfl_det_dist, dfl_det_quantile: x0 NaN -1.5, tol NaN 1e-11; the old
+     * functions, dfl_det_dist_old, dfl_det_quantile_old, as 'cdf_old', 'pdf_old', 'icdf_old' with their defaults) */
+    int par = 0;   /* (the t-ratio's new functions: their warnings by message, below) */
+    if (!strcmp(what, "cdf") || !strcmp(what, "pdf")) { dfl_det_opts o = OPTS(2); paropts(na > 3 ? a[3] : NULL, &o); par = 1; plhs[0] = like(xa); rc = dfl_det_dist(what[0] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "c", 0.0), &o, mxGetPr(plhs[0]), err, sizeof err); }
+    else if (!strcmp(what, "icdf")) { dfl_det_opts o = OPTS(4); paropts(na > 5 ? a[5] : NULL, &o); par = 1; plhs[0] = like(xa); rc = dfl_det_quantile(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "x0", NAN), SC(3, "tol", NAN), &o, mxGetPr(plhs[0]), err, sizeof err); }
+    else if (!strcmp(what, "handed")) {
+        /* (the guard's count of the cached law of (D, c, opts), -1 where it is not cached: dfl_det_par_handed) */
+        dfl_det_opts o = OPTS(1); plhs[0] = mxCreateDoubleMatrix(1, 1, mxREAL); *mxGetPr(plhs[0]) = dfl_det_par_handed(&D, SC(0, "c", 0.0), &o); rc = 0;
+        par = -1;   /* (a query: the warnings of the call before it are not given again) */
+    }
+    else if (!strcmp(what, "cdf_old") || !strcmp(what, "pdf_old")) { dfl_det_opts o = OPTS(2); plhs[0] = like(xa); rc = dfl_det_dist_old(what[0] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "c", 0.0), &o, mxGetPr(plhs[0]), err, sizeof err); }
+    else if (!strcmp(what, "icdf_old")) { dfl_det_opts o = OPTS(4); plhs[0] = like(xa); rc = dfl_det_quantile_old(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "x0", -2.0), SC(3, "tol", 1e-9), &o, mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "coefcdf") || !strcmp(what, "coefpdf")) { dfl_det_opts o = OPTS(2); plhs[0] = like(xa); rc = dfl_det_coef(what[4] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "c", 0.0), &o, mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "coeficdf")) { dfl_det_opts o = OPTS(4); plhs[0] = like(xa); rc = dfl_det_coef_quantile(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "y0", -10.0), SC(3, "tol", 1e-9), &o, mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "mom")) { dfl_det_opts o = OPTS(2); int p = intarg(a[0], "pmax"); plhs[0] = mxCreateDoubleMatrix(1, p, mxREAL); rc = dfl_det_moments(&D, SC(1, "c", 0.0), p, &o, mxGetPr(plhs[0]), NULL, err, sizeof err); }
@@ -305,12 +346,14 @@ static void det_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 #undef OPTS
 #undef SC
     if (rc) mexErrMsgIdAndTxt("ltratio:engine", "%s", err);
-    if (dfl_det_warning()) mexWarnMsgIdAndTxt("ltratio:det", "%s", dfl_det_warning());
+    if (par > 0) par_warnings();
+    else if (par == 0 && dfl_det_warning()) mexWarnMsgIdAndTxt("ltratio:det", "%s", dfl_det_warning());
 }
 /* v = ltratio_mex('route', what, engine, spec, a1, ...): one interface over the two engines (dfl_engine_*); engine 0 auto,
  * 1 classical, 2 general; spec = [model start g0] of a classical case, or {br, C, loc, first, start, g0, gls} as the
  * numeric arguments br, C, loc, first, start, g0, gls (spec given as the scalar 0 then these seven); what:
- *   'cdf' 'pdf' x c c0 method | 'icdf' p c c0 tol method | 'mom' pmax c c0 imethod tol verified | 'coefcdf' y c c0 imethod tol
+ *   'cdf' 'pdf' x c c0 method | 'icdf' p c c0 tol method (the formula along parabolas: engine and method 0 unless
+ *   rho != 1, tol NaN 1e-11; 'cdf_old', 'pdf_old', 'icdf_old' the router's old functions, tol 1e-10) | 'mom' pmax c c0 imethod tol verified | 'coefcdf' y c c0 imethod tol
  *   verified | 'coeficdf' p c c0 tol imethod verified | 'coefpdf' y c c0 imethod tol verified | 'coefmom' pmax c c0 imethod tol |
  *   'adfcdf' 'adfpdf' x c | 'lincdf' b c a cbar imethod tol verified (a case: the model of spec, 1 case DK, 4 case DG detrended
  *   at cbar, NaN for -13.5, zero start; or a design, with its start, g0 and gls) | 'envelope' cs alpha imethod tol verified (the
@@ -339,6 +382,9 @@ static void route_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     char what[16], err[512]; int rc = 1;
     need(nrhs, 5, "ltratio_mex('route', what, engine, spec, ...)");
     mxGetString(prhs[1], what, sizeof what);
+    /* (the t-ratio's old functions, the router's choice of engine and method as before: 'cdf_old', 'pdf_old', 'icdf_old';
+     * 'cdf', 'pdf', 'icdf' compute by the formula along parabolas, where engine and method must be 0 unless rho != 1) */
+    int old = 0; { size_t wl = strlen(what); if (wl > 4 && !strcmp(what + wl - 4, "_old")) { old = 1; what[wl - 4] = 0; } }
     int engine = intarg(prhs[2], "engine");
     dfl_spec S; dfl_design D; int k0;
     int ns; vecarg(prhs[3], "spec", &ns);
@@ -354,6 +400,8 @@ static void route_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     double c = SC(1, "c", 0.0), c0 = SC(2, "c0", 0.0);
     /* (a classical case with engine auto: the brittle regimes of the points that the router gives the classical engine) */
     int cls = S.D == NULL && engine == DFL_ENGINE_AUTO && S.model >= 1 && S.model <= 4, stat = S.start == 2;
+    /* (the brittle regimes are those of the classical engine's one evaluation: the old functions only) */
+    if (!old && (!strcmp(what, "cdf") || !strcmp(what, "pdf") || !strcmp(what, "icdf"))) cls = 0;
     double g0 = stat ? 0.0 : S.g0, gls = S.model == 4 ? DFL_CBAR_GLS : NAN;
     const char *bm[8]; char bstore[8][320]; int nb = 0;
     mxArray *eo = NULL;     /* (the error estimates, the second output) */
@@ -373,8 +421,9 @@ static void route_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (!strcmp(what, "cdf") || !strcmp(what, "pdf")) {
         int kind = what[0] == 'c' ? 2 : 1; const double *x = mxGetPr(xa);
         plhs[0] = like(xa);
-        if (ext) { rc = dfl_engine_dist_ext(kind, n, x, &S, c, c0, engine, (int) SC(3, "method", 0.0), ever, evol, erho, mxGetPr(plhs[0]), err, sizeof err); cls = 0; }
-        else rc = dfl_engine_dist(kind, n, x, &S, c, c0, engine, (int) SC(3, "method", 0.0), 0, mxGetPr(plhs[0]), err, sizeof err);
+        if (ext) { rc = (old ? dfl_engine_dist_ext_old : dfl_engine_dist_ext)(kind, n, x, &S, c, c0, engine, (int) SC(3, "method", 0.0), ever, evol, erho, mxGetPr(plhs[0]), err, sizeof err); cls = 0; }
+        else if (old) rc = dfl_engine_dist_old(kind, n, x, &S, c, c0, engine, (int) SC(3, "method", 0.0), 0, mxGetPr(plhs[0]), err, sizeof err);
+        else rc = dfl_engine_dist(kind, n, x, &S, c, c0, engine, (int) SC(3, "method", 0.0), ever, mxGetPr(plhs[0]), err, sizeof err);
         if (!rc && cls) {
             const double *v = mxGetPr(plhs[0]); int any = 0;
             for (int k = 0; k < n && !any; k++) {
@@ -386,8 +435,8 @@ static void route_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         }
     } else if (!strcmp(what, "icdf")) {
         plhs[0] = like(xa);
-        if (ext) { rc = dfl_engine_icdf_ext(n, mxGetPr(xa), &S, c, c0, engine, (int) SC(4, "method", 0.0), SC(3, "tol", 1e-10), evol, erho, mxGetPr(plhs[0]), err, sizeof err); cls = 0; }
-        else rc = dfl_engine_icdf(n, mxGetPr(xa), &S, c, c0, engine, (int) SC(4, "method", 0.0), SC(3, "tol", 1e-10), mxGetPr(plhs[0]), err, sizeof err);
+        if (ext) { rc = (old ? dfl_engine_icdf_ext_old : dfl_engine_icdf_ext)(n, mxGetPr(xa), &S, c, c0, engine, (int) SC(4, "method", 0.0), SC(3, "tol", old ? 1e-10 : NAN), evol, erho, mxGetPr(plhs[0]), err, sizeof err); cls = 0; }
+        else rc = (old ? dfl_engine_icdf_old : dfl_engine_icdf)(n, mxGetPr(xa), &S, c, c0, engine, (int) SC(4, "method", 0.0), SC(3, "tol", old ? 1e-10 : NAN), mxGetPr(plhs[0]), err, sizeof err);
         if (!rc && cls && dfl_autoengine(DFL_F_ICDF, S.model, stat, g0, gls, c, c0, 0.0) == DFL_ENGINE_CLASSICAL) nb = brittle_add(bm, nb, bstore, dfl_brittle(2, S.model, c, c0, g0, stat, 0));
     }
     else if (!strcmp(what, "mom")) {
@@ -440,7 +489,7 @@ static void route_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     char op[16], err[512] = "";
-    if (nrhs < 1 || !mxIsChar(prhs[0])) mexErrMsgIdAndTxt("ltratio:args", "the first argument is the operation: single, double, contour, dist, icdf, mom, tstar, adfmax, region, lincdf, envelope, threads, switch, rule, design, det or route");
+    if (nrhs < 1 || !mxIsChar(prhs[0])) mexErrMsgIdAndTxt("ltratio:args", "the first argument is the operation: single, double, contour, dist, icdf, mom, tstar, adfmax, region, lincdf, envelope, threads, switch, rule, design, det, route or clear");
     mxGetString(prhs[0], op, sizeof op);
     if (strcmp(op, "switch") == 0) {
         need(nrhs, 2, "ltratio_mex('switch', name[, value])");
@@ -606,6 +655,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         if (rc) mexErrMsgIdAndTxt("ltratio:engine", "%s", err);
         return;
     }
+    if (strcmp(op, "clear") == 0) { dfl_det_empty_caches(); return; }   /* (the caches of the engine, the laws of the formula along parabolas among them) */
     if (strcmp(op, "design") == 0) { det_design_op(nlhs, plhs, nrhs, prhs); return; }
     if (strcmp(op, "det") == 0) { det_op(nlhs, plhs, nrhs, prhs); return; }
     if (strcmp(op, "route") == 0) { route_op(nlhs, plhs, nrhs, prhs); return; }

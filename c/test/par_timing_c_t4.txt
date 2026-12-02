@@ -1,0 +1,19 @@
+# c/test/par_timing.c on the C engine at commit 4c3edca (branch parabola), 4 worker(s), 1 December 2026 23:14, Apple M4, mains; no MATLAB or Julia process at the start or the end of the run (another agent's MATLAB jobs ran on and off that night)
+4 worker(s); Now drawing from 'AC Power'.  Times in ms
+model                                          | one value from scratch | 1,000 values from scratch | 1,000 scalar calls (cached)
+no deterministic terms, c = 0                  |       0.99             |        3.7               |        5.7
+intercept, c = 0                               |       2.26             |        5.0               |        5.7
+linear trend, c = 0                            |       2.73             |        5.3               |        5.7
+linear trend, c = -10                          |       3.04             |        5.7               |        6.0
+linear trend, c = -80                          |       4.88             |        7.5               |       10.4
+intercept, c = 2                               |       2.22             |        5.7               |        5.9
+intercept, stationary start, c = -10           |       2.50             |        5.1               |        5.9
+intercept, fixed start 1, c = -10              |       2.57             |        4.5               |        6.1
+linear trend, GLS at -13.5, c = -10            |       2.60             |        4.4               |        6.0
+level and slope break at 0.5, c = 0            |       5.90             |        8.7               |        6.0
+level and slope break at 0.5, c = -10          |       6.30             |        9.1               |        6.1
+two breaks at 0.3 and 0.7, c = -20             |      11.75             |       13.5               |        6.4
+linear trend, sd triples at 0.3, c = -10       |       4.85             |        7.5               |        6.0
+linear trend, 200 variance regimes, c = -10    |      50.68             |       52.3               |        9.2
+intercept, c = c0 = -5                         |       2.15             |       34.7               |       27.7
+linear trend, c = c0 = -10                     |       2.84             |       34.6               |       26.7

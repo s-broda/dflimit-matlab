@@ -136,9 +136,9 @@ static int val_call(const char *fn0, int id, double cb, int st, double g0, doubl
     char *at = strchr(fn, '@');
     if (at) { *at = 0; o.method = !strcmp(at + 1, "line") ? DFL_DET_LINE : !strcmp(at + 1, "paths") ? DFL_DET_PATHS : DFL_DET_AUTO; }
     int rc = 1;
-    if (!strcmp(fn, "cdf")) rc = dfl_det_dist(2, &DS[id], n, x, c, &o, got, err, 512);
-    else if (!strcmp(fn, "pdf")) rc = dfl_det_dist(1, &DS[id], n, x, c, &o, got, err, 512);
-    else if (!strcmp(fn, "quant")) rc = dfl_det_quantile(&DS[id], n, x, c, par, 1e-9, &o, got, err, 512);
+    if (!strcmp(fn, "cdf")) rc = dfl_det_dist_old(2, &DS[id], n, x, c, &o, got, err, 512);
+    else if (!strcmp(fn, "pdf")) rc = dfl_det_dist_old(1, &DS[id], n, x, c, &o, got, err, 512);
+    else if (!strcmp(fn, "quant")) rc = dfl_det_quantile_old(&DS[id], n, x, c, par, 1e-9, &o, got, err, 512);
     else if (!strcmp(fn, "coefcdf")) rc = dfl_det_coef(2, &DS[id], n, x, c, &o, got, err, 512);
     else if (!strcmp(fn, "coefpdf")) rc = dfl_det_coef(1, &DS[id], n, x, c, &o, got, err, 512);
     else if (!strcmp(fn, "coefq")) rc = dfl_det_coef_quantile(&DS[id], n, x, c, par, 1e-9, &o, got, err, 512);
@@ -177,9 +177,9 @@ static int route_call(const char *fn0, int e, const char *sp, int a, int st, dou
     char fn[32]; snprintf(fn, sizeof fn, "%s", fn0); char *at = strchr(fn, '@'); int meth = 0;
     if (at) { *at = 0; meth = atoi(at + 1); }
     int rc = 1;
-    if (!strcmp(fn, "cdf")) rc = dfl_engine_dist(2, n, x, &S, c, c0, e, meth, 0, got, err, 512);
-    else if (!strcmp(fn, "pdf")) rc = dfl_engine_dist(1, n, x, &S, c, c0, e, meth, 0, got, err, 512);
-    else if (!strcmp(fn, "icdf")) rc = dfl_engine_icdf(n, x, &S, c, c0, e, 0, 1e-10, got, err, 512);
+    if (!strcmp(fn, "cdf")) rc = dfl_engine_dist_old(2, n, x, &S, c, c0, e, meth, 0, got, err, 512);
+    else if (!strcmp(fn, "pdf")) rc = dfl_engine_dist_old(1, n, x, &S, c, c0, e, meth, 0, got, err, 512);
+    else if (!strcmp(fn, "icdf")) rc = dfl_engine_icdf_old(n, x, &S, c, c0, e, 0, 1e-10, got, err, 512);
     else if (!strcmp(fn, "mom")) rc = dfl_engine_mom((int) x[0], &S, c, c0, e, got, err, 512);
     else if (!strcmp(fn, "coef")) rc = dfl_engine_coef(n, x, &S, c, c0, e, got, err, 512);
     else if (!strcmp(fn, "coefq")) rc = dfl_engine_coef_icdf(n, x, &S, c, c0, e, 1e-9, got, err, 512);
@@ -204,10 +204,10 @@ static void selftest_warnings(void)
     dfl_design_from_matrix(n, 3, X, 0, NULL, 0, 0, 0, &M, err, sizeof err); dfl_design_free(&M);
     WCHK(dfl_det_warning() && strstr(dfl_det_warning(), "linearly dependent"), "design_from_matrix warns of a dependent column");
     dfl_spec S = {NULL, 2, 0, 0.0, NAN};
-    dfl_engine_dist(2, 1, &x, &S, -5, 0, DFL_ENGINE_CLASSICAL, 0, 0, v, err, sizeof err);
+    dfl_engine_dist_old(2, 1, &x, &S, -5, 0, DFL_ENGINE_CLASSICAL, 0, 0, v, err, sizeof err);
     WCHK(dfl_det_warning() == NULL, "a classical router call clears dfl_det_warning");
     dfl_warning_join("a stale classical warning");
-    dfl_engine_dist(2, 1, &x, &S, -5, 0, DFL_ENGINE_GENERAL, 0, 0, v, err, sizeof err);
+    dfl_engine_dist_old(2, 1, &x, &S, -5, 0, DFL_ENGINE_GENERAL, 0, 0, v, err, sizeof err);
     WCHK(dfl_warning() == NULL, "a general router call clears dfl_warning");
     dfl_warning_join("a stale classical warning");
     dfl_design_from_matrix(n, 3, X, 0, NULL, 0, 0, 0, &M, err, sizeof err); dfl_design_free(&M);
@@ -216,16 +216,16 @@ static void selftest_warnings(void)
     det_warn("x"); dfl_det_warning_clear(); WCHK(dfl_det_warning() == NULL, "dfl_det_warning_clear");
     /* the hold of the routed search, released at p outside (0, 1): the next general call clears the warning */
     double p = 1.5;
-    int rc = dfl_engine_icdf(1, &p, &S, -5, -1.0, DFL_ENGINE_AUTO, 0, 1e-10, v, err, sizeof err);
+    int rc = dfl_engine_icdf_old(1, &p, &S, -5, -1.0, DFL_ENGINE_AUTO, 0, 1e-10, v, err, sizeof err);
     WCHK(rc != 0, "the routed quantile search refuses p = 1.5");
     dfl_design_from_matrix(n, 3, X, 0, NULL, 0, 0, 0, &M, err, sizeof err); dfl_design_free(&M);
     dfl_det_opts o; dfl_det_defaults(&o);
-    dfl_det_dist(2, &T0, 1, &x, -5, &o, v, err, sizeof err);
+    dfl_det_dist_old(2, &T0, 1, &x, -5, &o, v, err, sizeof err);
     WCHK(dfl_det_warning() == NULL, "after a refused routed search the general engine's warning is cleared again (the hold released)");
     /* a hold left by a call is dropped by dfl_det_warning_clear */
     det_warn_hold(1); det_warn("held"); dfl_det_warning_clear();
-    dfl_det_dist(2, &T0, 1, &x, -5, &o, v, err, sizeof err);
-    det_warn("y"); dfl_det_dist(2, &T0, 1, &x, -5, &o, v, err, sizeof err);
+    dfl_det_dist_old(2, &T0, 1, &x, -5, &o, v, err, sizeof err);
+    det_warn("y"); dfl_det_dist_old(2, &T0, 1, &x, -5, &o, v, err, sizeof err);
     WCHK(dfl_det_warning() == NULL, "dfl_det_warning_clear drops a hold");
 #undef WCHK
     dfl_design_free(&T0);
@@ -256,7 +256,7 @@ static void selftest_guard(void)
     dfl_design D2 = {2, 2, 1, br2, C2, 0, 0}, D1 = {1, 1, 1, br1, C1, 0, 0};
     dfl_det_opts o; dfl_det_defaults(&o);
     double m0 = mem_mb(), t0 = dfl_wtime();
-    int rc = dfl_det_dist(2, &D2, 1, &x, 1.0, &o, &v, err, sizeof err);
+    int rc = dfl_det_dist_old(2, &D2, 1, &x, 1.0, &o, &v, err, sizeof err);
     double dt = dfl_wtime() - t0, dm = mem_mb() - m0;
     if (VERB) printf("     guard, zero start: %.3f s, %+.0f MB: %s\n", dt, dm, err);
     check("guard", rc && strstr(err, "the U-shapes of the zero start") && strstr(err, "a root runs off") ? 0 : 1, 0, 0, "(1 + r, 1{r <= 0.4}) at c = 1 refused by the guard");
@@ -266,7 +266,7 @@ static void selftest_guard(void)
     check("guard", dm < 100 ? 0 : dm, 0, 0, "(1 + r, 1{r <= 0.4}) at c = 1 refused with less than 100 MB (the deviation: MB)");
     o.start = DFL_START_FIXED; o.gamma0 = 1.0;
     m0 = mem_mb(); t0 = dfl_wtime();
-    rc = dfl_det_dist(2, &D1, 1, &x, 0.0, &o, &v, err, sizeof err);
+    rc = dfl_det_dist_old(2, &D1, 1, &x, 0.0, &o, &v, err, sizeof err);
     dt = dfl_wtime() - t0; dm = mem_mb() - m0;
     if (VERB) printf("     guard, fixed start: %.3f s, %+.0f MB: %s\n", dt, dm, err);
     check("guard", rc && strstr(err, "the U-shapes of the fixed start") && strstr(err, "the roots run off") ? 0 : 1, 0, 0, "d(r) = 1 + r, g0 = 1 at c = 0 refused by the guard");
@@ -275,7 +275,7 @@ static void selftest_guard(void)
     /* the caps of the outer hyperbola (a factor hfac of its step far below one) and of the grid of the moments */
     dfl_design T1; dfl_design_trend(0, &T1, err, sizeof err);
     dfl_det_defaults(&o); o.hfac = 1e-4;
-    rc = dfl_det_dist(2, &T1, 1, &x, -5.0, &o, &v, err, sizeof err);
+    rc = dfl_det_dist_old(2, &T1, 1, &x, -5.0, &o, &v, err, sizeof err);
     check("guard", rc && strstr(err, "the outer contour would need") ? 0 : 1, 0, 0, "hfac = 1e-4 refused (the outer contour beyond 1e5 nodes)");
     dfl_det_defaults(&o); double m[2];
     rc = dfl_det_moments(&T1, 1e5, 2, &o, m, NULL, err, sizeof err);
@@ -372,9 +372,9 @@ static void selftest_nonfinite(void)
     NFV(!rc && isnan(v[0]), "coef_cdf_gp at y = NaN: NaN");
     double p = 0.05, x = -2, b = -0.26;
     NFE(dfl_det_coef_cdf_gp(&DU, 1, &x, -5, &o, 0, INF, v, err, sizeof err), "umax must be", "coef_cdf_gp refuses umax = Inf");
-    NFE(dfl_det_quantile(&DU, 1, &p, -5, INF, 1e-9, &o, v, err, sizeof err), "x0 must be a finite", "dist_quantile refuses x0 = Inf");
-    NFE(dfl_det_quantile(&DU, 1, &p, -5, -INF, 1e-9, &o, v, err, sizeof err), "x0 must be a finite", "dist_quantile refuses x0 = -Inf");
-    NFE(dfl_det_quantile(&DU, 1, &p, -5, -2, INF, &o, v, err, sizeof err), "tol must be", "dist_quantile refuses tol = Inf");
+    NFE(dfl_det_quantile_old(&DU, 1, &p, -5, INF, 1e-9, &o, v, err, sizeof err), "x0 must be a finite", "dist_quantile refuses x0 = Inf");
+    NFE(dfl_det_quantile_old(&DU, 1, &p, -5, -INF, 1e-9, &o, v, err, sizeof err), "x0 must be a finite", "dist_quantile refuses x0 = -Inf");
+    NFE(dfl_det_quantile_old(&DU, 1, &p, -5, -2, INF, &o, v, err, sizeof err), "tol must be", "dist_quantile refuses tol = Inf");
     NFE(dfl_det_coef_quantile(&DU, 1, &p, -5, INF, 1e-9, &o, v, err, sizeof err), "y0 must be a finite", "coef_quantile refuses y0 = Inf");
     NFE(dfl_det_lin_quantile(&DU, p, -3.5, -5, -INF, 1e-10, &o, v, err, sizeof err), "b0 must be a finite", "lin_quantile refuses b0 = -Inf");
     NFE(dfl_det_adfmax_quantile(&DU, p, -5, INF, 1e-10, &o, v, err, sizeof err), "x0 must be a finite", "adfmax_quantile refuses x0 = Inf");
@@ -397,7 +397,7 @@ static void selftest_nonfinite(void)
     NFE(dfl_det_msb_cdf(&DT, 1, &xm, NAN, -13.5, v, err, sizeof err), "c must be a finite", "msb_cdf refuses c = NaN");
     NFE(dfl_det_msb_quantile(&DT, p, INF, -13.5, v, err, sizeof err), "c must be a finite", "msb_quantile refuses c = Inf");
     o.gls = -INF;
-    NFE(dfl_det_dist(2, &DT, 1, &x, -5, &o, v, err, sizeof err), "needs cbar < 0", "dist_cdf refuses gls = -Inf");
+    NFE(dfl_det_dist_old(2, &DT, 1, &x, -5, &o, v, err, sizeof err), "needs cbar < 0", "dist_cdf refuses gls = -Inf");
     dfl_det_defaults(&o);
     double cs2[2] = {-5, -5};
     NFE(dfl_det_local_power(&DU, 2, cs2, NAN, 0, &o, v, err, sizeof err), "local_power: the level must lie in (0, 1)", "local_power checks its level");
@@ -447,8 +447,8 @@ static void selftest_line_auto(void)
         int line = c0s[j] == 0 && cs[i] >= -20 && !(cs[i] > 0 && cs[i] <= 0.5);
         om.method = line ? DFL_DET_LINE : DFL_DET_PATHS;
         double va[3], vm[3], qa, qm, p = 0.05;
-        int rc = dfl_det_dist(2, &D, 3, xs, cs[i], &oa, va, err, sizeof err) || dfl_det_dist(2, &D, 3, xs, cs[i], &om, vm, err, sizeof err)
-              || dfl_det_quantile(&D, 1, &p, cs[i], -3.0, 1e-10, &oa, &qa, err, sizeof err) || dfl_det_quantile(&D, 1, &p, cs[i], -3.0, 1e-10, &om, &qm, err, sizeof err);
+        int rc = dfl_det_dist_old(2, &D, 3, xs, cs[i], &oa, va, err, sizeof err) || dfl_det_dist_old(2, &D, 3, xs, cs[i], &om, vm, err, sizeof err)
+              || dfl_det_quantile_old(&D, 1, &p, cs[i], -3.0, 1e-10, &oa, &qa, err, sizeof err) || dfl_det_quantile_old(&D, 1, &p, cs[i], -3.0, 1e-10, &om, &qm, err, sizeof err);
         g->n++;
         if (rc || memcmp(va, vm, sizeof va) || qa != qm) { g->fail++; printf("FAIL line-auto c %g c0 %g start %d: auto is not the %s method%s%s\n", cs[i], c0s[j], st, line ? "line" : "paths", rc ? ": " : "", rc ? err : ""); }
     }
@@ -462,9 +462,9 @@ static void selftest_line_auto(void)
             dfl_det_opts oa, ol, op; dfl_det_defaults(&oa); dfl_det_defaults(&ol); dfl_det_defaults(&op);
             oa.c0 = ol.c0 = op.c0 = 2; ol.method = DFL_DET_LINE; op.method = DFL_DET_PATHS;
             /* (x < 0 by the line integral, x >= 0 by the paths, as before) */
-            int rc = dfl_det_dist(2, &T, 3, xv, 5.0, &oa, va, err, sizeof err) || dfl_det_dist(2, &T, 3, xv, 5.0, &ol, vl, err, sizeof err)
-                  || dfl_det_dist(2, &T, 1, xv + 2, 5.0, &op, &vp1, err, sizeof err)
-                  || dfl_det_dist(2, &T, 1, &x3, 3.0, &oa, &v3a, err, sizeof err) || dfl_det_dist(2, &T, 1, &x3, 3.0, &op, &v3p, err, sizeof err);
+            int rc = dfl_det_dist_old(2, &T, 3, xv, 5.0, &oa, va, err, sizeof err) || dfl_det_dist_old(2, &T, 3, xv, 5.0, &ol, vl, err, sizeof err)
+                  || dfl_det_dist_old(2, &T, 1, xv + 2, 5.0, &op, &vp1, err, sizeof err)
+                  || dfl_det_dist_old(2, &T, 1, &x3, 3.0, &oa, &v3a, err, sizeof err) || dfl_det_dist_old(2, &T, 1, &x3, 3.0, &op, &v3p, err, sizeof err);
             g->n++;
             if (rc || memcmp(va, vl, 2 * sizeof(double)) || va[2] != vp1 || !(va[0] < 1e-10 && va[1] < 1e-10) || v3a != v3p) {
                 g->fail++; printf("FAIL line-auto: c0 > 0 on the vertical line (trig, c = 5, c0 = 2): auto %g %g %g, line %g %g %g; at c = 3 auto %g paths %g%s%s\n",
@@ -488,10 +488,10 @@ static void selftest_far_line(void)
     char err[512]; double x = 7859.5852, Fc, Fg, Fp, t0 = dfl_wtime();
     dfl_spec S = {NULL, 2, DFL_START_ZERO, 0, NAN};
     dfl_design D; dfl_det_opts op; dfl_det_defaults(&op); op.method = DFL_DET_PATHS;
-    int rc = dfl_engine_dist(2, 1, &x, &S, 10.0, 0.0, DFL_ENGINE_GENERAL, 0, 0, &Fg, err, sizeof err);
+    int rc = dfl_engine_dist_old(2, 1, &x, &S, 10.0, 0.0, DFL_ENGINE_GENERAL, 0, 0, &Fg, err, sizeof err);
     double tg = dfl_wtime() - t0;
-    if (!rc) rc = dfl_engine_dist(2, 1, &x, &S, 10.0, 0.0, DFL_ENGINE_CLASSICAL, 0, 0, &Fc, err, sizeof err);
-    if (!rc) rc = dfl_design_trend(0, &D, err, sizeof err) || dfl_det_dist(2, &D, 1, &x, 10.0, &op, &Fp, err, sizeof err);
+    if (!rc) rc = dfl_engine_dist_old(2, 1, &x, &S, 10.0, 0.0, DFL_ENGINE_CLASSICAL, 0, 0, &Fc, err, sizeof err);
+    if (!rc) rc = dfl_design_trend(0, &D, err, sizeof err) || dfl_det_dist_old(2, &D, 1, &x, 10.0, &op, &Fp, err, sizeof err);
     g->n++;
     if (rc || !(fabs(Fg - Fc) <= 1e-9 && Fg == Fp) || !(tg < 120)) {
         g->fail++; printf("FAIL far-line: case DU, c = 10, x = %g, engine general %.15g (%.1f s; at most 120), classical %.15g, paths %.15g%s%s\n",
@@ -521,7 +521,7 @@ static void selftest_far_above(void)
         {&P, &oz, 6.0, x0, 1, "Perron C at c = 6"}, {&P, &oz, 5.0, x0, 0, "Perron C at c = 5"}, {&T, &of, 6.0, x5, 1, "the trend with a fixed start at c = 6"},
         {&T, &of, 5.0, x5, 0, "the trend with a fixed start at c = 5"}, {&Q, &oz, 6.0, x0, 0, "the quadratic trend at c = 6, c0 = 0 (the line integral)"} };
     for (int i = 0; i < 5; i++) {
-        int rc = dfl_det_dist(2, C[i].D, 1, &C[i].x, C[i].c, C[i].o, &v, err, sizeof err);
+        int rc = dfl_det_dist_old(2, C[i].D, 1, &C[i].x, C[i].c, C[i].o, &v, err, sizeof err);
         const char *w = dfl_det_warning(); int has = w && strstr(w, "far above the unit root") != NULL;
         g->n++;
         if (rc || has != C[i].warn) { g->fail++; printf("FAIL far-above: %s: the warning %s%s%s\n", C[i].what, C[i].warn ? "does not fire" : "fires", rc ? ": " : "", rc ? err : ""); }
@@ -535,9 +535,9 @@ static void selftest_far(void)
     for (int m = 0; m < 4; m++) for (int i = 0; i < 3; i++) {
         dfl_spec S = {NULL, models[m][0], models[m][1] ? 2 : 0, 0.0, NAN};
         double x[3], F1[3], F2[3], d = 0; char what[160];
-        int rc = dfl_engine_icdf(3, p, &S, cs[i], 0, DFL_ENGINE_CLASSICAL, 0, 1e-10, x, err, sizeof err)
-              || dfl_engine_dist(2, 3, x, &S, cs[i], 0, DFL_ENGINE_CLASSICAL, 1, 0, F1, err, sizeof err)
-              || dfl_engine_dist(2, 3, x, &S, cs[i], 0, DFL_ENGINE_GENERAL, 0, 0, F2, err, sizeof err);
+        int rc = dfl_engine_icdf_old(3, p, &S, cs[i], 0, DFL_ENGINE_CLASSICAL, 0, 1e-10, x, err, sizeof err)
+              || dfl_engine_dist_old(2, 3, x, &S, cs[i], 0, DFL_ENGINE_CLASSICAL, 1, 0, F1, err, sizeof err)
+              || dfl_engine_dist_old(2, 3, x, &S, cs[i], 0, DFL_ENGINE_GENERAL, 0, 0, F2, err, sizeof err);
         for (int k = 0; k < 3; k++) d = fmax(d, fabs(F1[k] - F2[k]));
         snprintf(what, sizeof what, "far rules: model %d stat %d c %g, the general engine against the line integral", models[m][0], models[m][1], cs[i]);
         check("far", rc ? NAN : d, 0, 1e-10, what);
@@ -629,12 +629,12 @@ static void selftest_rules(void)
         double x = -2.5, F, f, Fb = NAN, fb = NAN, ps[2] = {0.05, 0.5}, q1[2], q0[2];
         dfl_design D; dfl_design_trend(cm[i] - 2, &D, err, sizeof err);
         dfl_det_opts o; dfl_det_defaults(&o); o.c0 = cc0[i]; o.start = cst[i]; o.gamma0 = cg0[i];
-        int rc = dfl_engine_dist(2, 1, &x, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 0, &F, err, sizeof err) | dfl_engine_dist(1, 1, &x, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 0, &f, err, sizeof err)
+        int rc = dfl_engine_dist_old(2, 1, &x, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 0, &F, err, sizeof err) | dfl_engine_dist_old(1, 1, &x, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 0, &f, err, sizeof err)
                | dfl_det_dist_both(&D, 1, &x, cc[i], &o, &Fb, &fb, err, sizeof err);
         char what[200]; snprintf(what, sizeof what, "model %d start %d c %g c0 %g g0 %g: dfl_det_dist_both and the router's F, f bit for bit", cm[i], cst[i], cc[i], cc0[i], cg0[i]);
         check("dist2", rc || Fb != F || (fb < 0 ? 0.0 : fb) != f, 0, 0, what);
-        rc = dfl_engine_icdf(2, ps, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q1, err, sizeof err);
-        DFL_DIST2 = 0; rc |= dfl_engine_icdf(2, ps, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q0, err, sizeof err); DFL_DIST2 = 1;
+        rc = dfl_engine_icdf_old(2, ps, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q1, err, sizeof err);
+        DFL_DIST2 = 0; rc |= dfl_engine_icdf_old(2, ps, &S, cc[i], cc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q0, err, sizeof err); DFL_DIST2 = 1;
         snprintf(what, sizeof what, "model %d start %d c %g c0 %g g0 %g: the quantiles with and without DFL_DIST2 bit for bit", cm[i], cst[i], cc[i], cc0[i], cg0[i]);
         check("dist2", rc || q1[0] != q0[0] || q1[1] != q0[1], 0, 0, what);
         dfl_design_free(&D);
@@ -642,8 +642,8 @@ static void selftest_rules(void)
     const int mm[3] = {2, 3, 1}; const double mc0[3] = {0, -2, 2};
     for (int i = 0; i < 3; i++) {
         dfl_spec S = {NULL, mm[i], 0, 0.0, NAN}; double ps[2] = {0.05, 0.5}, q1[2], q0[2];
-        int rc = dfl_engine_icdf(2, ps, &S, -5, mc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q1, err, sizeof err);
-        DFL_MOM_START = 0; rc |= dfl_engine_icdf(2, ps, &S, -5, mc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q0, err, sizeof err); DFL_MOM_START = 1;
+        int rc = dfl_engine_icdf_old(2, ps, &S, -5, mc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q1, err, sizeof err);
+        DFL_MOM_START = 0; rc |= dfl_engine_icdf_old(2, ps, &S, -5, mc0[i], DFL_ENGINE_AUTO, 0, 1e-10, q0, err, sizeof err); DFL_MOM_START = 1;
         char what[200]; snprintf(what, sizeof what, "model %d c -5 c0 %g: the quantiles from the start of the jets and of the circles", mm[i], mc0[i]);
         check("momstart", rc ? INFINITY : fmax(fabs(q1[0] - q0[0]), fabs(q1[1] - q0[1])), 0, 1e-9, what);
     }

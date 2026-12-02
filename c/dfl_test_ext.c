@@ -198,13 +198,13 @@ int main(int argc, char **argv)
             int did; dfl_vol v; double cs[8]; int nc = read_dvc(&p, &did, &v, cs);
             double c0 = num(&p), x[32], ref[32], got[32]; int n = vecs(&p, x); vecs(&p, ref); double tol = num(&p);
             dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v; o.c0 = c0;
-            int rc = dfl_det_dist(!strcmp(fn, "cdf") ? 2 : 1, &DS[did], n, x, cs[0], &o, got, err, sizeof err);
+            int rc = dfl_det_dist_old(!strcmp(fn, "cdf") ? 2 : 1, &DS[did], n, x, cs[0], &o, got, err, sizeof err);
             for (int i = 0; i < n; i++) { snprintf(what, sizeof what, "%s design %d, %d regimes, c[0] %g, c0 %g at x = %g%s%s", fn, did, nc, cs[0], c0, x[i], rc ? ": " : "", rc ? err : ""); check(!strcmp(fn, "cdf") ? "vcdf" : "vpdf", rc ? NAN : got[i], ref[i], tol, what); }
         } else if (!strcmp(tag, "vquant")) {
             int did; dfl_vol v; double cs[8]; int nc = read_dvc(&p, &did, &v, cs);
             double c0 = num(&p), pp = num(&p), x = num(&p), tol = num(&p), q = NAN;
             dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v; o.c0 = c0;
-            int rc = dfl_det_quantile(&DS[did], 1, &pp, cs[0], -2, 1e-9, &o, &q, err, sizeof err);
+            int rc = dfl_det_quantile_old(&DS[did], 1, &pp, cs[0], -2, 1e-9, &o, &q, err, sizeof err);
             snprintf(what, sizeof what, "design %d, %d regimes, c[0] %g: p = %g%s%s", did, nc, cs[0], pp, rc ? ": " : "", rc ? err : "");
             check("vquant", rc ? NAN : q, x, tol, what);
         } else if (!strcmp(tag, "cval") && !SKIP_RHO) {
@@ -213,12 +213,12 @@ int main(int argc, char **argv)
             double x[32], ref[32], got[32]; int n = vecs(&p, x); vecs(&p, ref); double tol = num(&p);
             dfl_det_opts o; dfl_det_defaults(&o); o.c0 = c0; o.start = st; o.gamma0 = g0; o.rho = rho;
             o.method = rho == 0 ? DFL_DET_AUTO : !strcmp(meth, "lines") ? DFL_DET_LINES : DFL_DET_MIXTURE;
-            int rc = dfl_det_dist(!strcmp(fn, "cdf") ? 2 : 1, &DS[did], n, x, c, &o, got, err, sizeof err);
+            int rc = dfl_det_dist_old(!strcmp(fn, "cdf") ? 2 : 1, &DS[did], n, x, c, &o, got, err, sizeof err);
             for (int i = 0; i < n; i++) { snprintf(what, sizeof what, "%s design %d start %d c %g c0 %g rho %g %s at x = %g%s%s", fn, did, st, c, c0, rho, meth, x[i], rc ? ": " : "", rc ? err : ""); check(!strcmp(fn, "cdf") ? "ccdf" : "cpdf", rc ? NAN : got[i], ref[i], tol, what); }
         } else if (!strcmp(tag, "cquant") && !SKIP_RHO) {
             int did = inum(&p), st = inum(&p); double g0 = num(&p), c = num(&p), c0 = num(&p), rho = num(&p), pp = num(&p), x = num(&p), tol = num(&p), q = NAN;
             dfl_det_opts o; dfl_det_defaults(&o); o.c0 = c0; o.start = st; o.gamma0 = g0; o.rho = rho;
-            int rc = dfl_det_quantile(&DS[did], 1, &pp, c, -2, 1e-9, &o, &q, err, sizeof err);
+            int rc = dfl_det_quantile_old(&DS[did], 1, &pp, c, -2, 1e-9, &o, &q, err, sizeof err);
             snprintf(what, sizeof what, "design %d c %g c0 %g rho %g: p = %g%s%s", did, c, c0, rho, pp, rc ? ": " : "", rc ? err : "");
             check("cquant", rc ? NAN : q, x, tol, what);
         } else if (!strcmp(tag, "sval") && !SKIP_SEAS) {
@@ -279,14 +279,14 @@ int main(int argc, char **argv)
             rvar rv; dfl_vol v; double cs[8]; read_var(&p, &rv, &v, cs);
             double c0 = num(&p), x[32], ref[32], got[32]; int n = vecs(&p, x); vecs(&p, ref); double tol = num(&p);
             dfl_det_opts o; var_opts(&rv, &v, c0, &o);
-            int rc = rv.D ? dfl_det_dist(!strcmp(fn, "cdf") ? 2 : 1, rv.D, n, x, cs[0], &o, got, err, sizeof err) : 1;
+            int rc = rv.D ? dfl_det_dist_old(!strcmp(fn, "cdf") ? 2 : 1, rv.D, n, x, cs[0], &o, got, err, sizeof err) : 1;
             char vs[200]; var_str(vs, sizeof vs, &rv, cs);
             for (int i = 0; i < n; i++) { snprintf(what, sizeof what, "%s %s, c0 %g at x = %g%s%s", fn, vs, c0, x[i], rc ? ": " : "", rc ? err : ""); check(!strcmp(fn, "cdf") ? "rcdf" : "rpdf", rc ? NAN : got[i], ref[i], tol, what); }
         } else if (!strcmp(tag, "rquant")) {
             rvar rv; dfl_vol v; double cs[8]; read_var(&p, &rv, &v, cs);
             double c0 = num(&p), pp = num(&p), x = num(&p), tol = num(&p), q = NAN;
             dfl_det_opts o; var_opts(&rv, &v, c0, &o);
-            int rc = rv.D ? dfl_det_quantile(rv.D, 1, &pp, cs[0], -2, 1e-9, &o, &q, err, sizeof err) : 1;
+            int rc = rv.D ? dfl_det_quantile_old(rv.D, 1, &pp, cs[0], -2, 1e-9, &o, &q, err, sizeof err) : 1;
             char vs[200]; var_str(vs, sizeof vs, &rv, cs);
             snprintf(what, sizeof what, "%s, c0 %g: p = %g%s%s", vs, c0, pp, rc ? ": " : "", rc ? err : "");
             check("rquant", rc ? NAN : q, x, tol, what);
@@ -300,8 +300,8 @@ int main(int argc, char **argv)
             dfl_spec S = {NULL, 0, DFL_START_ZERO, 0.0, NAN};
             S.model = !strcmp(cas, "DG") ? 4 : cas[1] == 'K' ? 1 : cas[1] == 'U' ? 2 : 3;
             if (cas[0] == 'S') S.start = DFL_START_STAT;
-            int rc = !strcmp(fn, "icdf") ? dfl_engine_icdf_ext(n, x, &S, cs[0], c0, DFL_ENGINE_AUTO, 0, 1e-10, &v, 1.0, got, err, sizeof err)
-                                         : dfl_engine_dist_ext(!strcmp(fn, "cdf") ? 2 : 1, n, x, &S, cs[0], c0, DFL_ENGINE_AUTO, 0, 0, &v, 1.0, got, err, sizeof err);
+            int rc = !strcmp(fn, "icdf") ? dfl_engine_icdf_ext_old(n, x, &S, cs[0], c0, DFL_ENGINE_AUTO, 0, 1e-10, &v, 1.0, got, err, sizeof err)
+                                         : dfl_engine_dist_ext_old(!strcmp(fn, "cdf") ? 2 : 1, n, x, &S, cs[0], c0, DFL_ENGINE_AUTO, 0, 0, &v, 1.0, got, err, sizeof err);
             char gname[16]; snprintf(gname, sizeof gname, "rcase%s", fn);
             for (int i = 0; i < n; i++) { snprintf(what, sizeof what, "%s case %s, path %d, c[0] %g, c0 %g at %g%s%s", fn, cas, vid, cs[0], c0, x[i], rc ? ": " : "", rc ? err : ""); check(gname, rc ? NAN : got[i], ref[i], tol, what); }
         } else if (!strcmp(tag, "rwarn")) {
@@ -311,7 +311,7 @@ int main(int argc, char **argv)
             char *bar = strchr(p, '|'), frag[128] = "";
             if (bar) { bar++; while (*bar == ' ') bar++; snprintf(frag, sizeof frag, "%s", bar); size_t l = strlen(frag); while (l && (frag[l - 1] == '\n' || frag[l - 1] == ' ')) frag[--l] = 0; }
             dfl_det_opts o; var_opts(&rv, &v, c0, &o);
-            int rc = rv.D ? dfl_det_dist(2, rv.D, 1, &x, cs[0], &o, &got, err, sizeof err) : 1;
+            int rc = rv.D ? dfl_det_dist_old(2, rv.D, 1, &x, cs[0], &o, &got, err, sizeof err) : 1;
             const char *w = dfl_det_warning();
             char vs[200]; var_str(vs, sizeof vs, &rv, cs);
             snprintf(what, sizeof what, "%s, c0 %g at x = %g%s%s", vs, c0, x, rc ? ": " : "", rc ? err : "");
@@ -332,43 +332,43 @@ int main(int argc, char **argv)
         v = mkvol(2, b5, om1m, NULL); rc = dfl_vol_check(&v, err, sizeof err); checkerr("errors", rc, err, "finite and positive", "volpath: omega -1");
         (void) om11;
         dfl_vol V2 = {2, b3, om13, NULL};
-        dfl_det_defaults(&o); o.vol = &V2; rc = dfl_det_dist(2, &DS[2], 1, &x, 2.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "must be at most 0", "dist_cdf vol, c = 2");
+        dfl_det_defaults(&o); o.vol = &V2; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 2.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "must be at most 0", "dist_cdf vol, c = 2");
         /* (the regime variants since DFLimit.jl af76716: GLS detrending, the statistic that detrends first and the stationary
          * start of the first regime are computed with vol; a fixed start under regimes, and the combinations the engine
          * refuses without vol, are refused) */
-        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "fixed start (gamma0 != 0) is not computed", "dist_cdf vol, fixed start gamma0 = 1");
+        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "fixed start (gamma0 != 0) is not computed", "dist_cdf vol, fixed start gamma0 = 1");
         double c05[2] = {0, -5}; dfl_vol V2s = {2, b3, om13, c05};
-        dfl_det_defaults(&o); o.vol = &V2s; o.start = DFL_START_STAT; rc = dfl_det_dist(2, &DS[2], 1, &x, 0.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "needs c < 0 on the first regime", "dist_cdf vol, stationary start, c = 0 on the first regime");
+        dfl_det_defaults(&o); o.vol = &V2s; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 0.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "needs c < 0 on the first regime", "dist_cdf vol, stationary start, c = 0 on the first regime");
         dfl_design F1; dfl_design_detrend_first(&DS[3], &F1, err, sizeof err);
-        dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc = dfl_det_dist(2, &F1, 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "detrends first already", "dist_cdf vol, detrend_first and gls = -13.5");
-        dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; o.start = DFL_START_STAT; rc = dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero start only", "dist_cdf vol, gls = -13.5 and a stationary start");
-        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_STAT; rc = dfl_det_dist(2, &F1, 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero start only", "dist_cdf vol, detrend_first and a stationary start");
+        dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc = dfl_det_dist_old(2, &F1, 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "detrends first already", "dist_cdf vol, detrend_first and gls = -13.5");
+        dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero start only", "dist_cdf vol, gls = -13.5 and a stationary start");
+        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &F1, 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero start only", "dist_cdf vol, detrend_first and a stationary start");
         dfl_design_free(&F1);
-        dfl_det_defaults(&o); o.vol = &V2; o.method = DFL_DET_LINE; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "method must be 'auto' or 'paths'", "dist_cdf vol, method line");
-        dfl_det_defaults(&o); o.vol = &V2; rc = dfl_det_dist(2, &DS[2], 1, &x, -500.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "at least -480", "dist_cdf vol, c = -500");
+        dfl_det_defaults(&o); o.vol = &V2; o.method = DFL_DET_LINE; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "method must be 'auto' or 'paths'", "dist_cdf vol, method line");
+        dfl_det_defaults(&o); o.vol = &V2; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -500.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "at least -480", "dist_cdf vol, c = -500");
         dfl_vol V2c = {2, b3, om13, cs3}; cs3[1] = 1;
-        dfl_det_defaults(&o); o.vol = &V2c; rc = dfl_det_dist(2, &DS[2], 1, &x, 0.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "at most 0", "dist_cdf vol, c = [0, 1]");
-        dfl_det_defaults(&o); o.vol = &V2; o.rho = 0.5; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho and vol together", "dist_cdf vol and rho = 0.5");
-        dfl_det_defaults(&o); o.vol = &V2; o.rho = 0.5; rc = dfl_det_quantile(&DS[2], 1, CL1, -5.0, NAN, NAN, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho and vol together", "dist_quantile vol and rho = 0.5");
+        dfl_det_defaults(&o); o.vol = &V2c; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 0.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "at most 0", "dist_cdf vol, c = [0, 1]");
+        dfl_det_defaults(&o); o.vol = &V2; o.rho = 0.5; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho and vol together", "dist_cdf vol and rho = 0.5");
+        dfl_det_defaults(&o); o.vol = &V2; o.rho = 0.5; rc = dfl_det_quantile_old(&DS[2], 1, CL1, -5.0, NAN, NAN, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho and vol together", "dist_quantile vol and rho = 0.5");
         if (!SKIP_RHO) {
-            dfl_det_defaults(&o); o.rho = 1.5; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho must lie in [-1, 1]", "dist_cdf rho = 1.5");
-            dfl_det_defaults(&o); o.rho = NAN; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho must lie in [-1, 1]", "dist_cdf rho = NaN");
-            dfl_det_defaults(&o); o.rho = 0.5; o.gls = -13.5; rc = dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "GLS detrending", "dist_cdf rho = 0.5, gls = -13.5");
-            dfl_det_defaults(&o); o.rho = 0.5; o.start = DFL_START_FIXED; o.gamma0 = 1; o.method = DFL_DET_LINES; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero or a stationary start", "dist_cdf rho = 0.5, method lines, fixed start");
-            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_LINES; rc = dfl_det_dist(2, &DS[2], 1, &x, 1.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "c <= 0", "dist_cdf rho = 0.5, method lines, c = 1");
-            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_PATHS; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "method must be", "dist_cdf rho = 0.5, method paths");
-            dfl_det_defaults(&o); o.rho = 0.5; o.hfac = 2; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "do not apply", "dist_cdf rho = 0.5, hfac = 2");
-            dfl_det_defaults(&o); o.rho = 0.5; o.n = 16; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "do not apply", "dist_cdf rho = 0.5, n = 16");
+            dfl_det_defaults(&o); o.rho = 1.5; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho must lie in [-1, 1]", "dist_cdf rho = 1.5");
+            dfl_det_defaults(&o); o.rho = NAN; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "rho must lie in [-1, 1]", "dist_cdf rho = NaN");
+            dfl_det_defaults(&o); o.rho = 0.5; o.gls = -13.5; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "GLS detrending", "dist_cdf rho = 0.5, gls = -13.5");
+            dfl_det_defaults(&o); o.rho = 0.5; o.start = DFL_START_FIXED; o.gamma0 = 1; o.method = DFL_DET_LINES; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero or a stationary start", "dist_cdf rho = 0.5, method lines, fixed start");
+            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_LINES; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 1.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "c <= 0", "dist_cdf rho = 0.5, method lines, c = 1");
+            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_PATHS; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "method must be", "dist_cdf rho = 0.5, method paths");
+            dfl_det_defaults(&o); o.rho = 0.5; o.hfac = 2; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "do not apply", "dist_cdf rho = 0.5, hfac = 2");
+            dfl_det_defaults(&o); o.rho = 0.5; o.n = 16; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "do not apply", "dist_cdf rho = 0.5, n = 16");
             /* (the methods of rho without it, rho = 1: refused with the message of DFLimit.jl for a method other than 'auto',
              * 'line' and 'paths'; November 26, 2026) */
             for (int m = DFL_DET_LINES; m <= DFL_DET_MIXTURE; m++) {
                 const char *mn = m == DFL_DET_LINES ? "lines" : "mixture"; char w2[96];
                 dfl_det_defaults(&o); o.method = m;
-                rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_cdf rho = 1, method %s", mn);
+                rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_cdf rho = 1, method %s", mn);
                 checkerr("errors", rc, err, DET_LINE_METHOD_MSG, w2);
-                rc = dfl_det_dist(1, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_pdf rho = 1, method %s", mn);
+                rc = dfl_det_dist_old(1, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_pdf rho = 1, method %s", mn);
                 checkerr("errors", rc, err, DET_LINE_METHOD_MSG, w2);
-                rc = dfl_det_quantile(&DS[2], 1, CL1, -5.0, NAN, NAN, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_quantile rho = 1, method %s", mn);
+                rc = dfl_det_quantile_old(&DS[2], 1, CL1, -5.0, NAN, NAN, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_quantile rho = 1, method %s", mn);
                 checkerr("errors", rc, err, DET_LINE_METHOD_MSG, w2);
             }
             double c0;
@@ -452,25 +452,25 @@ int main(int argc, char **argv)
             for (int d = 0; d < 2; d++) for (int ci = 0; ci < 2; ci++) for (int kind = 1; kind <= 2; kind++) {
                 double c = ci ? -10.0 : 0.0; dfl_vol v1 = {1, NULL, NULL, NULL};
                 dfl_det_opts o; dfl_det_defaults(&o);
-                int rc = dfl_det_dist(kind, D1[d], 4, xs, c, &o, b, err, sizeof err);
-                o.vol = &v1; rc |= dfl_det_dist(kind, D1[d], 4, xs, c, &o, a, err, sizeof err);
+                int rc = dfl_det_dist_old(kind, D1[d], 4, xs, c, &o, b, err, sizeof err);
+                o.vol = &v1; rc |= dfl_det_dist_old(kind, D1[d], 4, xs, c, &o, a, err, sizeof err);
                 for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "one regime, design %d, c %g, kind %d, x %g", d, c, kind, xs[i]); check("vone", rc ? NAN : a[i], b[i], 1e-15, what); }
             }
             dfl_design_free(&Pb);
             double pq = 0.05, q1 = NAN, q2 = NAN; dfl_vol v1 = {1, NULL, NULL, NULL}; dfl_det_opts o; dfl_det_defaults(&o);
-            dfl_det_quantile(&DS[3], 1, &pq, 0.0, NAN, NAN, &o, &q2, err, sizeof err); o.vol = &v1; dfl_det_quantile(&DS[3], 1, &pq, 0.0, NAN, NAN, &o, &q1, err, sizeof err);
+            dfl_det_quantile_old(&DS[3], 1, &pq, 0.0, NAN, NAN, &o, &q2, err, sizeof err); o.vol = &v1; dfl_det_quantile_old(&DS[3], 1, &pq, 0.0, NAN, NAN, &o, &q1, err, sizeof err);
             check("vone", q1, q2, 1e-15, "one regime: the quantile of trend(1)");
             const dfl_design *Dd[4] = {&DS[1], &DS[2], &DS[3], &Pc}; double cd[3] = {0, -10, -100};
             for (int d = 0; d < 4; d++) for (int ci = 0; ci < 3; ci++) for (int kind = 1; kind <= 2; kind++) {
                 double cc[2] = {cd[ci], cd[ci]}; dfl_vol v = {2, b4, om11, cc};
                 dfl_det_opts o2; dfl_det_defaults(&o2); o2.method = DFL_DET_PATHS;
-                int rc = dfl_det_dist(kind, Dd[d], 4, xs, cd[ci], &o2, b, err, sizeof err);
-                o2.vol = &v; rc |= dfl_det_dist(kind, Dd[d], 4, xs, cd[ci], &o2, a, err, sizeof err);
+                int rc = dfl_det_dist_old(kind, Dd[d], 4, xs, cd[ci], &o2, b, err, sizeof err);
+                o2.vol = &v; rc |= dfl_det_dist_old(kind, Dd[d], 4, xs, cd[ci], &o2, a, err, sizeof err);
                 for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "a dummy boundary at 0.4, design %d, c %g, kind %d, x %g%s%s", d, cd[ci], kind, xs[i], rc ? ": " : "", rc ? err : ""); check("vdummy", rc ? NAN : a[i], b[i], 1e-12, what); }
             }
             double b25[2] = {0.25, 0.75}, om111[3] = {1, 1, 1}, c555[3] = {-5, -5, -5}; dfl_vol v3 = {3, b25, om111, c555};
             dfl_det_opts o3; dfl_det_defaults(&o3); o3.method = DFL_DET_PATHS; o3.c0 = -2;
-            int rc = dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o3, b, err, sizeof err); o3.vol = &v3; rc |= dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o3, a, err, sizeof err);
+            int rc = dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o3, b, err, sizeof err); o3.vol = &v3; rc |= dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o3, a, err, sizeof err);
             for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "two dummy boundaries, c -5, c0 -2, x %g", xs[i]); check("vdummy", rc ? NAN : a[i], b[i], 1e-12, what); }
         }
         /* the checked computation, the density against the distribution function, non-finite points */
@@ -479,7 +479,7 @@ int main(int argc, char **argv)
             dfl_vol v = {2, b1, om13b, NULL};
             for (int kind = 1; kind <= 2; kind++) {
                 dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v;
-                int rc = dfl_det_dist(kind, &DS[2], 3, x3, -5.0, &o, a, err, sizeof err); o.verified = 1; rc |= dfl_det_dist(kind, &DS[2], 3, x3, -5.0, &o, b, err, sizeof err);
+                int rc = dfl_det_dist_old(kind, &DS[2], 3, x3, -5.0, &o, a, err, sizeof err); o.verified = 1; rc |= dfl_det_dist_old(kind, &DS[2], 3, x3, -5.0, &o, b, err, sizeof err);
                 for (int i = 0; i < 3; i++) { snprintf(what, sizeof what, "verified, kind %d, x %g", kind, x3[i]); check("vverified", rc ? NAN : a[i], b[i], 1e-9, what); }
             }
             double h = 1e-3, b7[1] = {0.7}, c00[2] = {0, 0};
@@ -487,13 +487,13 @@ int main(int argc, char **argv)
             for (int i = 0; i < 2; i++) {
                 double xx[2] = {-2 - h, -2 + h}, F[2], fd, xm = -2;
                 dfl_det_opts o; dfl_det_defaults(&o); o.vol = &vd[i];
-                int rc = dfl_det_dist(2, Dh[i], 2, xx, 0.0, &o, F, err, sizeof err) | dfl_det_dist(1, Dh[i], 1, &xm, 0.0, &o, &fd, err, sizeof err);
+                int rc = dfl_det_dist_old(2, Dh[i], 2, xx, 0.0, &o, F, err, sizeof err) | dfl_det_dist_old(1, Dh[i], 1, &xm, 0.0, &o, &fd, err, sizeof err);
                 snprintf(what, sizeof what, "the density against the difference quotient, case %d", i);
                 check("vdensity", rc ? NAN : (F[1] - F[0]) / (2 * h), fd, 1e-6, what);
             }
             double xn[3] = {-INFINITY, INFINITY, NAN}, vn[3];
             dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v;
-            int rc = dfl_det_dist(2, &DS[2], 3, xn, -5.0, &o, vn, err, sizeof err);
+            int rc = dfl_det_dist_old(2, &DS[2], 3, xn, -5.0, &o, vn, err, sizeof err);
             check("vnonfinite", rc ? NAN : vn[0], 0, 0, "-Inf"); check("vnonfinite", rc ? NAN : vn[1], 1, 0, "Inf"); check("vnonfinite", rc ? 0 : isnan(vn[2]) ? 1 : 0, 1, 0, "NaN");
         }
         dfl_design_free(&Pa); dfl_design_free(&Pc);
@@ -535,19 +535,19 @@ int main(int argc, char **argv)
             /* F and f against the engine's paths */
             for (int kind = 1; kind <= 2; kind++) {
                 dfl_det_opts o; dfl_det_defaults(&o); o.method = DFL_DET_PATHS; o.start = vc[d].start; o.gls = vc[d].gls;
-                int rc = dfl_det_dist(kind, vc[d].D, 4, xs, c, &o, b, err, sizeof err);
-                o.vol = &v; rc |= dfl_det_dist(kind, vc[d].D, 4, xs, c, &o, a, err, sizeof err);
+                int rc = dfl_det_dist_old(kind, vc[d].D, 4, xs, c, &o, b, err, sizeof err);
+                o.vol = &v; rc |= dfl_det_dist_old(kind, vc[d].D, 4, xs, c, &o, a, err, sizeof err);
                 for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "%s, c %g, a dummy boundary at 0.4, kind %d, x %g%s%s", vc[d].name, c, kind, xs[i], rc ? ": " : "", rc ? err : ""); check("rdummy", rc ? NAN : a[i], b[i], 1e-12, what); }
             }
         }
         /* one regime is the engine itself, with its start and its detrending */
         {
             dfl_vol v1 = {1, NULL, NULL, NULL}; dfl_det_opts o;
-            dfl_det_defaults(&o); o.start = DFL_START_STAT; int rc = dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o, b, err, sizeof err);
-            o.vol = &v1; rc |= dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
+            dfl_det_defaults(&o); o.start = DFL_START_STAT; int rc = dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o, b, err, sizeof err);
+            o.vol = &v1; rc |= dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
             for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "one regime, trend(0), stationary, c -5, x %g", xs[i]); check("rone", rc ? NAN : a[i], b[i], 0, what); }
-            dfl_det_defaults(&o); o.gls = -13.5; rc = dfl_det_dist(2, &DS[3], 4, xs, -5.0, &o, b, err, sizeof err);
-            o.vol = &v1; rc |= dfl_det_dist(2, &DS[3], 4, xs, -5.0, &o, a, err, sizeof err);
+            dfl_det_defaults(&o); o.gls = -13.5; rc = dfl_det_dist_old(2, &DS[3], 4, xs, -5.0, &o, b, err, sizeof err);
+            o.vol = &v1; rc |= dfl_det_dist_old(2, &DS[3], 4, xs, -5.0, &o, a, err, sizeof err);
             for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "one regime, trend(1), GLS at -13.5, c -5, x %g", xs[i]); check("rone", rc ? NAN : a[i], b[i], 0, what); }
         }
         /* the density against the difference quotient, the checked computation, F at the 5% quantile */
@@ -560,13 +560,13 @@ int main(int argc, char **argv)
             for (int i = 0; i < 4; i++) {
                 dfl_det_opts o; dfl_det_defaults(&o); o.vol = &vd[i]; o.start = sd[i]; o.gls = gd[i];
                 double c = vd[i].c[0], xx[2] = {-2 - h, -2 + h}, F[2], fd = NAN, xm = -2, v1[3], v2[3], q = NAN, Fq = NAN, p05 = 0.05;
-                int rc = dfl_det_dist(2, Dd[i], 2, xx, c, &o, F, err, sizeof err) | dfl_det_dist(1, Dd[i], 1, &xm, c, &o, &fd, err, sizeof err);
+                int rc = dfl_det_dist_old(2, Dd[i], 2, xx, c, &o, F, err, sizeof err) | dfl_det_dist_old(1, Dd[i], 1, &xm, c, &o, &fd, err, sizeof err);
                 snprintf(what, sizeof what, "%s: the density against the difference quotient%s%s", nm[i], rc ? ": " : "", rc ? err : "");
                 check("rdensity", rc ? NAN : (F[1] - F[0]) / (2 * h), fd, 1e-6, what);
-                rc = dfl_det_dist(2, Dd[i], 3, x3, c, &o, v1, err, sizeof err); o.verified = 1; rc |= dfl_det_dist(2, Dd[i], 3, x3, c, &o, v2, err, sizeof err); o.verified = 0;
+                rc = dfl_det_dist_old(2, Dd[i], 3, x3, c, &o, v1, err, sizeof err); o.verified = 1; rc |= dfl_det_dist_old(2, Dd[i], 3, x3, c, &o, v2, err, sizeof err); o.verified = 0;
                 for (int j = 0; j < 3; j++) { snprintf(what, sizeof what, "%s: verified against one evaluation at x = %g%s%s", nm[i], x3[j], rc ? ": " : "", rc ? err : ""); check("rverified", rc ? NAN : v1[j], v2[j], 1e-9, what); }
-                rc = dfl_det_quantile(Dd[i], 1, &p05, c, NAN, NAN, &o, &q, err, sizeof err);
-                if (!rc) rc = dfl_det_dist(2, Dd[i], 1, &q, c, &o, &Fq, err, sizeof err);
+                rc = dfl_det_quantile_old(Dd[i], 1, &p05, c, NAN, NAN, &o, &q, err, sizeof err);
+                if (!rc) rc = dfl_det_dist_old(2, Dd[i], 1, &q, c, &o, &Fq, err, sizeof err);
                 snprintf(what, sizeof what, "%s: F at the 5%% quantile%s%s", nm[i], rc ? ": " : "", rc ? err : "");
                 check("rquantf", rc ? NAN : Fq, 0.05, 1e-9, what);
             }
@@ -577,18 +577,18 @@ int main(int argc, char **argv)
             double b3[1] = {0.3}, om13[2] = {1, 3}, x2[2] = {-3, -2}, a2[2], b2[2], p05 = 0.05, q = NAN, Fq = NAN;
             dfl_vol V2 = {2, b3, om13, NULL}; dfl_det_opts o; int rc;
             dfl_spec SU = {NULL, 2, DFL_START_STAT, 0.0, NAN}, DG = {NULL, 4, DFL_START_ZERO, 0.0, NAN}, DU = {NULL, 2, DFL_START_FIXED, 0.5, NAN};
-            rc = dfl_engine_dist_ext(2, 2, x2, &SU, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
-            dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_STAT; rc |= dfl_det_dist(2, &DS[2], 2, x2, -5.0, &o, b2, err, sizeof err);
+            rc = dfl_engine_dist_ext_old(2, 2, x2, &SU, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
+            dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_STAT; rc |= dfl_det_dist_old(2, &DS[2], 2, x2, -5.0, &o, b2, err, sizeof err);
             for (int i = 0; i < 2; i++) { snprintf(what, sizeof what, "case SU with vol against trend(0), stationary, at x = %g%s%s", x2[i], rc ? ": " : "", rc ? err : ""); check("rrouter", rc ? NAN : a2[i], b2[i], 0, what); }
-            rc = dfl_engine_dist_ext(2, 2, x2, &DG, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
-            dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc |= dfl_det_dist(2, &DS[3], 2, x2, -5.0, &o, b2, err, sizeof err);
+            rc = dfl_engine_dist_ext_old(2, 2, x2, &DG, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
+            dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc |= dfl_det_dist_old(2, &DS[3], 2, x2, -5.0, &o, b2, err, sizeof err);
             for (int i = 0; i < 2; i++) { snprintf(what, sizeof what, "case DG with vol against trend(1), GLS at -13.5, at x = %g%s%s", x2[i], rc ? ": " : "", rc ? err : ""); check("rrouter", rc ? NAN : a2[i], b2[i], 0, what); }
-            rc = dfl_engine_dist_ext(2, 2, x2, &DU, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
+            rc = dfl_engine_dist_ext_old(2, 2, x2, &DU, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
             checkerr("rrefuse", rc, err, "fixed start (gamma0 != 0) is not computed", "case DU with g0 = 0.5 and vol");
             for (int k = 0; k < 2; k++) {
                 const dfl_spec *S = k ? &SU : &DG; double c = k ? -5.0 : 0.0;
-                rc = dfl_engine_icdf_ext(1, &p05, S, c, 0.0, DFL_ENGINE_AUTO, 0, 1e-10, &V2, 1.0, &q, err, sizeof err);
-                if (!rc) rc = dfl_engine_dist_ext(2, 1, &q, S, c, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, &Fq, err, sizeof err);
+                rc = dfl_engine_icdf_ext_old(1, &p05, S, c, 0.0, DFL_ENGINE_AUTO, 0, 1e-10, &V2, 1.0, &q, err, sizeof err);
+                if (!rc) rc = dfl_engine_dist_ext_old(2, 1, &q, S, c, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, &Fq, err, sizeof err);
                 snprintf(what, sizeof what, "case %s with vol, c %g: F at the 5%% quantile%s%s", k ? "SU" : "DG", c, rc ? ": " : "", rc ? err : "");
                 check("rrouter", rc ? NAN : Fq, 0.05, 1e-9, what);
             }
@@ -600,25 +600,25 @@ int main(int argc, char **argv)
             dfl_vol V2 = {2, b3, om13, NULL}, V2s = {2, b3, om13, c05}; dfl_det_opts o; int rc;
             const char *FIXMSG = "with a volatility path (vol) the distribution with a fixed start (gamma0 != 0) is not computed: the paths of the engine's fixed start are laid for a constant variance and persistence, and under regimes they fail or lose accuracy for starts of moderate size; the transform of the fixed start under regimes is DFDet.vol_qf of DFLimit.jl, and a zero or a stationary start is computed";
             dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = 1;
-            rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_cdf: a fixed start under regimes, the message of DFLimit.jl");
-            rc = dfl_det_dist(1, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_pdf: a fixed start under regimes");
-            rc = dfl_det_quantile(&DS[2], 1, &p05, -5.0, NAN, NAN, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_quantile: a fixed start under regimes");
-            o.gls = -13.5; rc = dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "zero start only", "dist_cdf vol, gls = -13.5 and a fixed start");
-            dfl_det_defaults(&o); o.vol = &V2; o.gls = 1.0; rc = dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "cbar < 0", "dist_cdf vol, gls = 1");
-            dfl_det_defaults(&o); o.vol = &V2; o.start = 5; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "start must be", "dist_cdf vol, start 5");
-            dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = INFINITY; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "gamma0 must be", "dist_cdf vol, gamma0 Inf");
+            rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_cdf: a fixed start under regimes, the message of DFLimit.jl");
+            rc = dfl_det_dist_old(1, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_pdf: a fixed start under regimes");
+            rc = dfl_det_quantile_old(&DS[2], 1, &p05, -5.0, NAN, NAN, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_quantile: a fixed start under regimes");
+            o.gls = -13.5; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "zero start only", "dist_cdf vol, gls = -13.5 and a fixed start");
+            dfl_det_defaults(&o); o.vol = &V2; o.gls = 1.0; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "cbar < 0", "dist_cdf vol, gls = 1");
+            dfl_det_defaults(&o); o.vol = &V2; o.start = 5; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "start must be", "dist_cdf vol, start 5");
+            dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = INFINITY; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "gamma0 must be", "dist_cdf vol, gamma0 Inf");
             det_vmodel *VM = det_vol_model(&DS[2], &V2s, c05, DFL_START_STAT, NAN, NAN, err, sizeof err);
             checkerr("rrefuse", VM == NULL, VM ? "" : err, "variance of a normal start", "vol_model: a stationary start at c = 0 on the first regime");
             det_vol_release(VM);
             /* (a fixed start with gamma0 = 0 is the zero start) */
             double a1 = NAN, b1 = NAN;
-            dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc = dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, &b1, err, sizeof err);
-            o.start = DFL_START_FIXED; o.gamma0 = 0; rc |= dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, &a1, err, sizeof err);
+            dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, &b1, err, sizeof err);
+            o.start = DFL_START_FIXED; o.gamma0 = 0; rc |= dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, &a1, err, sizeof err);
             check("rrefuse", rc ? NAN : a1, b1, 0, "dist_cdf vol, gls = -13.5: a fixed start with gamma0 = 0 is the zero start");
             /* (with one regime a fixed start is the engine's) */
             dfl_vol v1 = {1, NULL, NULL, NULL};
-            dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, &b1, err, sizeof err);
-            o.vol = &v1; rc |= dfl_det_dist(2, &DS[2], 1, &x, -5.0, &o, &a1, err, sizeof err);
+            dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, &b1, err, sizeof err);
+            o.vol = &v1; rc |= dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, &a1, err, sizeof err);
             check("rrefuse", rc ? NAN : a1, b1, 0, "one regime with a fixed start is the engine itself");
         }
         dfl_design_free(&Pb4); dfl_design_free(&Pc6); dfl_design_free(&Fb4); dfl_design_free(&F3);
@@ -642,17 +642,17 @@ int main(int argc, char **argv)
             {&B5, {3, b27, om3, c4}, DFL_START_ZERO, 1, "model B at 0.5, sd 2, 1, 0.5 ending at 0.2, 0.7, c = (-20, 0, -10), c0 = 1"}};
         for (int i = 0; i < 4; i++) {
             dfl_det_opts o; dfl_det_defaults(&o); o.vol = &uc[i].v; o.start = uc[i].start; o.c0 = uc[i].c0;
-            int rc = dfl_det_dist(2, uc[i].D, 10, xs, uc[i].v.c[0], &o, F, err, sizeof err);
+            int rc = dfl_det_dist_old(2, uc[i].D, 10, xs, uc[i].v.c[0], &o, F, err, sizeof err);
             snprintf(what, sizeof what, "%s: dist_cdf%s%s", uc[i].name, rc ? ": " : "", rc ? err : "");
             check("upper", rc, 0, 0, what);      /* (not refused, by the range check of the upper tail or otherwise) */
-            o.verified = 1; int rv = dfl_det_dist(2, uc[i].D, 10, xs, uc[i].v.c[0], &o, Fv, err, sizeof err); o.verified = 0;
+            o.verified = 1; int rv = dfl_det_dist_old(2, uc[i].D, 10, xs, uc[i].v.c[0], &o, Fv, err, sizeof err); o.verified = 0;
             for (int j = 0; j < 10; j++) { snprintf(what, sizeof what, "%s: F against verified at x = %g%s%s", uc[i].name, xs[j], rv ? ": " : "", rv ? err : ""); check("upper", rc || rv ? NAN : F[j], Fv[j], 1e-10, what); }
             double dmn = INFINITY; for (int j = 0; j + 1 < 10; j++) dmn = fmin(dmn, F[j + 1] - F[j]);
             snprintf(what, sizeof what, "%s: F nondecreasing (the smallest step %.3g)", uc[i].name, dmn);
             check("upper", rc ? NAN : (dmn > -1e-11 ? 0.0 : 1.0), 0, 0, what);
             snprintf(what, sizeof what, "%s: 1 - F(5) = %.3g", uc[i].name, 1 - F[9]);
             check("upper", rc ? NAN : (1 - F[9] < 1e-11 ? 0.0 : 1.0), 0, 0, what);
-            int rp = dfl_det_dist(1, uc[i].D, 10, xs, uc[i].v.c[0], &o, f, err, sizeof err);
+            int rp = dfl_det_dist_old(1, uc[i].D, 10, xs, uc[i].v.c[0], &o, f, err, sizeof err);
             double fmn = INFINITY; for (int j = 0; j < 10; j++) fmn = fmin(fmn, f[j]);
             snprintf(what, sizeof what, "%s: the density above -1e-11 (smallest %.3g)%s%s", uc[i].name, fmn, rp ? ": " : "", rp ? err : "");
             check("upper", rp ? NAN : (fmn > -1e-11 ? 0.0 : 1.0), 0, 0, what);
@@ -677,25 +677,25 @@ int main(int argc, char **argv)
         /* the endpoints and the reflection of rho */
         double xs[4] = {-3, -1, 0.5, 2}, a[4], b[4];
         dfl_det_opts o; dfl_det_defaults(&o); o.rho = 0;
-        int rc = dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
+        int rc = dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
         for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "rho = 0: Phi(%g)", xs[i]); check("rhoends", rc ? NAN : a[i], 0.5 * erfc(-xs[i] / sqrt(2)), 1e-15, what); }
-        dfl_det_defaults(&o); o.rho = -1; rc = dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
+        dfl_det_defaults(&o); o.rho = -1; rc = dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
         double mx[4]; for (int i = 0; i < 4; i++) mx[i] = -xs[i];
-        dfl_det_defaults(&o); rc |= dfl_det_dist(2, &DS[2], 4, mx, -5.0, &o, b, err, sizeof err);
+        dfl_det_defaults(&o); rc |= dfl_det_dist_old(2, &DS[2], 4, mx, -5.0, &o, b, err, sizeof err);
         for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "rho = -1: 1 - F(-x) at x = %g", xs[i]); check("rhoends", rc ? NAN : a[i], 1 - b[i], 1e-15, what); }
         for (int m = 0; m < 2; m++) {
-            dfl_det_defaults(&o); o.rho = -0.7; o.method = m ? DFL_DET_MIXTURE : DFL_DET_LINES; rc = dfl_det_dist(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
-            o.rho = 0.7; rc |= dfl_det_dist(2, &DS[2], 4, mx, -5.0, &o, b, err, sizeof err);
+            dfl_det_defaults(&o); o.rho = -0.7; o.method = m ? DFL_DET_MIXTURE : DFL_DET_LINES; rc = dfl_det_dist_old(2, &DS[2], 4, xs, -5.0, &o, a, err, sizeof err);
+            o.rho = 0.7; rc |= dfl_det_dist_old(2, &DS[2], 4, mx, -5.0, &o, b, err, sizeof err);
             for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "rho = -0.7 by the reflection (%s) at x = %g", m ? "mixture" : "lines", xs[i]); check("rhoends", rc ? NAN : a[i], 1 - b[i], 1e-15, what); }
         }
         /* the two routes against each other (verified), and the density against the distribution function */
         for (int m = 0; m < 2; m++) {
             dfl_det_defaults(&o); o.rho = sqrt(0.5); o.method = m ? DFL_DET_MIXTURE : DFL_DET_LINES;
-            rc = dfl_det_dist(2, &DS[3], 4, xs, -3.0, &o, a, err, sizeof err); o.verified = 1; rc |= dfl_det_dist(2, &DS[3], 4, xs, -3.0, &o, b, err, sizeof err);
+            rc = dfl_det_dist_old(2, &DS[3], 4, xs, -3.0, &o, a, err, sizeof err); o.verified = 1; rc |= dfl_det_dist_old(2, &DS[3], 4, xs, -3.0, &o, b, err, sizeof err);
             for (int i = 0; i < 4; i++) { snprintf(what, sizeof what, "rho^2 = 0.5, %s against verified at x = %g", m ? "mixture" : "lines", xs[i]); check("rhoverified", rc ? NAN : a[i], b[i], 1e-9, what); }
             double h = 1e-3, xx[2] = {-1 - h, -1 + h}, F[2], fd, xm = -1;
             o.verified = 0;
-            rc = dfl_det_dist(2, &DS[3], 2, xx, -3.0, &o, F, err, sizeof err) | dfl_det_dist(1, &DS[3], 1, &xm, -3.0, &o, &fd, err, sizeof err);
+            rc = dfl_det_dist_old(2, &DS[3], 2, xx, -3.0, &o, F, err, sizeof err) | dfl_det_dist_old(1, &DS[3], 1, &xm, -3.0, &o, &fd, err, sizeof err);
             snprintf(what, sizeof what, "the density against the difference quotient (%s)", m ? "mixture" : "lines");
             check("rhodensity", rc ? NAN : (F[1] - F[0]) / (2 * h), fd, 1e-6, what);
         }

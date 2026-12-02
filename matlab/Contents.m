@@ -1,5 +1,5 @@
 % The exact limiting distribution of the Dickey-Fuller t-ratio
-% Version 0.5.0 27-Nov-2026
+% Version 0.6.0 02-Dec-2026
 %
 % MATLAB programs accompanying
 %
@@ -37,20 +37,30 @@
 %   ltratio_pdf   - density of t
 %   ltratio_icdf  - quantiles (asymptotic critical values) of t
 %   ltratio_mom   - moments E[t^j], j = 1..p
-%   Options: c0 (the local null value, 0), g0 (fixed start, 0), method
-%   ('auto', the default: the fastest exact representation that one
-%   evaluation gives to well below 1e-5, point by point, see ltratio_method;
-%   'single' (or 'line') and 'double' (or 'conditional') force the line
-%   integral and the conditional integral representation; 'contour', the
-%   contour integral, for a fixed start g0 ~= 0 in cases DU, DT only, where
-%   'auto' takes it too; a fixed start in case DK uses 'double'), verified
-%   (false: one evaluation by one method, with the warning ltratio:brittle in
-%   regimes known to be brittle; true: error estimates, a status, fallbacks
-%   and the recomputation of the tails).
+%   ltratio_cdf, ltratio_pdf, ltratio_icdf (and dfdet_cdf, dfdet_pdf,
+%   dfdet_icdf for any design) compute by one method, the formula along
+%   parabolas of the lead paper's inversion formula (dfdet_par), for every
+%   case, design, c <= 12 (c <= 3 with a fixed start) and c0; options c0 (the
+%   local null value, 0), g0 (fixed start, 0), vol (volpath), rho (a normal component, computed as
+%   before), verified (false: one evaluation; true: every value a second time
+%   by the old checked engines, with a warning where they differ by more than
+%   vtol, 1e-9).  The options method and engine were removed (an error names
+%   them); the classical programs' representations, their router and their
+%   options remain in ltratio_cdf_old, ltratio_pdf_old, ltratio_icdf_old.
 %   The cases are DK, DU, DT (zero or fixed start), SK, SU, ST (stationary
 %   start) and DG (the GLS-detrended trend case of Elliott, Rothenberg and
 %   Stock, cbar = -13.5: zero start, line integral only, no moments).
-%   ltratio_method - the automatic choice of the representation
+%   ltratio_cdf_old, ltratio_pdf_old, ltratio_icdf_old - the functions of
+%                   version 0.5.0 (opts.method: 'auto', the fastest exact
+%                   representation that one evaluation gives to well below 1e-5,
+%                   ltratio_method; 'single' (or 'line') and 'double' (or
+%                   'conditional') the line and the conditional integral;
+%                   'contour' the contour integral for a fixed start in cases
+%                   DU, DT; opts.engine and the router of the two engines;
+%                   verified with error estimates and fallbacks), kept for the
+%                   functions of the companion paper, for verified = true and
+%                   for the values the formula hands on
+%   ltratio_method - the automatic choice of the representation (ltratio_cdf_old)
 %   ltratio_brittle - the warning of the one-evaluation default in a brittle regime
 %   ltratio_rules - the rules of one evaluation of the contour and the conditional integral (November 2026)
 %   ltratio_switch - the switches of the quantile searches (the start from jets, F and f from one pass)
@@ -148,10 +158,19 @@
 %   dfdet_cdf, dfdet_pdf, dfdet_icdf, dfdet_mom
 %                 - distribution function, density, quantiles and moments of the limiting t-ratio for a design
 %                   (options c0, start 'zero', 'fixed' with g0, 'stationary', gls = cbar for GLS detrending,
-%                   verified, method 'auto' or 'paths'; 'line', the line integral with the explicit kernel for
-%                   designs of rank one or two, is in the MEX file only: dfdet_method)
-%   dfdet_method  - the option method of dfdet_cdf, dfdet_pdf, dfdet_icdf (the inversion on paths; why the
-%                   line integral of the C engine is not ported to these programs)
+%                   vol, rho, verified); the first three by the formula along parabolas (dfdet_par), c <= 12
+%                   (c <= 3 with a fixed start)
+%   dfdet_par     - the formula along parabolas: the characteristic function of (U, V) integrated along the
+%                   parabolas w = omega u^2 - c0 u, tabulated once for a law in log|omega| (Filon panels in z,
+%                   lazy Chebyshev tables, the split on the side where the parabola turns), a value one integral
+%                   of a fixed kernel in y; the checks, the cache of eight laws (dfdet_cache('clear')), verified
+%                   and the values handed to the old engines where its table is unresolved (a port of
+%                   src/DFPar.jl of DFLimit.jl)
+%   dfdet_cdf_old, dfdet_pdf_old, dfdet_icdf_old - the general engine's inversion on paths as in version 0.5.0
+%                   (method 'auto' or 'paths', the rules of one evaluation, opts.rule, phi, hfac, ...), kept for
+%                   the other functions, a normal component, verified = true and the values handed on
+%   dfdet_method  - the option method of dfdet_cdf_old, dfdet_pdf_old, dfdet_icdf_old (the inversion on paths;
+%                   why the line integral of the C engine is not ported to these programs)
 %   dfdet_coef_cdf, dfdet_coef_pdf, dfdet_coef_icdf - the coefficient statistic
 %   dfdet_lin_cdf, dfdet_lin_pdf, dfdet_lin_icdf - the linear form U - aV
 %   dfdet_v_cdf, dfdet_v_pdf - the denominator V
@@ -229,7 +248,9 @@
 %                   closed form at zero, the adaptive Gauss-Kronrod quadrature (the algorithm of QuadGK.jl)
 %   kan_route     - the rules of the single inversion in the user-level routines
 %
-% The two engines.  The user-level routines ltratio_cdf, ltratio_pdf, ltratio_icdf, ltratio_mom, coef_cdf,
+% The two engines.  (ltratio_cdf, ltratio_pdf, ltratio_icdf compute by the formula along parabolas and take no
+% opts.engine; what follows applies to ltratio_cdf_old, ltratio_pdf_old, ltratio_icdf_old and to the other
+% routines.)  The user-level routines ltratio_cdf_old, ltratio_pdf_old, ltratio_icdf_old, ltratio_mom, coef_cdf,
 % coef_icdf, coef_pdf, adfmax_cdf, adfmax_pdf, adfmax_icdf, ltratio_lincdf, power_envelope and ltratio_region take
 % opts.engine: 'classical' (the programs above), 'general' (the general engine) or 'auto' (the default: the
 % engine of ltratio_engine, by the timings of the two MATLAB engines), and a design of the general engine in
@@ -246,6 +267,10 @@
 %   kan_test      - the devices of Bao and Kan (kan_core, dfdet_kan, the user-level routines with their defaults,
 %                   the point-optimal statistic, the branch at the point of dfx_core) against the values of the
 %                   Julia package (validation/kan_ref.txt, the file c/test/kan_ref.txt of the C engine's test)
+%   par_test      - the formula along parabolas (dfdet_par and the six functions on it) against the Julia
+%                   package (validation/par_ref.txt, written by validation/par_ref.jl from DFLimit.jl, the branch
+%                   parabola-src), Psi itself, the refusals and the behaviour of the Julia tests; and the
+%                   reference values of dfdet_test and ext_test by the new functions
 %   dfdet_test    - the general engine and the router against the Julia engine DFLimit.DFDet
 %                   (validation/det_ref.txt, written by validation/det_ref.jl), with a failure count
 %   ltratio_test  - validation suite with a failure count: the two
@@ -269,7 +294,9 @@
 %   validation/   - the script behind the accuracy tables of earlier versions of the Supplementary Material,
 %                   the timings behind the automatic choice of the representation and the reference
 %                   values of dfx_test; the reference values of dfdet_test (det_ref.jl, det_ref.txt) and the
-%                   timings behind the choice of engine (engine_table_matlab.m, engine_table_matlab.txt)
+%                   timings behind the choice of engine (engine_table_matlab.m, engine_table_matlab.txt); the
+%                   reference values of par_test (par_ref.jl, par_ref.txt) and the timings of the formula
+%                   along parabolas against the old route (par_timing.m, par_timing.txt)
 %
 % Reproduction of the companion paper: not part of this package.  Its replication
 % package has the scripts that recompute its tables, the numbers it quotes and
@@ -280,7 +307,7 @@
 %   ltratio_icdf([0.01 0.05 0.10],'DU')              % asymptotic critical values of tau_mu
 %   ltratio_cdf(-2.86157,'DU',-5)                    % limiting power of the 5% test at c = -5
 %   ltratio_cdf(-2.86157,'SU',-5)                    % the same with a stationary start
-%   ltratio_cdf(-2.86157,'DU',-5,struct('g0',1.5))   % fixed start y_0 = 1.5 sigma sqrt(n) (contour integral)
+%   ltratio_cdf(-2.86157,'DU',-5,struct('g0',1.5))   % fixed start y_0 = 1.5 sigma sqrt(n)
 %   ltratio_cdf(0,'DK',2,struct('c0',2))             % t-ratio centered at the true value
 %   ltratio_mom(4,'DT')                              % first four moments of tau_tau
 %   adfmax_icdf(0.05,'DU')                           % 5% critical value of ADFmax with a constant
@@ -288,7 +315,7 @@
 %   coef_mom(1,'DK')                                 % -1.7814: the mean of n(phi^ - 1) at the unit root
 %   dfdet_icdf(0.05,dfdet_perron('C',0.3))           % 5% critical value with a break in level and slope at 0.3
 %   dfdet_cdf(-3.5,dfdet_perron('C',0.3),-10)        % its power at c = -10
-%   ltratio_cdf(-2,'DU',-5,struct('engine','general')) % case DU by the general engine
+%   ltratio_cdf_old(-2,'DU',-5,struct('method','double')) % case DU by the conditional integral (version 0.5.0)
 %
 % Requirements.  Base MATLAB (R2019b or later); runs on GNU Octave (tested
 % with Octave 8), more slowly.

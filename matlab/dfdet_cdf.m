@@ -1,5 +1,5 @@
-function F = dfdet_cdf(x,D,c,opts)
-%DFDET_CDF  Limiting distribution function of the t-ratio for any deterministic terms (the general engine).
+function [F,info] = dfdet_cdf(x,D,c,opts)
+%DFDET_CDF  Limiting distribution function of the t-ratio for any deterministic terms (the formula along parabolas).
 %
 %   F = DFDET_CDF(x,D,c,opts) is the limit as n -> Inf of P[t <= x] for the
 %   least squares t-ratio t of phi = 1 + c0/n (opts.c0, default 0) in the
@@ -7,35 +7,50 @@ function F = dfdet_cdf(x,D,c,opts)
 %   DFDET_DETREND_FIRST, the statistic that detrends first), y_t = beta' d(t/n)
 %   + u_t, u_t = phi u_{t-1} + e_t, under phi = 1 + c/n (c defaults to 0).
 %   D is the design of the deterministic terms (DFDET_TREND, DFDET_PERRON,
-%   DFDET_FDESIGN, DFDET_LTREND, DFDET_DESIGN_FROM_MATRIX, DFDET_DETERM): any
-%   piecewise smooth regressors, polynomial trends of any order, breaks in
-%   level and slope at several known dates.  x may be an array.
+%   DFDET_FDESIGN, DFDET_LTREND, DFDET_DESIGN_FROM_MATRIX, DFDET_DETERM).  x
+%   may be an array; F has its shape.
 %
 %   The limit is (U - c0 V)/sqrt(V) with U = int Jt dJ and V = int Jt^2, Jt the
-%   residual of the Ornstein-Uhlenbeck process J on the regressors.  The joint
-%   moment generating function of (U, V) is e^{-s/2} D(s,t)^{-1/2} with D a small
-%   determinant (DFDET_MGF), a polynomial in s whose roots are followed along
-%   an outer contour in t (DFDET_CPATH); the distribution function is the
-%   inversion on paths around the roots, a double integral of functions in
-%   closed form (DFDET_CONTOUR).
+%   residual of the Ornstein-Uhlenbeck process J on the regressors.  It is
+%   computed by one method for every design, c and c0, the formula along
+%   parabolas of the lead paper's inversion formula (DFDET_PAR: the
+%   characteristic function of (U, V) integrated along the parabolas
+%   w = omega u^2 - c0 u, tabulated once for a law in log|omega|, and a value
+%   one integral of a fixed kernel; the laws built are kept in a cache of
+%   eight, which DFDET_CACHE('clear') empties).
 %
 %   Options: c0 (the local null value, 0); start ('zero', the default, 'fixed'
 %   with J(0) = g0, y_0 = g0 sigma sqrt(n), or 'stationary', J(0) ~ N(0,
-%   -1/(2c)), c < 0); g0 (0; g0 ~= 0 implies the fixed start); gls (GLS
-%   detrending at abar = 1 + gls/n, gls = cbar < 0, the data quasi-differenced
-%   as by Elliott, Rothenberg and Stock; zero start only); verified (false: one
-%   evaluation, with the warnings dfdet:rounding, dfdet:contour and dfdet:line
-%   where the computation is known to be brittle; true: the checked
-%   computation of DFDET_VERIFY, about twice the cost); vtol (1e-9); rule, the
-%   rule of one evaluation ('auto', the default, by regions; 'present', the
-%   rule before November 2026, also taken by verified = true; 'thin', 'inner',
-%   'outer', 'fine', 'finestep'; DFDET_RULES); and the rules phi, hfac, n,
-%   ntail (which override the rule), alpha, filon, tol (DFDET_CPATH,
-%   DFDET_CONTOUR).
-%   method: 'auto' (the default) or 'paths', the inversion on paths; 'line',
-%   the line integral with the explicit kernel, is in the MEX file only
-%   (DFDET_METHOD).
+%   -1/(2c)), c <= -1e-4); g0 (0; g0 ~= 0 implies the fixed start); gls (GLS
+%   detrending at abar = 1 + gls/n, gls = cbar < 0; zero start only); vol, a
+%   volatility path (VOLPATH; c a number or a vector of one value per regime,
+%   every c <= 0; a zero or a stationary start); rho, a normal component
+%   (rho ~= 1: the covariate-augmented t-ratio, the predictive regression;
+%   computed by the general engine as before, DFDET_CDF_OLD, which takes its
+%   options); verified (false: one evaluation; true: every value a second
+%   time by the old checked evaluation, the classical engine with
+%   verified = true for the classical cases DK, DU, DT, SK, SU, ST, DG, the
+%   general engine's checked inversion on paths otherwise, a warning
+%   dfdet:verified where the two differ by more than vtol, 1e-9, and the
+%   formula's values returned; an error where the old engines refuse the
+%   case), vtol, and with verified = true the rules phi, hfac, rule of the old
+%   evaluation.  c must be at most 12 (every element of a vector c): beyond,
+%   the transform is not resolved in double precision and an error is raised;
+%   with a fixed start (g0 ~= 0) at most 3 (beyond, the method's table is not
+%   resolved for g0 of order one, at c = 4 from g0 = 1 with a linear trend or
+%   2 with an intercept or none, and the old engines are documented to 3e-6
+%   only there: an error); at least -550.  The
+%   options method and engine were removed (an error names them; the old
+%   engines with their options: DFDET_CDF_OLD).  Where the method's table is
+%   left unresolved (a few fixed starts with a large |c g0|), the value is
+%   taken from the old engines by a fixed rule, with the warning
+%   dfdet:parabola that names the case (DFDET_PAR).
 %   Non-finite x: F = 0 at -Inf, 1 at +Inf, NaN at NaN.
+%   With the folder of the MEX file of the C engine ahead on the path
+%   (LTRATIO_CROUTE('on')) the call is handed, after the checks, to the C
+%   engine's port of the same formula (DFDET_PAR); LTRATIO_SWITCH('mex',
+%   false) keeps it in MATLAB.  info: method ('parabola'), engine ('C' or
+%   'MATLAB'), nhanded (values taken from the old engines), time.
 %
 %   Examples
 %      dfdet_cdf(-3.5, dfdet_perron('C', 0.3))                  % break in level and slope at 0.3
@@ -43,17 +58,11 @@ function F = dfdet_cdf(x,D,c,opts)
 %      dfdet_cdf(-2.9, dfdet_trend(1), -5, struct('gls', -13.5)) % the DF-GLS test
 %      dfdet_cdf(-2, dfdet_trend(2), -5, struct('start', 'stationary'))
 %
-%   See also DFDET_PDF, DFDET_ICDF, DFDET_MOM, LTRATIO_CDF.
+%   See also DFDET_PDF, DFDET_ICDF, DFDET_PAR, DFDET_CDF_OLD, LTRATIO_CDF.
 if nargin < 3 || isempty(c), c = 0; end
 if nargin < 4 || isempty(opts), opts = struct; end
-F = dfdet_dist(x,D,c,opts,'cdf');
-F = ltratio_rangecheck('dfdet_cdf',det_args(D,c,opts),'x',x,F);   % (the final check of the values)
+if isstruct(opts) && isfield(opts,'rho') && ~isempty(opts.rho) && ~isequal(opts.rho,1)
+    F = dfdet_cdf_old(x,D,c,opts); info = struct('method','general','nhanded',0); return   % (a normal component: the general engine)
 end
-
-function a = det_args(D,c,opts)
-% the arguments of the call, for the message of LTRATIO_RANGECHECK
-nm = 'a design'; if isstruct(D) && isfield(D,'name') && ~isempty(D.name), nm = ['the design ' char(D.name)]; end
-if isscalar(c), a = sprintf('%s, c = %g',nm,c); else, a = sprintf('%s, c = %g (the smallest of the regimes)',nm,min(c)); end
-if isfield(opts,'c0') && ~isempty(opts.c0), a = [a sprintf(', c0 = %g',opts.c0)]; end
-if isfield(opts,'start') && ~isempty(opts.start), a = [a ', ' char(opts.start) ' start']; end
+[F,info] = dfdet_par('dist','dfdet_cdf',1,D,x,c,opts);
 end

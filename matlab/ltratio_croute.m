@@ -5,7 +5,10 @@ function varargout = ltratio_croute(op,varargin)
 %   engine (c/mex in the repository, the folder of a downloaded zip: the MEX
 %   file with its drop-ins DFX_CORE, TR_LIMDIST, ...) is ahead of these
 %   programs on the path (LTRATIO_MEX exists and DFX_CORE resolves to its
-%   folder).  Then LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF, LTRATIO_MOM,
+%   folder).  Then LTRATIO_CDF_OLD, LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD (while
+%   LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF, DFDET_CDF, DFDET_PDF, DFDET_ICDF
+%   hand theirs to the C engine's formula along parabolas through DFDET_PAR,
+%   unless LTRATIO_SWITCH('mex', false)), LTRATIO_MOM,
 %   COEF_CDF, COEF_ICDF, ADFMAX_CDF, ADFMAX_PDF, LTRATIO_LINCDF,
 %   POWER_ENVELOPE and LTRATIO_REGION hand a call with a design or a case
 %   string (opts.engine 'auto' by default, for a case string as for a
@@ -100,7 +103,7 @@ switch op
         [x,cas,c,opts,mode] = varargin{:}; t0 = tic;
         [spec,e,c0] = spec_(cas,c,opts);
         if ~(isnumeric(x) && isreal(x)), error('ltratio:args','ltratio_%s: x must be real.',mode); end
-        F = reshape(ltratio_mex('route',mode,e,spec{:},double(x),double(c),double(c0),gmethod_(opts)),size(x));
+        F = reshape(ltratio_mex('route',[mode '_old'],e,spec{:},double(x),double(c),double(c0),gmethod_(opts)),size(x));   % (the router's old functions: 'cdf', 'pdf', 'icdf' of the MEX file are the formula along parabolas)
         mth = {'auto','line','','','paths'}; mth = mth{gmethod_(opts) + 1};
         varargout = {F,struct('method',mth,'engine','C router','ndouble',NaN,'ncontour',NaN,'ngeneral',NaN,'time',toc(t0))};
     case 'icdf'
@@ -108,11 +111,11 @@ switch op
         [spec,e,c0] = spec_(cas,c,rmf_(opts,'tol'));
         if ~(isnumeric(p) && isreal(p) && all(p(:) > 0 & p(:) < 1)), error('ltratio:args','ltratio_icdf: p must lie in (0,1).'); end
         tol = getf_(opts,'tol',1e-10);
-        q = reshape(ltratio_mex('route','icdf',e,spec{:},double(p),double(c),double(c0),double(tol),gmethod_(opts)),size(p));
+        q = reshape(ltratio_mex('route','icdf_old',e,spec{:},double(p),double(c),double(c0),double(tol),gmethod_(opts)),size(p));
         info = struct('engine','C router');
         if nargout > 1
             ws = warning('off','ltratio:brittle');       % (the regime was named by the quantile search)
-            Fq = reshape(ltratio_mex('route','cdf',e,spec{:},q,double(c),double(c0)),size(p));
+            Fq = reshape(ltratio_mex('route','cdf_old',e,spec{:},q,double(c),double(c0)),size(p));
             warning(ws);
             info = struct('F',Fq,'iter',NaN(size(p)),'conv',abs(Fq - p) < 1e-6,'engine','C router');
         end

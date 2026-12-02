@@ -1,0 +1,463 @@
+function nfail = par_test(quick,strict)
+%PAR_TEST  Validation of the formula along parabolas (DFDET_PAR) against the Julia package (DFLimit.jl, src/DFPar.jl).
+%
+%   nfail = PAR_TEST compares the distribution functions, densities and
+%   quantiles of the t-ratio that DFDET_CDF, DFDET_PDF, DFDET_ICDF and
+%   LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF compute by the formula along
+%   parabolas with the reference values of the Julia package in
+%   validation/par_ref.txt (written by validation/par_ref.jl), and Psi itself
+%   (DFDET_PAR('psi')) on assorted omega, prints each comparison with its
+%   tolerance and a PASS/FAIL mark and returns the number of failures;
+%   PAR_TEST(true) skips the Psi tables, the fixed start with a large
+%   |c g0| and the old engines' reference files, PAR_TEST(quick,true) raises an error at the end
+%   when a check has failed.  The groups (those of the Julia checks
+%   dev/parabola_src/verify5.jl, dev/parabola/verify3.jl and verify4.jl):
+%    1. designs, starts, GLS detrending, the statistic that detrends first,
+%       c0 of both signs and a vector c (verify5.jl, section 2);
+%    2. the side on which the parabola turns, with the point x* (verify3.jl A);
+%    3. a fixed start with |c g0| from 24 to 91 (verify3.jl B);
+%    4. a vector c, variance regimes, the model by two sweeps (verify4.jl V);
+%    5. above the unit root up to c = 12, c0 = 0 and c0 = c (verify4.jl C);
+%    6. the six classical case strings at c = 0, -5, -20, -80, case DG, a
+%       fixed start and c0 > 0 through a case string (LTRATIO_*);
+%    7. Psi and dPsi/dlog|omega| (on the turning side S and A) at 31 values of
+%       log|omega| from -40 to 50 on both sides, for fifteen laws;
+%    8. the refusals (c > 12, the removed options method and engine, a rule
+%       of the old evaluation without verified, a vector c without vol, no
+%       second evaluation for verified, a fixed start g0 ~= 0 above c = 3);
+%    9. the behaviour of the Julia tests (test/parabola.jl): verified = true
+%       (no warning where the old engines agree, the formula's values; the
+%       warning dfdet:verified with vtol = 1e-17; a variance path), a vector of
+%       arguments against scalar calls, the tangency x* (Inf), non-finite x,
+%       the cache of eight laws and DFDET_CACHE('clear'), the guard (a table
+%       marked unresolved hands its values to the old engines, with the
+%       warning dfdet:parabola), the old functions, rho ~= 1;
+%   10. the reference values of the old general engine that DFDET_TEST
+%       checks (validation/det_ref.txt: distribution functions, densities,
+%       quantiles, also through LTRATIO_* with designs and case strings), by
+%       the new functions at DFDET_TEST's tolerances (1e-8, quantiles 1e-6);
+%       (the lines of engine = 'classical' left out: they hold the classical
+%       programs' own values);
+%   11. the regime lines of EXT_TEST's references (validation/ext_ref.txt:
+%       volatility paths, the regime variants, case strings with opts.vol;
+%       validation/step_ref.txt: the model by two sweeps at 18 and 55
+%       regimes), by the new functions at the tolerance of each line but at
+%       least 5e-10 (the old engines' values against the formula: 2.0e-10 in
+%       one density at 18 regimes, the same in Julia).
+%   Groups 7, 10 and 11 are left out with PAR_TEST(true).
+%   Tolerances: 1e-10 absolute for distribution functions, 1e-10 relative to
+%   max(1, |f|) for densities (2e-10 within |x| < 0.1, where the density is
+%   the Chebyshev series that each program fits through its formula and
+%   accepts at 1e-10 max(1, |f|): with a fixed start and |c g0| >= 25 the two
+%   differ there by up to 1.6e-10, both off by about 1e-8 from the old
+%   engines; with the values of the C engine, the folder of the MEX file
+%   ahead on the path, 1e-9 there for such a fixed start, the listed
+%   exception of the C engine's tests, as C and Julia differ there by up to
+%   2.4e-10), 1e-9 relative to max(1, |q|) for quantiles (the search stops at
+%   |dx| < 1e-11 max(1, |x|); at c = 12 the quantiles lie at 3500 to 55000,
+%   where the density is 1e-5), 1e-9 relative to
+%   max(1, |Psi|) for Psi (at log|omega| < -30 with a fixed start the
+%   derivative carries a rounding of order 1e-10 in both programs).
+%
+%   See also DFDET_PAR, DFDET_CDF, LTRATIO_CDF, DFDET_TEST.
+if nargin < 1 || isempty(quick), quick = false; end
+if nargin < 2 || isempty(strict), strict = false; end
+here = fileparts(mfilename('fullpath'));
+nfail = 0; ntest = 0; t00 = tic;
+G = containers.Map();                                  % per group: the number of comparisons and the largest deviation
+wsv = warning; cl = onCleanup(@() warning(wsv));
+warning('off','dfdet:parabola'); warning('off','ltratio:brittle'); warning('off','dfdet:brittle');
+L = strsplit(strtrim(fileread(fullfile(here,'validation','par_ref.txt'))),newline);
+laws = containers.Map();
+cur = '';
+for i = 1:numel(L)
+    l = strtrim(L{i}); if isempty(l) || l(1) == '#', continue, end
+    p = strtrim(strsplit(l,'|'));
+    h = strsplit(p{1},' '); func = h{1};
+    if strcmp(func,'law')
+        laws(h{2}) = struct('tok',h{3},'c',str2double(strsplit(h{4},',')),'opts',h{5}); continue
+    end
+    if strcmp(func,'handed'), continue, end
+    g = group_(func,h,laws);
+    if quick && (strcmp(g,'7. Psi') || strcmp(g,'3. fixed start, |c g0| 24 to 91')), continue, end
+    if ~strcmp(g,cur), cur = g; fprintf('\n=== %s ===\n',g); end
+    args = num_(p{2});
+    t0 = tic;
+    switch func
+        case {'cdf','pdf','icdf'}
+            Lw = laws(h{2}); D = design_(Lw.tok); o = opts_(Lw.opts); ref = num_(p{3});
+            switch func
+                case 'cdf', v = dfdet_cdf(args,D,Lw.c,o); err = maxabs(v,ref,false); tol = 1e-10;
+                case 'pdf', v = dfdet_pdf(args,D,Lw.c,o); err = maxabs(v,ref,true,args,gapf_(o,Lw.c)); tol = 1e-10;
+                case 'icdf', v = dfdet_icdf(args,D,Lw.c,o); err = maxabs(v,ref,true); tol = 1e-9;
+            end
+            lab = sprintf('%-5s %-4s %-10s c = %-14s %-34s',func,h{2},Lw.tok,num2str(Lw.c),Lw.opts);
+        case {'lcdf','lpdf','licdf'}
+            cas = h{2}; c = str2double(h{3}); o = opts_(h{4}); ref = num_(p{3});
+            switch func
+                case 'lcdf', v = ltratio_cdf(args,cas,c,o); err = maxabs(v,ref,false); tol = 1e-10;
+                case 'lpdf', v = ltratio_pdf(args,cas,c,o); err = maxabs(v,ref,true,args,gapf_(o,c)); tol = 1e-10;
+                case 'licdf', v = ltratio_icdf(args,cas,c,o); err = maxabs(v,ref,true); tol = 1e-9;
+            end
+            lab = sprintf('%-5s %-4s c = %-6g %-28s',func,cas,c,h{4});
+        case 'psi'
+            Lw = laws(h{2}); D = design_(Lw.tok); o = opts_(Lw.opts); sg = str2double(h{3});
+            Q = dfdet_par('law',D,Lw.c,o);
+            [ps,pd] = dfdet_par('psi',Q,args,sg);
+            r = reshape(num_(p{3}),4,[]);
+            rp = complex(r(1,:),r(2,:)); rd = complex(r(3,:),r(4,:));
+            err = max([abs(ps(:).' - rp)./max(1,abs(rp)), abs(pd(:).' - rd)./max(1,abs(rd))]);
+            % (1e-9: at log|omega| < -30 with a fixed start dPsi/dlog|omega| is a difference of nearly equal terms and carries
+            % a rounding of order 1e-10 relative in both programs, 1.1e-10 for no deterministic terms, c = -20, g0 = 2.5;
+            % elsewhere the two agree to 1e-13)
+            tol = 1e-9; ref = [rp rd];
+            lab = sprintf('psi   %-4s %-10s c = %-14s %-34s sg = %+d',h{2},Lw.tok,num2str(Lw.c),Lw.opts,sg);
+        case 'err'
+            fn = h{2}; dtok = h{3}; c = str2double(strsplit(h{4},',')); o = struct; if numel(h) > 4, o = opts_(h{5}); end
+            err = errcheck(fn,dtok,c,o,args,p{3}); tol = 0; ref = 1;
+            lab = sprintf('error %-13s %-4s c = %-8s %-28s "%s"',fn,dtok,h{4},strjoin(h(5:end),' '),p{3});
+        otherwise
+            continue
+    end
+    tt = toc(t0);
+    check(sprintf('%s (%d values, %.2f s)',lab,numel(ref),tt),err,tol);
+    if ~isKey(G,g), G(g) = [0 0]; end
+    gv = G(g); G(g) = [gv(1) + numel(ref), max(gv(2),err)];
+end
+
+if ~quick
+    fprintf('\n=== 10. the reference values of the old general engine (validation/det_ref.txt) by the formula ===\n');
+    % (the distribution functions, densities and quantiles of DFDET_TEST, and of the router lines with designs and case
+    % strings, at its tolerances, 1e-8 and 1e-6 for quantiles: the options method, engine, rule dropped, c <= 12)
+    R = strsplit(strtrim(fileread(fullfile(here,'validation','det_ref.txt'))),newline);
+    dev = 0; nv = 0; t0 = tic; nl = 0;
+    for i = 1:numel(R)
+        l = strtrim(R{i}); if isempty(l) || l(1) == '#', continue, end
+        p = strtrim(strsplit(l,'|')); h = strsplit(p{1},' '); func = h{1};
+        if ~any(strcmp(func,{'cdf','pdf','icdf','rcdf','rpdf','ricdf'})), continue, end
+        c = str2double(h{3}); if c > 12, continue, end
+        % (the lines of the classical programs, engine=classical, hold their values: at x* = -2 in case DU with c0 = 2
+        % their one evaluation of the density is off by 1.8e-5 from the general engine's, which the formula matches)
+        if contains(h{4},'engine=classical'), continue, end
+        o = opts_(h{4}); for f = {'method','engine','rule'}, if isfield(o,f{1}), o = rmfield(o,f{1}); end, end
+        args = num_(p{2}); ref = num_(p{3}); dtok = h{2};
+        if any(strcmp(dtok,{'DK','DU','DT','SK','SU','ST','DG'})), D = dtok; else, D = detdesign_(dtok); end
+        switch func
+            case 'cdf', v = dfdet_cdf(args,D,c,o); tol = 1e-8;
+            case 'pdf', v = dfdet_pdf(args,D,c,o); tol = 1e-8;
+            case 'icdf', v = dfdet_icdf(args,D,c,o); tol = 1e-6;
+            case 'rcdf', v = ltratio_cdf(args,D,c,o); tol = 1e-8;
+            case 'rpdf', v = ltratio_pdf(args,D,c,o); tol = 1e-8;
+            case 'ricdf', v = ltratio_icdf(args,D,c,o); tol = 1e-6;
+        end
+        e = maxabs(v,ref,false); nl = nl + 1; nv = nv + numel(ref); dev = max(dev,e);
+        if e > tol, check(sprintf('%-6s %-14s c = %-6g %s',func,dtok,c,h{4}),e,tol); end
+    end
+    check(sprintf('the %d lines of det_ref.txt (%d values; %.0f s): the largest deviation within the tolerance of each',nl,nv,toc(t0)),double(dev > 1e-6),0);
+    G('10. det_ref.txt (old engine, Julia)') = [nv dev];
+
+    fprintf('\n=== 11. the regimes of the old engines'' references (validation/ext_ref.txt, step_ref.txt) by the formula ===\n');
+    % (the distribution functions, densities and quantiles with a volatility path, the regime variants, the case strings
+    % with opts.vol, and the model by two sweeps at 18 and 55 regimes, at the tolerance of each line)
+    [nv,dev,nl,t] = regimes_(here,@check);
+    check(sprintf('the %d lines of ext_ref.txt and step_ref.txt (%d values; %.0f s): each within its tolerance',nl,nv,t),0,0);
+    G('11. ext_ref.txt, step_ref.txt (regimes)') = [nv dev];
+end
+
+fprintf('\n=== 9. the behaviour of the Julia tests (test/parabola.jl) ===\n');
+% verified = true where the old engines agree: no warning, the formula's values
+x = [-3 -2 -1];
+lastwarn(''); F = ltratio_cdf(x,'DU',-5,struct('verified',true)); [~,wid] = lastwarn;
+check('ltratio_cdf case DU, verified = true: no dfdet:verified warning',double(strcmp(wid,'dfdet:verified')),0);
+check('ltratio_cdf case DU, verified = true: the formula''s values',max(abs(F - ltratio_cdf(x,'DU',-5))),0);
+Fo = ltratio_cdf_old(x,'DU',-5,struct('verified',true,'engine','classical'));
+check('ltratio_cdf case DU against the old classical engine, verified',max(abs(F - Fo)),1e-9);
+lastwarn(''); Gv = dfdet_cdf(x,dfdet_perron('C',0.5),-5,struct('verified',true)); [~,wid] = lastwarn;
+check('dfdet_cdf, a break, verified = true: no warning, the formula''s values',double(strcmp(wid,'dfdet:verified')) + max(abs(Gv - dfdet_cdf(x,dfdet_perron('C',0.5),-5))),0);
+q = dfdet_icdf(0.05,dfdet_trend(1),-5,struct('verified',true));
+check('dfdet_icdf, verified: the old engine''s F at the quantile',abs(dfdet_cdf_old(q,dfdet_trend(1),-5) - 0.05),1e-9);
+check('verified = true without a second evaluation (case DK, g0 = 2.5): one evaluation computes',double(~isfinite(ltratio_cdf(-2,'DK',0,struct('g0',2.5)))),0);
+% a fixed start (g0 ~= 0) above c = 3 is refused (the err lines of group 8); c = 3, and g0 = 0 above it, are computed;
+% the old functions keep their range
+check('ltratio_cdf case DU, c = 3, g0 = 1.5: computed',double(~isfinite(ltratio_cdf(0.5,'DU',3,struct('g0',1.5)))),0);
+check('dfdet_cdf, start fixed with g0 = 0 at c = 9: the zero start',max(abs(dfdet_cdf(x,dfdet_trend(0),9,struct('start','fixed','g0',0)) - dfdet_cdf(x,dfdet_trend(0),9))),0);
+check('dfdet_cdf_old at c = 5 with g0 = 1 (the old range): computed',double(~isfinite(dfdet_cdf_old(-2,dfdet_trend(0),5,struct('g0',1)))),0);
+% verified with vtol below the agreement: the warning dfdet:verified; with a variance path (the general engine's check)
+warning('on','dfdet:verified'); lastwarn(''); ltratio_cdf(-2,'DU',-5,struct('verified',true,'vtol',1e-17)); [~,wid] = lastwarn;
+check('verified, vtol = 1e-17: the warning dfdet:verified',double(~strcmp(wid,'dfdet:verified')),0);
+V3 = volpath([0.2 0.7],[1 0.4 2.5]);
+lastwarn(''); Fv = dfdet_cdf([-3 -2],dfdet_trend(1),[-2 -15 -6],struct('vol',V3,'verified',true)); [~,wid] = lastwarn;
+check('verified with a variance path (the general engine''s checked inversion): no warning, the formula''s values', ...
+    double(strcmp(wid,'dfdet:verified')) + max(abs(Fv - dfdet_cdf([-3 -2],dfdet_trend(1),[-2 -15 -6],struct('vol',V3)))),0);
+% a vector of arguments against scalar calls
+xs = linspace(-4,1,40);
+for k = 1:3
+    switch k
+        case 1, D = dfdet_trend(0); c = -5; o = struct;
+        case 2, D = dfdet_trend(-1); c = 0; o = struct('c0',2);
+        case 3, D = dfdet_trend(1); c = -10; o = struct('start','stationary');
+    end
+    dfdet_cache('clear');
+    Fv = dfdet_cdf(xs,D,c,o); Fs = arrayfun(@(y) dfdet_cdf(y,D,c,o),xs);
+    fv = dfdet_pdf(xs,D,c,o); fs = arrayfun(@(y) dfdet_pdf(y,D,c,o),xs);
+    check(sprintf('vector of arguments = scalar calls, law %d (F and f)',k),max(abs([Fv - Fs, fv - fs])),0);
+end
+% the tangency x* = -2 sqrt(lam c0): no deterministic terms, c0 = 2 (x* = -2); a fixed start g0 = 1 (lam = 1)
+f = dfdet_pdf([-2*(1 - 1e-3) -2 -2*(1 + 1e-3)],dfdet_trend(-1),0,struct('c0',2));
+check('the density at x* = -2 (c0 = 2, no deterministic terms) is Inf, finite beside it',double(~(isinf(f(2)) && all(isfinite(f([1 3]))))),0);
+check('ltratio_pdf at x* = -2 sqrt(2), case DK, c0 = 2, g0 = 1: Inf',double(~isinf(ltratio_pdf(-2*sqrt(2),'DK',0,struct('c0',2,'g0',1)))),0);
+% non-finite x
+F = dfdet_cdf([-Inf NaN -2 Inf],dfdet_trend(1),-5); f = dfdet_pdf([-Inf NaN -2 Inf],dfdet_trend(1),-5);
+check('F(-Inf), F(NaN), F(Inf) = 0, NaN, 1; f = 0, NaN, 0',abs(F(1)) + ~isnan(F(2)) + abs(F(4) - 1) + abs(f(1)) + ~isnan(f(2)) + abs(f(4)),0);
+% (the cache of laws and the guard below are those of the MATLAB programs: with the folder of the MEX file ahead on the
+% path the calls stay in MATLAB for them, LTRATIO_SWITCH('mex', false))
+mexsw = ltratio_switch('mex',false);
+% the cache of laws: eight, the last used kept, emptied by dfdet_cache('clear')
+dfdet_cache('clear');
+a = ltratio_cdf(-2,'DT',-7);
+for c = -1:-1:-12, ltratio_cdf(-2,'DT',c); end
+n = nlaws_();
+check('the cache keeps at most eight laws',double(n > 8),0);
+dfdet_cache('clear');
+check('dfdet_cache(''clear'') empties the cache of laws',nlaws_(),0);
+check('a law built again gives the same value',abs(ltratio_cdf(-2,'DT',-7) - a),0);
+% the guard: a law whose table is marked unresolved (as by a fixed start with a large |c g0|) hands its values to the old
+% engines, the classical programs for a classical case and the general engine otherwise, with the warning dfdet:parabola
+for k = 1:2
+    if k == 1, D = dfdet_trend(0); else, D = dfdet_perron('C',0.5); end
+    dfdet_cache('clear'); x = [-3 -2.2];
+    dfdet_cdf(x,D,-5);                                           % (the law and the table of q < 0)
+    Q = dfdet_par('law',D,-5,struct()); Q.tabs{1}.unres = 1; dfdet_cache('put','parlaw',Q.key,Q); dfdet_par('warnreset');
+    warning('on','dfdet:parabola'); lastwarn(''); [F,info] = dfdet_cdf(x,D,-5); [~,wid] = lastwarn; warning('off','dfdet:parabola');
+    if k == 1, Fo = arrayfun(@(y) ltratio_cdf_old(y,'DU',-5,struct('engine','classical')),x); else, Fo = arrayfun(@(y) dfdet_cdf_old(y,D,-5),x); end
+    check(sprintf('the guard, %s: the old engine''s values, nhanded = 2, the warning dfdet:parabola',char(D.name)), ...
+        max(abs(F - Fo)) + abs(info.nhanded - 2) + ~strcmp(wid,'dfdet:parabola'),0);
+end
+dfdet_cache('clear');
+ltratio_switch('mex',mexsw);
+% with the folder of the MEX file ahead on the path: the calls go to the C engine (info.engine), the MATLAB route stays
+% reachable (LTRATIO_SWITCH('mex', false)), and the two agree
+if ltratio_croute('on')
+    x = [-3.5 -2.86 -2 -1 0.3 2];
+    [F1,i1] = ltratio_cdf(x,'DU',-5); [f1,j1] = dfdet_pdf(x,dfdet_perron('C',0.5),-10,struct('c0',1)); [q1,k1] = ltratio_icdf([0.05 0.5],'DT',2,struct('g0',1));
+    mexsw = ltratio_switch('mex',false);
+    [F2,i2] = ltratio_cdf(x,'DU',-5); [f2,j2] = dfdet_pdf(x,dfdet_perron('C',0.5),-10,struct('c0',1)); [q2,k2] = ltratio_icdf([0.05 0.5],'DT',2,struct('g0',1));
+    ltratio_switch('mex',mexsw);
+    check('the MEX folder ahead: info.engine ''C''; with LTRATIO_SWITCH(''mex'', false) ''MATLAB''', ...
+        double(~(strcmp(i1.engine,'C') && strcmp(j1.engine,'C') && strcmp(k1.engine,'C') && strcmp(i2.engine,'MATLAB') && strcmp(j2.engine,'MATLAB') && strcmp(k2.engine,'MATLAB'))),0);
+    check('the C engine against the MATLAB route (F, f relative to max(1, f), q relative to max(1, |q|))', ...
+        max([abs(F1 - F2), abs(f1 - f2)./max(1,abs(f2)), abs(q1 - q2)./max(1,abs(q2)), abs(k1.F - k2.F)]),1e-12);
+    check('the C engine: info.nhanded, info.conv as the MATLAB route',abs(i1.nhanded - i2.nhanded) + any(k1.conv ~= k2.conv),0);
+end
+% the old functions are callable
+check('the old functions: ltratio_cdf_old, dfdet_pdf_old, ltratio_icdf_old, dfdet_icdf_old', ...
+    double(~all(isfinite([ltratio_cdf_old(-2,'DU',-5), dfdet_pdf_old(-2,dfdet_trend(1),-5), ltratio_icdf_old(0.05,'DU'), dfdet_icdf_old(0.05,dfdet_trend(0))]))),0);
+% rho ~= 1 (a normal component): the old engines, the same values
+check('rho = 0.6: ltratio_cdf = ltratio_cdf_old',abs(ltratio_cdf(-2,'DU',-5,struct('rho',0.6)) - ltratio_cdf_old(-2,'DU',-5,struct('rho',0.6))),0);
+
+fprintf('\n=== summary ===\n');
+k = keys(G);
+for i = 1:numel(k), gv = G(k{i}); fprintf('  %-40s %6d values, largest deviation %.2e\n',k{i},gv(1),gv(2)); end
+fprintf('\nPAR_TEST: %d of %d checks failed (%.0f s)\n',nfail,ntest,toc(t00));
+if strict && nfail > 0, error('par_test:fail','par_test: %d checks failed.',nfail); end
+
+    function check(name,err,tol)
+        ntest = ntest + 1;
+        ok = err <= tol;
+        if ~ok, nfail = nfail + 1; end
+        mk = 'PASS'; if ~ok, mk = 'FAIL'; end
+        fprintf('  %s  %-112s err %.2e (tol %.0e)\n',mk,name,err,tol);
+    end
+end
+
+function n = nlaws_()
+% the number of laws in the cache (DFDET_CACHE keeps them under 'parlaw')
+n = dfdet_cache('count','parlaw');
+end
+
+function g = group_(func,h,laws)
+switch func
+    case {'cdf','pdf','icdf'}
+        id = str2double(h{2}(2:end));
+        if id <= 11, g = '1. designs, starts, c0, vector c';
+        elseif id <= 27, g = '2. the turning side';
+        elseif id <= 36, g = '3. fixed start, |c g0| 24 to 91';
+        elseif id <= 46, g = '4. a vector c, regimes';
+        else, g = '5. above the unit root';
+        end
+    case {'lcdf','lpdf','licdf'}, g = '6. case strings';
+    case 'psi', g = '7. Psi';
+    case 'err', g = '8. refusals';
+    otherwise, g = 'other';
+end
+end
+
+function e = maxabs(v,ref,rel,x,gf)
+% the largest deviation (rel: relative to max(1, |ref|)); with the arguments x of a density, the deviation inside the gap
+% |x| < 0.1 counted at gf (0.5: half) its size (there the values are the Chebyshev series that DFDET_PAR fits through the
+% formula and accepts at 1e-10 max(1, |f|) from it, so that two programs may differ by twice that)
+if nargin < 5, gf = 0.5; end
+v = v(:); ref = ref(:);
+if numel(v) ~= numel(ref), e = Inf; return, end
+inf_ = isinf(ref);
+if any(v(inf_) ~= ref(inf_)), e = Inf; return, end
+d = abs(v(~inf_) - ref(~inf_));
+if rel, d = d./max(1,abs(ref(~inf_))); end
+if nargin > 3, x = x(:); x = x(~inf_); d(abs(x) < 0.1) = d(abs(x) < 0.1)*gf; end
+e = max([0; d]);
+if any(isnan(v(~inf_)) ~= isnan(ref(~inf_))), e = Inf; end
+end
+
+function gf = gapf_(o,c)
+% the weight of the deviation of a density inside the gap |x| < 0.1 (MAXABS): one half; with the values of the C engine
+% (the folder of the MEX file ahead on the path) and a fixed start with |c g0| >= 25, a tenth, which is 1e-9 there, the
+% exception of the C engine's own tests (c/dfl_test_par.c: the C and Julia values differ by up to 2.4e-10 there, both
+% about 1e-8 off the old engines, for a true density of order 1e-40)
+gf = 0.5;
+if isfield(o,'g0') && ~isempty(o.g0) && abs(c(1)*o.g0) >= 25 && ltratio_switch('mex') && ltratio_croute('on'), gf = 0.1; end
+end
+
+function e = errcheck(fn,dtok,c,o,args,txt)
+% 0 where the call fails with a message that contains txt, 1 otherwise
+e = 1;
+try
+    switch fn
+        case 'dfdet_cdf', dfdet_cdf(args,design_(dtok),c,o);
+        case 'dfdet_pdf', dfdet_pdf(args,design_(dtok),c,o);
+        case 'dfdet_icdf', dfdet_icdf(args,design_(dtok),c,o);
+        case 'ltratio_cdf', ltratio_cdf(args,dtok,c,o);
+        case 'ltratio_pdf', ltratio_pdf(args,dtok,c,o);
+        case 'ltratio_icdf', ltratio_icdf(args,dtok,c,o);
+    end
+catch ME
+    if contains(ME.message,txt), e = 0; else, fprintf('      (message: %s)\n',ME.message); end
+end
+end
+
+function D = design_(tok)
+% the design tokens of validation/par_ref.jl
+df = numel(tok) > 2 && strcmp(tok(end-1:end),'df');
+if df, tok = tok(1:end-2); end
+if tok(1) == 't', D = dfdet_trend(str2double(tok(2:end)));
+elseif tok(1) == 'p', D = dfdet_perron(tok(2),str2double(strsplit(tok(3:end),',')));
+else, error('par_test: unknown design %s.',tok);
+end
+if df, D = dfdet_detrend_first(D); end
+end
+
+function o = opts_(s)
+% key=value pairs separated by commas; vol=b1;b2/w1;w2;w3 (VOLPATH)
+o = struct;
+if strcmp(s,'-'), return, end
+kv = strsplit(s,',');
+for k = 1:numel(kv)
+    e = strsplit(kv{k},'=');
+    if strcmp(e{1},'vol')
+        bw = strsplit(e{2},'/'); o.vol = volpath(str2double(strsplit(bw{1},';')),str2double(strsplit(bw{2},';')));
+        continue
+    end
+    v = str2double(e{2});
+    if isnan(v) && ~strcmp(e{2},'NaN'), o.(e{1}) = e{2}; else, o.(e{1}) = v; end
+end
+end
+
+function v = num_(s)
+s = strtrim(s);
+if isempty(s), v = zeros(1,0); else, v = str2double(strsplit(s,' ')); end
+end
+
+function [nv,dev,nl,tt] = regimes_(here,check)
+% the regime lines of ext_ref.txt (vval, vquant, rval, rquant, rcase) and step_ref.txt (sval cdf, pdf) by the new functions
+t0 = tic; nv = 0; dev = 0; nl = 0;
+for file = {'ext_ref.txt','step_ref.txt'}
+    L = strsplit(strtrim(fileread(fullfile(here,'validation',file{1}))),newline);
+    Ds = {}; Vs = {};
+    for i = 1:numel(L)
+        l = strtrim(L{i}); if isempty(l) || l(1) == '#', continue, end
+        w = strsplit(l,' '); tag = w{1};
+        switch tag
+            case 'design'
+                id = str2double(w{2});
+                if strcmp(w{3},'trend'), Ds{id} = dfdet_trend(str2double(w{4})); %#ok<AGROW>
+                else, q = str2double(w{5}); Ds{id} = dfdet_perron(w{4},str2double(w(6:5+q))); end %#ok<AGROW>
+                continue
+            case 'vol'
+                id = str2double(w{2}); nb = str2double(w{3});
+                Vs{id} = volpath(str2double(w(4:3+nb)),str2double(w(4+nb:4+2*nb))); %#ok<AGROW>
+                continue
+            case 'path'
+                id = str2double(w{2}); B = str2double(w{3});
+                Vs{id} = volpath((1:B-1)/B,str2double(w(4:3+B))); %#ok<AGROW>
+                continue
+            case {'vval','vquant'}
+                k0 = 2; if strcmp(tag,'vval'), k0 = 3; end
+                D = Ds{str2double(w{k0})}; V = Vs{str2double(w{k0+1})}; nc = str2double(w{k0+2}); c = str2double(w(k0+3:k0+2+nc));
+                num = str2double(w(k0+3+nc:end));
+                if strcmp(tag,'vval')
+                    c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end); o = struct('vol',V,'c0',c0);
+                    if strcmp(w{2},'cdf'), v = dfdet_cdf(x,D,c,o); else, v = dfdet_pdf(x,D,c,o); end
+                else
+                    v = dfdet_icdf(num(2),D,c,struct('vol',V,'c0',num(1))); ref = num(3); tol = num(4);
+                end
+            case {'rval','rquant','sval'}
+                if strcmp(tag,'sval') && ~any(strcmp(w{2},{'cdf','pdf'})), continue, end
+                if strcmp(tag,'sval') && strcmp(file{1},'ext_ref.txt'), continue, end
+                k0 = 2; if ~strcmp(tag,'rquant'), k0 = 3; end
+                D = Ds{str2double(w{k0})}; V = Vs{str2double(w{k0+1})}; nc = str2double(w{k0+2}); c = str2double(w(k0+3:k0+2+nc)); k = k0 + 3 + nc;
+                st = str2double(w{k}); gl = str2double(w{k+1}); fi = str2double(w{k+2}); num = str2double(w(k+3:end));
+                if fi == 1, D = dfdet_detrend_first(D); end
+                stn = {'zero','fixed','stationary'};
+                o = struct('vol',V,'start',stn{st + 1}); if ~isnan(gl), o.gls = gl; end
+                if all(c == c(1)) && strcmp(tag,'sval'), c = c(1); end
+                if strcmp(tag,'rquant')
+                    o.c0 = num(1); v = dfdet_icdf(num(2),D,c,o); ref = num(3); tol = num(4);
+                else
+                    o.c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
+                    if strcmp(w{2},'cdf'), v = dfdet_cdf(x,D,c,o); else, v = dfdet_pdf(x,D,c,o); end
+                end
+            case 'rcase'
+                fn = w{2}; cas = w{3}; V = Vs{str2double(w{4})}; nc = str2double(w{5}); c = str2double(w(6:5+nc));
+                num = str2double(w(6+nc:end)); c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
+                o = struct('vol',V,'c0',c0);
+                switch fn
+                    case 'cdf', v = ltratio_cdf(x,cas,c,o);
+                    case 'pdf', v = ltratio_pdf(x,cas,c,o);
+                    otherwise, v = ltratio_icdf(x,cas,c,o);
+                end
+            otherwise
+                continue
+        end
+        if strcmp(tag,'rquant') || strcmp(tag,'vquant') || (strcmp(tag,'rcase') && ~any(strcmp(w{2},{'cdf','pdf'}))), e = maxabs(v,ref,true); else, e = maxabs(v,ref,false); end
+        % (the old engines' values against the formula: the tolerance of the line, at least 5e-10; for the model by two
+        % sweeps at 18 regimes with a break and changing c the formula is 2.0e-10 from the old engine in the density,
+        % in Julia as in these programs)
+        tol = max(tol,5e-10);
+        nl = nl + 1; nv = nv + numel(ref); dev = max(dev,e);
+        if ~(e <= tol), check(sprintf('%s: %s',file{1},l(1:min(end,90))),e,tol); end
+    end
+end
+tt = toc(t0);
+end
+
+function D = detdesign_(tok)
+% the designs of validation/det_ref.jl (DFDET_TEST)
+switch tok
+    case 'fourier', D = dfdet_fdesign(@(r) [1, sin(2*pi*r), cos(2*pi*r)]);
+    case 'lt3', D = dfdet_ltrend(3);
+    case 'lt8', D = dfdet_ltrend(8);
+    case 'dfm'
+        P = dfdet_perron('C',0.3); n = 500; X = zeros(n,4);
+        for t = 1:n, r = t/n; j = 1 + (r > 0.3); X(t,:) = dfdet_peval(P.C{j},r); end
+        D = dfdet_design_from_matrix(X);
+    case 'dfmb'
+        n = 400; t = (1:n)';
+        D = dfdet_design_from_matrix([ones(n,1), t/n, double(t > 120)],struct('breaks',120));
+    case 'df', D = dfdet_detrend_first(dfdet_perron('B',0.5));
+    case 'lev', D = dfdet_determ([0 0.4 1],{[1 1; 1 0],[1 0; 1 0]},'1 + r, 1{r < 0.4}');
+    case 'fdC', D = dfdet_fdesign(@(r) [1, r, double(r > 0.4), max(r - 0.4,0)],0.4);
+    otherwise
+        if tok(1) == 't', D = dfdet_trend(str2double(tok(2:end))); return, end
+        if tok(1) == 'p', D = dfdet_perron(tok(2),str2double(strsplit(tok(3:end),','))); return, end
+        error('par_test: unknown design %s.',tok);
+end
+end

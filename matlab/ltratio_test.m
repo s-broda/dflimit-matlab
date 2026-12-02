@@ -78,17 +78,17 @@ end
 for k = 1:size(P,1)
     cas = P{k,1}; c = P{k,2}; c0 = P{k,3}; xs = P{k,4};
     o = struct('c0',c0); ov = struct('c0',c0,'verified',true);      % (the representations against each other: verified)
-    [F1,i1] = ltratio_cdf(xs,cas,c,setfield(o,'method','single'));
-    [F2,i2] = ltratio_cdf(xs,cas,c,setfield(ov,'method','double'));
-    f1 = ltratio_pdf(xs,cas,c,setfield(o,'method','single'));
-    f2 = ltratio_pdf(xs,cas,c,setfield(ov,'method','double'));
+    [F1,i1] = ltratio_cdf_old(xs,cas,c,setfield(o,'method','single'));
+    [F2,i2] = ltratio_cdf_old(xs,cas,c,setfield(ov,'method','double'));
+    f1 = ltratio_pdf_old(xs,cas,c,setfield(o,'method','single'));
+    f2 = ltratio_pdf_old(xs,cas,c,setfield(ov,'method','double'));
     check(sprintf('%s c=%g c0=%g: F single vs double (%d points; %.1f/%.1f s)',cas,c,c0,numel(xs),i1.time,i2.time),max(abs(F1-F2)),1e-11);
     check(sprintf('%s c=%g c0=%g: f single vs double (relative)',cas,c,c0),max(abs(f1-f2)./max(abs(f2),1e-3)),1e-10);
-    [Fa,ia] = ltratio_cdf(xs,cas,c,ov); fa = ltratio_pdf(xs,cas,c,ov);        % the automatic choice (ltratio_method), verified
+    [Fa,ia] = ltratio_cdf_old(xs,cas,c,ov); fa = ltratio_pdf_old(xs,cas,c,ov);        % the automatic choice (ltratio_method), verified
     check(sprintf('%s c=%g c0=%g: F auto, verified (%d of %d by the double) vs double (%.1f s)',cas,c,c0,ia.ndouble,numel(xs),ia.time),max(abs(Fa-F2)),1e-11);
     check(sprintf('%s c=%g c0=%g: f auto, verified vs double (relative)',cas,c,c0),max(abs(fa-f2)./max(abs(f2),1e-3)),1e-10);
     ws = warning('off','ltratio:brittle');
-    [F0,i0] = ltratio_cdf(xs,cas,c,o); f0 = ltratio_pdf(xs,cas,c,o);          % the default: one evaluation
+    [F0,i0] = ltratio_cdf_old(xs,cas,c,o); f0 = ltratio_pdf_old(xs,cas,c,o);          % the default: one evaluation
     warning(ws);
     check(sprintf('%s c=%g c0=%g: F, f auto, one evaluation (%d of %d by the double) vs double, verified (%.2f s)',cas,c,c0,i0.ndouble,numel(xs),i0.time), ...
           max([abs(F0-F2) abs(f0-f2)./max(abs(f2),1e-3)]),1e-8);
@@ -97,48 +97,48 @@ end
 fprintf('\n=== 2. exact values, critical values and quantiles ===\n');
 for cc = [-10 0 2 5 20]
     v = (exp(2*cc) - 1)/(2*cc); if cc == 0, v = 1; end
-    F = ltratio_cdf(0,'DK',cc,S); G = ltratio_cdf(0,'DK',cc,D);
+    F = ltratio_cdf_old(0,'DK',cc,S); G = ltratio_cdf_old(0,'DK',cc,D);
     check(sprintf('DK c=%g: F(0) = erf((2v)^(-1/2)), single',cc),abs(F-erf(1/sqrt(2*v))),1e-12);
     check(sprintf('DK c=%g: F(0) = erf((2v)^(-1/2)), double',cc),abs(G-erf(1/sqrt(2*v))),1e-12);
 end
-check('DU c=0: F(0) = 0.95756559 (Bao and Kan, 2026, eight digits)',abs(ltratio_cdf(0,'DU',0)-0.95756559),5e-9);
+check('DU c=0: F(0) = 0.95756559 (Bao and Kan, 2026, eight digits)',abs(ltratio_cdf_old(0,'DU',0)-0.95756559),5e-9);
 % the GLS-detrended trend case (DG): P(tau <= 0) at c = 0 in closed form, the 5% critical value, the coefficient form and
 % the power at c = -13.5 against the Julia implementation (10 digits)
 lamg = (1 + 13.5)/(1 + 13.5 + 13.5^2/3);
-check('DG c=0: F(0) = erf((0.4)^(-1/2) (1-lambda)^(-1)) (closed form)',abs(ltratio_cdf(0,'DG',0)-erf(1/sqrt(0.4*(1-lamg)^2))),1e-11);
-check('DG c=0: F(-2.8456308262) = 0.05 (the 5% critical value)',abs(ltratio_cdf(-2.8456308262,'DG',0)-0.05),1e-10);
-check('DG c=-13.5: F(-2.89) = 0.4817352773 (Julia)',abs(ltratio_cdf(-2.89,'DG',-13.5)-0.4817352773219187),1e-10);
-check('DG c=-5 c0=-8: F(0) = 0.5677921222 (the coefficient form, Julia)',abs(ltratio_cdf(0,'DG',-5,struct('c0',-8))-0.567792122181),1e-10);
-check('DG: LTRATIO_ICDF(0.05) = -2.8456308262',abs(ltratio_icdf(0.05,'DG',0)+2.8456308262),1e-8);
+check('DG c=0: F(0) = erf((0.4)^(-1/2) (1-lambda)^(-1)) (closed form)',abs(ltratio_cdf_old(0,'DG',0)-erf(1/sqrt(0.4*(1-lamg)^2))),1e-11);
+check('DG c=0: F(-2.8456308262) = 0.05 (the 5% critical value)',abs(ltratio_cdf_old(-2.8456308262,'DG',0)-0.05),1e-10);
+check('DG c=-13.5: F(-2.89) = 0.4817352773 (Julia)',abs(ltratio_cdf_old(-2.89,'DG',-13.5)-0.4817352773219187),1e-10);
+check('DG c=-5 c0=-8: F(0) = 0.5677921222 (the coefficient form, Julia)',abs(ltratio_cdf_old(0,'DG',-5,struct('c0',-8))-0.567792122181),1e-10);
+check('DG: LTRATIO_ICDF(0.05) = -2.8456308262',abs(ltratio_icdf_old(0.05,'DG',0)+2.8456308262),1e-8);
 ref = [0.000302655553129 0.000414190811913]; cs = {'DK','DU','DT'};
 for j = 2:3
-    F = ltratio_cdf(0,cs{j},10,struct('c0',5));
+    F = ltratio_cdf_old(0,cs{j},10,struct('c0',5));
     check(sprintf('%s c=10 c0=5: F(0) vs a one-dimensional inversion',cs{j}),abs(F-ref(j-1)),1e-11);
 end
 q5 = [-1.94087325 -2.86156886 -3.41045363];           % nine-digit values (independent route)
 mck = [-2.56574 -1.94100 -1.61682; -3.43035 -2.86154 -2.56677; -3.95877 -3.41049 -3.12705];   % MacKinnon (2010), 1%, 5%, 10%
 for j = 1:3
-    F = ltratio_cdf(q5(j),cs{j});
+    F = ltratio_cdf_old(q5(j),cs{j});
     check(sprintf('%s: F at the 5%% point',cs{j}),abs(F-0.05),2e-9);
-    Fm = ltratio_cdf(mck(j,:),cs{j});
+    Fm = ltratio_cdf_old(mck(j,:),cs{j});
     check(sprintf('%s: F at MacKinnon''s critical values vs 0.01, 0.05, 0.10',cs{j}),max(abs(Fm-[0.01 0.05 0.10])),1.5e-4);
-    [q,inf1] = ltratio_icdf([0.05 0.5],cs{j});
+    [q,inf1] = ltratio_icdf_old([0.05 0.5],cs{j});
     check(sprintf('%s: LTRATIO_ICDF(0.05) vs the nine-digit value',cs{j}),abs(q(1)-q5(j)),6e-9);
     check(sprintf('%s: F(LTRATIO_ICDF(p)) - p, convergence',cs{j}),max(abs(inf1.F-[0.05 0.5])) + ~all(inf1.conv),1e-9);
 end
-[q,inf1] = ltratio_icdf([0.01 0.05 0.5],'SU',-5);
+[q,inf1] = ltratio_icdf_old([0.01 0.05 0.5],'SU',-5);
 check('SU c=-5: quantiles increasing and converged',double(~all(diff(q) > 0)) + ~all(inf1.conv),0.5);
 
 fprintf('\n=== 3. the initial observation ===\n');
 cc = -5; x0 = -2;
 for cas = cs
-    F0 = ltratio_cdf(x0,cas{1},cc); F1 = ltratio_cdf(x0,cas{1},cc,struct('g0',1e-6));
+    F0 = ltratio_cdf_old(x0,cas{1},cc); F1 = ltratio_cdf_old(x0,cas{1},cc,struct('g0',1e-6));
     check(sprintf('%s c=%g: start 1e-6 vs zero start',cas{1},cc),abs(F1-F0),1e-9);
 end
 [gz,gw] = ghnodes(24); s0 = sqrt(-1/(2*cc)); ip = find(gz > 0);   % (16 nodes leave 7e-11)
 sts = {'SK','DK'; 'SU','DU'}; if ~quick, sts = [sts; {'ST','DT'}]; end
 for j = 1:size(sts,1)
-    Fs = ltratio_cdf(x0,sts{j,1},cc);
+    Fs = ltratio_cdf_old(x0,sts{j,1},cc);
     Fm = 0;
     for k = ip(:).', Fm = Fm + 2*gw(k)*tr_limdist(x0,sts{j,2},cc,struct('g0',s0*gz(k),'c0',0)); end   % (the engine: nodes beyond the region of LTRATIO_ARGS)
     check(sprintf('%s c=%g: stationary start vs the Gauss-Hermite average of %s over J(0)',sts{j,1},cc,sts{j,2}),abs(Fs-Fm),2e-11);
@@ -146,7 +146,7 @@ end
 % fixed start in case DK: U = (J(1)^2 - J(0)^2)/2 - 1/2, so P[tau <= 0] = P[J(1)^2 <= 1 + g0^2]
 % with J(1) ~ N(g0 e^c, (e^(2c)-1)/(2c))
 g0 = 1.5; v = (exp(2*cc) - 1)/(2*cc); m = g0*exp(cc); r = sqrt(1 + g0^2);
-F = ltratio_cdf(0,'DK',cc,struct('g0',g0));
+F = ltratio_cdf_old(0,'DK',cc,struct('g0',g0));
 Pex = (erf((r - m)/sqrt(2*v)) + erf((r + m)/sqrt(2*v)))/2;
 check(sprintf('DK c=%g g0=%g: F(0) = P[J(1)^2 <= 1 + g0^2]',cc,g0),abs(F-Pex),1e-11);
 % fixed start in cases DU, DT: the closed-form initial-value term Q(lam,s) of TR_NSSTART
@@ -184,10 +184,10 @@ end
 % within 1e-8 of the peak of the density by its criterion: 3.9e-9 in the mean) to 1e-8
 m = ltratio_mom(1,'DU',-5,struct('c0',0));
 [xg,wg] = glnodes(192,-12,6);
-f = ltratio_pdf(xg,'DU',-5,struct('c0',0,'method','double','Nv',96,'Nl',96));
+f = ltratio_pdf_old(xg,'DU',-5,struct('c0',0,'method','double','Nv',96,'Nl',96));
 check('DU c=-5 c0=0: mean vs integral of x f(x) over [-12, 6] (96 nodes)',abs(sum(wg.*xg.*f)-m),1e-9);
 check('DU c=-5 c0=0: mass of the density over [-12, 6] (96 nodes)',abs(sum(wg.*f)-1),1e-9);
-f = ltratio_pdf(xg,'DU',-5,struct('c0',0,'method','double'));
+f = ltratio_pdf_old(xg,'DU',-5,struct('c0',0,'method','double'));
 check('DU c=-5 c0=0: mean vs integral of x f(x) over [-12, 6] (the rule of one evaluation)',abs(sum(wg.*xg.*f)-m),1e-8);
 check('DU c=-5 c0=0: mass of the density over [-12, 6] (the rule of one evaluation)',abs(sum(wg.*f)-1),1e-8);
 
@@ -195,8 +195,8 @@ fprintf('\n=== 5. density against the distribution function ===\n');
 h = 1e-3;
 for cfg = {{'DK',0,0,-1.5},{'DU',-5,0,-2.2},{'ST',-10,0,-3},{'DT',2,1,-2}}
     cas = cfg{1}{1}; cc = cfg{1}{2}; c0 = cfg{1}{3}; x = cfg{1}{4}; o = struct('c0',c0);
-    f = ltratio_pdf(x,cas,cc,o);
-    Fp = ltratio_cdf(x + [-2 -1 1 2]*h,cas,cc,o);
+    f = ltratio_pdf_old(x,cas,cc,o);
+    Fp = ltratio_cdf_old(x + [-2 -1 1 2]*h,cas,cc,o);
     fd = (Fp(1) - 8*Fp(2) + 8*Fp(3) - Fp(4))/(12*h);
     check(sprintf('%s c=%g c0=%g: f vs fifth-order difference of F at x=%g',cas,cc,c0,x),abs(f-fd),1e-9);
 end
@@ -206,45 +206,45 @@ bad = {{-2,'XX',0,struct()},{-2,'SU',0,struct()},{-2,'DU','a',struct()},{-2,'DU'
        {-2,'SU',-5,struct('g0',1)},{-2,'DU',0,struct('method','triple')},{[1 2]*1i,'DU',0,struct()}};
 nerr = 0;
 for k = 1:numel(bad)
-    try, ltratio_cdf(bad{k}{:}); catch, nerr = nerr + 1; end
+    try, ltratio_cdf_old(bad{k}{:}); catch, nerr = nerr + 1; end
 end
 check('invalid arguments rejected',double(nerr ~= numel(bad)),0);
-F = ltratio_cdf([-Inf Inf NaN],'DK',0);
+F = ltratio_cdf_old([-Inf Inf NaN],'DK',0);
 check('F(-Inf), F(Inf), F(NaN) = 0, 1, NaN',abs(F(1)) + abs(F(2)-1) + ~isnan(F(3)),0);
-f = ltratio_pdf([-Inf Inf NaN],'DU',0,D);
+f = ltratio_pdf_old([-Inf Inf NaN],'DU',0,D);
 check('f(-Inf), f(Inf), f(NaN) = 0, 0, NaN (double)',abs(f(1)) + abs(f(2)) + ~isnan(f(3)),0);
-f = ltratio_pdf(-sqrt(4),'DK',0,struct('c0',2));
+f = ltratio_pdf_old(-sqrt(4),'DK',0,struct('c0',2));
 check('DK c0=2: f(-sqrt(2 c0)) = Inf',double(~isinf(f)),0);
 % the range of c: below -550 an error (the same message in the C and Julia engines)
 nerr = 0; ids = {};
-calls = {@() ltratio_cdf(-20,'DU',-551), @() ltratio_pdf(-20,'SK',-700), @() ltratio_mom(2,'DT',-551), @() ltratio_icdf(0.05,'DG',-551)};
+calls = {@() ltratio_cdf_old(-20,'DU',-551), @() ltratio_pdf_old(-20,'SK',-700), @() ltratio_mom(2,'DT',-551), @() ltratio_icdf_old(0.05,'DG',-551)};
 for k = 1:numel(calls)
     try, calls{k}(); catch e, if strcmp(e.identifier,'ltratio:args') && contains(e.message,'c must be at least -550'), nerr = nerr + 1; end, end
 end
 check('c below -550 rejected (cdf, pdf, mom, icdf)',double(nerr ~= numel(calls)),0);
 % the region of a fixed start (an error outside it in each case, and for c < -20 in these programs), values inside
 nerr = 0;
-calls = {@() ltratio_cdf(-2,'DK',0,struct('g0',2.5)), @() ltratio_pdf(-2,'DU',-10,struct('g0',2)), @() ltratio_mom(2,'DT',-110,struct('g0',0.5)), @() ltratio_cdf(-5,'DK',-30,struct('g0',1)), ...
-         @() ltratio_cdf(-5,'DU',-30,struct('g0',1,'method','double'))};
+calls = {@() ltratio_cdf_old(-2,'DK',0,struct('g0',2.5)), @() ltratio_pdf_old(-2,'DU',-10,struct('g0',2)), @() ltratio_mom(2,'DT',-110,struct('g0',0.5)), @() ltratio_cdf_old(-5,'DK',-30,struct('g0',1)), ...
+         @() ltratio_cdf_old(-5,'DU',-30,struct('g0',1,'method','double'))};
 for k = 1:numel(calls)
     try, calls{k}(); catch e, if strcmp(e.identifier,'ltratio:args') && contains(e.message,'with a fixed start g0'), nerr = nerr + 1; end, end
 end
 check('outside the region of a fixed start rejected (DK, DU, DT; c < -20 for the conditional integral)',double(nerr ~= numel(calls)),0);
-F = ltratio_cdf(-3.41045363,'DT',-30,struct('g0',3/sqrt(60)));     % the paper's table of power with the initial observation, xi = 3 at c = -30
+F = ltratio_cdf_old(-3.41045363,'DT',-30,struct('g0',3/sqrt(60)));     % the paper's table of power with the initial observation, xi = 3 at c = -30
 check('a fixed start at c = -30 with (c g0)^2/2 <= 100: DT, xi = 3, vs the line integral',abs(F - 0.975053418863),1e-10);
-F = [ltratio_cdf(-2,'DU',-5,struct('g0',1.5)) ltratio_cdf(-3,'DT',-5,struct('g0',2))];
+F = [ltratio_cdf_old(-2,'DU',-5,struct('g0',1.5)) ltratio_cdf_old(-3,'DT',-5,struct('g0',2))];
 check('inside the region of a fixed start: DU c=-5 g0=1.5, DT c=-5 g0=2 vs the line integral',max(abs(F - [0.864977240077167 0.2889970388707237])),1e-10);
 % the stationary start near the unit root (November 2026): for c > -1e-4 (and c > 0) an error, the same message in the C
 % and Julia engines (DFL_CSTAT, CSTAT); at c = -1e-4 the values of the Julia engine (quickcheck.jl, section 18b); and the
 % coefficient statistic of case SK at c = -0.001, which the lower end EB e^-8 of the conditional integral had put at 6e-6
 nerr = 0;
-calls = {@() ltratio_cdf(-1.94087,'SK',-9e-5), @() ltratio_pdf(-2,'SU',-9e-5), @() ltratio_mom(2,'ST',-9e-5), @() coef_cdf(-8.039,'SK',-9e-5), ...
-         @() adfmax_cdf(-2.4,'SU',-9e-5), @() ltratio_cdf(-2,'SU',1), @() tr_limdist(-1,'SK',-9e-5)};
+calls = {@() ltratio_cdf_old(-1.94087,'SK',-9e-5), @() ltratio_pdf_old(-2,'SU',-9e-5), @() ltratio_mom(2,'ST',-9e-5), @() coef_cdf(-8.039,'SK',-9e-5), ...
+         @() adfmax_cdf(-2.4,'SU',-9e-5), @() ltratio_cdf_old(-2,'SU',1), @() tr_limdist(-1,'SK',-9e-5)};
 for k = 1:numel(calls)
     try, calls{k}(); catch e, if strcmp(e.identifier,'ltratio:args') && contains(e.message,'requires c <= -1e-4'), nerr = nerr + 1; end, end
 end
 check('stationary start with c > -1e-4 rejected (cdf, pdf, mom, coef, ADFmax, c > 0, TR_LIMDIST)',double(nerr ~= numel(calls)),0);
-F = [ltratio_cdf(-1.94087,'SK',-1e-4) coef_cdf(-8.039,'SK',-1e-4) coef_cdf(-8.039,'SK',-1e-3)];
+F = [ltratio_cdf_old(-1.94087,'SK',-1e-4) coef_cdf(-8.039,'SK',-1e-4) coef_cdf(-8.039,'SK',-1e-3)];
 check('stationary start: SK c=-1e-4 F(-1.94087) and coef F(-8.039), coef at c=-0.001, vs Julia',max(abs(F - [0.028490044498374834 0.00032997244558452543 0.0010438037922007037])),1e-11);
 
 fprintf('\n=== 7. tails with c0 ~= 0 ===\n');
@@ -252,21 +252,21 @@ fprintf('\n=== 7. tails with c0 ~= 0 ===\n');
 % past it (an error, 'Re alpha <= 0 on a ray', or a wrong value); the line integral's absolute
 % error floor (1e-14 to 1e-21) is handled by the conditional integral below 1e-3 (LTRATIO_DIST)
 nerr = 0; f = zeros(1,4);
-try, f(1) = ltratio_pdf(9,'SU',-1.2,struct('c0',-1.2)); catch, nerr = nerr + 1; end
-try, f(2) = ltratio_pdf(-9,'SU',-1.2,struct('c0',1.2)); catch, nerr = nerr + 1; end
-try, f(3) = ltratio_pdf(3,'SU',-1.2,struct('c0',-0.05)); catch, nerr = nerr + 1; end
-try, f(4) = ltratio_pdf(3,'SU',-1.2,struct('c0',-0.05,'method','single')); catch, nerr = nerr + 1; end
+try, f(1) = ltratio_pdf_old(9,'SU',-1.2,struct('c0',-1.2)); catch, nerr = nerr + 1; end
+try, f(2) = ltratio_pdf_old(-9,'SU',-1.2,struct('c0',1.2)); catch, nerr = nerr + 1; end
+try, f(3) = ltratio_pdf_old(3,'SU',-1.2,struct('c0',-0.05)); catch, nerr = nerr + 1; end
+try, f(4) = ltratio_pdf_old(3,'SU',-1.2,struct('c0',-0.05,'method','single')); catch, nerr = nerr + 1; end
 check('no error at far roots: SU c=-1.2, c0=-1.2 (x=9), c0=1.2 (x=-9), c0=-0.05 (x=3)',nerr,0);
-g = ltratio_pdf([3 -9],'SU',-1.2,struct('c0',-0.05,'method','double'));
+g = ltratio_pdf_old([3 -9],'SU',-1.2,struct('c0',-0.05,'method','double'));
 check('SU c=-1.2 c0=-0.05, x=3: single (far root kept) vs double (relative)',abs(f(4)-g(1))/g(1),1e-10);
-g = ltratio_pdf(-9,'SU',-1.2,struct('c0',1.2,'method','double','verified',true));
-fv = ltratio_pdf(-9,'SU',-1.2,struct('c0',1.2,'verified',true));
+g = ltratio_pdf_old(-9,'SU',-1.2,struct('c0',1.2,'method','double','verified',true));
+fv = ltratio_pdf_old(-9,'SU',-1.2,struct('c0',1.2,'verified',true));
 check('SU c=-1.2 c0=1.2, x=-9 (f = 6.2e-16): verified (tail by the conditional integral) vs double (rel)',abs(fv-g)/g,1e-10);
 check('SU c=-1.2 c0=1.2, x=-9: the default (one evaluation, the line integral) to its absolute accuracy',abs(f(2)-g),1e-13);
-xs = [-9 -8 -6 3 4 5]; fd = ltratio_pdf(xs,'DT',0,struct('c0',-2,'method','double')); fn = ltratio_pdf(xs,'DT',0,struct('c0',-2));
+xs = [-9 -8 -6 3 4 5]; fd = ltratio_pdf_old(xs,'DT',0,struct('c0',-2,'method','double')); fn = ltratio_pdf_old(xs,'DT',0,struct('c0',-2));
 check('DT c=0 c0=-2: default vs double in both tails, f from 4e-11 to 2.5e-6 (relative)',max(abs(fn-fd)./abs(fd)),1e-10);
-fs = ltratio_pdf([8.5 9 10 12],'SU',-1.2,struct('c0',-1.2,'method','single'));    % noise below the floor
-fs2 = ltratio_pdf([8.5 9 10 12],'SU',-1.2,struct('c0',-1.2,'method','double'));
+fs = ltratio_pdf_old([8.5 9 10 12],'SU',-1.2,struct('c0',-1.2,'method','single'));    % noise below the floor
+fs2 = ltratio_pdf_old([8.5 9 10 12],'SU',-1.2,struct('c0',-1.2,'method','double'));
 check('no negative density (single and double, SU c=c0=-1.2, x = 8.5 to 12)',nnz([fs fs2] < 0),0);
 
 fprintf('\n=== 8. far from the unit root (c = -100, -480) ===\n');
@@ -313,8 +313,8 @@ Q = {'DU',-100,0.05,-8.0448078491061814;
 if quick, R = R([3 8 12 14 18 22 26 29],:); M = M([4 6],:); Q = Q(2,:); end
 for k = 1:size(R,1)
     cas = R{k,1}; c = R{k,2}; c0 = R{k,3}; x = R{k,4}; o = struct('c0',c0);
-    Fs = ltratio_cdf(x,cas,c,setfield(o,'method','single')); fs = ltratio_pdf(x,cas,c,setfield(o,'method','single'));
-    [Fa,ia] = ltratio_cdf(x,cas,c,o); fa = ltratio_pdf(x,cas,c,o);
+    Fs = ltratio_cdf_old(x,cas,c,setfield(o,'method','single')); fs = ltratio_pdf_old(x,cas,c,setfield(o,'method','single'));
+    [Fa,ia] = ltratio_cdf_old(x,cas,c,o); fa = ltratio_pdf_old(x,cas,c,o);
     check(sprintf('%s c=%g c0=%g x=%.4f: F, f single vs Julia',cas,c,c0,x),max(abs([Fs-R{k,5} fs-R{k,6}])),1e-11);
     check(sprintf('%s c=%g c0=%g x=%.4f: F, f auto vs Julia (%.1f s)',cas,c,c0,x,ia.time),max(abs([Fa-R{k,5} fa-R{k,6}])),1e-10);
 end
@@ -323,8 +323,8 @@ for k = 1:size(M,1)
     check(sprintf('%s c=%g: ltratio_mom(4) vs Julia (relative)',M{k,1},M{k,2}),max(abs(m - M{k,3})./abs(M{k,3})),1e-10);
 end
 for k = 1:size(Q,1)
-    q = ltratio_icdf(Q{k,3},Q{k,1},Q{k,2});
-    check(sprintf('%s c=%g: ltratio_icdf(%g) vs Julia',Q{k,1},Q{k,2},Q{k,3}),abs(q - Q{k,4}),1e-8);
+    q = ltratio_icdf_old(Q{k,3},Q{k,1},Q{k,2});
+    check(sprintf('%s c=%g: ltratio_icdf_old(%g) vs Julia',Q{k,1},Q{k,2},Q{k,3}),abs(q - Q{k,4}),1e-8);
 end
 
 fprintf('\n=== 9. the double zero x = -sqrt(2 c0) (c = -2.5, c0 = 2) ===\n');
@@ -340,8 +340,8 @@ wF = 0; wf = 0; nb = 0;
 xall = xs;
 for j = 1:numel(cs)
     o = struct('c0',2); xs = xall; if strcmp(cs{j},'DK'), xs = xall([1 end]); end   % (case DK: the conditional integral near the double zero is slow)
-    Fa = ltratio_cdf(xs,cs{j},-2.5,o); fa = ltratio_pdf(xs,cs{j},-2.5,o);
-    Fs = ltratio_cdf(xs,cs{j},-2.5,setfield(o,'method','single')); fs = ltratio_pdf(xs,cs{j},-2.5,setfield(o,'method','single'));
+    Fa = ltratio_cdf_old(xs,cs{j},-2.5,o); fa = ltratio_pdf_old(xs,cs{j},-2.5,o);
+    Fs = ltratio_cdf_old(xs,cs{j},-2.5,setfield(o,'method','single')); fs = ltratio_pdf_old(xs,cs{j},-2.5,setfield(o,'method','single'));
     dkinf = strcmp(cs{j},'DK') & xs == -2;
     nb = nb + nnz(~isfinite(Fa)) + nnz(~isfinite(fa(~dkinf))) + nnz(~isinf(fa(dkinf)));
     wF = max([wF abs(Fa - Fs)]); wf = max([wf abs(fa(~dkinf) - fs(~dkinf))./fs(~dkinf)]);
@@ -373,7 +373,7 @@ check('region U + 3.5V <= -0.2639, c=0: ltratio_lincdf (Gil-Pelaez) vs Julia',ab
 check('region U + 3.5V <= -0.2639, c=0: ltratio_lincdf (the single inversion of Bao and Kan) vs Julia',abs(ltratio_lincdf(-0.2639,-3.5,'DK',0) - 0.049996781931325174),1e-10);
 check('region of the WAP test, k=3.6658, omega=10, c=-10, vs Julia',abs(ltratio_region(struct('type','wap','k',3.6658,'omega',10),'DK',-10) - 0.75806440265373276),1e-10);
 check('region of the parabola x = -1.94087, c=-7: the t-ratio (line integral)', ...
-      abs(ltratio_region(struct('type','parabola','x',-1.94087),'DK',-7) - ltratio_cdf(-1.94087,'DK',-7,S)),1e-11);
+      abs(ltratio_region(struct('type','parabola','x',-1.94087),'DK',-7) - ltratio_cdf_old(-1.94087,'DK',-7,S)),1e-11);
 % (the bisection of the classical critical value to 1e-9 against the Julia engine's; the default, the single inversion of Bao
 % and Kan with the critical value to 1e-12, against the Julia package's default, which moved by 2.1e-10 with it)
 check('power envelope DK c=-7 (the engines) vs Julia',abs(power_envelope(-7,'DK',struct('method','engine')) - 0.49940198260314117),1e-10);
@@ -460,20 +460,20 @@ R = R0;
 w = 0; nc = 0;
 for k = ia
     cas = cs3{R(k,1)}; o = struct('c0',R(k,3),'g0',R(k,4),'engine','classical');
-    [Fa,ja] = ltratio_cdf(R(k,5),cas,R(k,2),o); fa = ltratio_pdf(R(k,5),cas,R(k,2),o);
-    Fc = ltratio_cdf(R(k,5),cas,R(k,2),setfield(o,'method','contour'));
+    [Fa,ja] = ltratio_cdf_old(R(k,5),cas,R(k,2),o); fa = ltratio_pdf_old(R(k,5),cas,R(k,2),o);
+    Fc = ltratio_cdf_old(R(k,5),cas,R(k,2),setfield(o,'method','contour'));
     oc = rmfield(o,'engine');
     Ft = tr_contour(R(k,5),cas,R(k,2),oc,'cdf'); ft = tr_contour(R(k,5),cas,R(k,2),oc,'pdf');
     w = max([w abs(Fa - Ft) abs(fa - ft) abs(Fc - Ft)]); nc = nc + ja.ncontour;
 end
 check(sprintf('auto and ''contour'' = TR_CONTOUR with a fixed start in DU, DT (%d points, %d by the contour integral)',numel(ia),nc),w + (nc ~= numel(ia)),0);
 % a density below 1e-3 at c = -5 (inside the region): recomputed by the conditional integral, within its relative accuracy
-fa = ltratio_pdf(1,'DU',-5,struct('g0',1/sqrt(10))); fd = tr_limdist(1,'DU',-5,struct('g0',1/sqrt(10)),'pdf');
+fa = ltratio_pdf_old(1,'DU',-5,struct('g0',1/sqrt(10))); fd = tr_limdist(1,'DU',-5,struct('g0',1/sqrt(10)),'pdf');
 check('DU c=-5 g0=0.316 x=1: f = 3.0e-5 by auto = conditional integral, vs contour (relative)',abs(fa - fd) + abs(fa/2.9586738529586943e-05 - 1),1e-9);
 % the scope: an error elsewhere (the same message in the C and Julia engines), in TR_CONTOUR too
 nerr = 0;
-calls = {@() ltratio_cdf(-2,'DK',-5,struct('g0',1,'method','contour')), @() ltratio_pdf(-2,'DU',-5,struct('method','contour')), ...
-         @() ltratio_cdf(-2,'SU',-5,struct('method','contour')), @() ltratio_cdf(-2,'DG',0,struct('method','contour'))};
+calls = {@() ltratio_cdf_old(-2,'DK',-5,struct('g0',1,'method','contour')), @() ltratio_pdf_old(-2,'DU',-5,struct('method','contour')), ...
+         @() ltratio_cdf_old(-2,'SU',-5,struct('method','contour')), @() ltratio_cdf_old(-2,'DG',0,struct('method','contour'))};
 for k = 1:numel(calls)
     try, calls{k}(); catch e, if strcmp(e.identifier,'ltratio:args') && contains(e.message,'(the contour integral) applies to a fixed start g0 != 0 in cases DU, DT'), nerr = nerr + 1; end, end
 end
@@ -489,27 +489,27 @@ VR = {'DU',-5,2,0,-3,0.1976948237625359; 'DK',-10,-5,0,-2,0.16726497409337868; '
 wv = 0; w1 = 0;
 for k = 1:size(VR,1)
     o = struct('c0',VR{k,3},'g0',VR{k,4});
-    wv = max(wv, abs(ltratio_cdf(VR{k,5},VR{k,1},VR{k,2},setfield(o,'verified',true)) - VR{k,6}));
-    w1 = max(w1, abs(ltratio_cdf(VR{k,5},VR{k,1},VR{k,2},o) - VR{k,6}));
+    wv = max(wv, abs(ltratio_cdf_old(VR{k,5},VR{k,1},VR{k,2},setfield(o,'verified',true)) - VR{k,6}));
+    w1 = max(w1, abs(ltratio_cdf_old(VR{k,5},VR{k,1},VR{k,2},o) - VR{k,6}));
 end
 check('verified reproduces the checked computation at four points',wv,1e-11);
 check('the default (one evaluation) at the same points',w1,1e-9);
 % the warnings: once where they should fire, never elsewhere
 nw = @(f) nwarn_(f);
 % (the warnings of the classical programs: engine = 'classical' where the router of the two engines would take the general one)
-fire = [nw(@() ltratio_cdf(-3,'DU',-5,struct('c0',2,'method','double'))), nw(@() ltratio_cdf([-3 1],'DK',2,struct('c0',-5,'method','double'))), ...
-        nw(@() ltratio_cdf(-5,'DU',-20,struct('c0',2,'g0',0.5))), nw(@() ltratio_cdf(-2,'SK',-0.1,struct('c0',1,'method','double'))), ...
-        nw(@() ltratio_icdf([0.05 0.5],'DU',-20,struct('c0',2,'g0',0.5))), nw(@() ltratio_cdf(-3.5,'DK',-25,struct('g0',0.3,'engine','classical'))), ...
-        nw(@() tryf_(@() ltratio_cdf(-8.4,'DU',2,struct('c0',5,'g0',1.5,'method','contour'))))];
+fire = [nw(@() ltratio_cdf_old(-3,'DU',-5,struct('c0',2,'method','double'))), nw(@() ltratio_cdf_old([-3 1],'DK',2,struct('c0',-5,'method','double'))), ...
+        nw(@() ltratio_cdf_old(-5,'DU',-20,struct('c0',2,'g0',0.5))), nw(@() ltratio_cdf_old(-2,'SK',-0.1,struct('c0',1,'method','double'))), ...
+        nw(@() ltratio_icdf_old([0.05 0.5],'DU',-20,struct('c0',2,'g0',0.5))), nw(@() ltratio_cdf_old(-3.5,'DK',-25,struct('g0',0.3,'engine','classical'))), ...
+        nw(@() tryf_(@() ltratio_cdf_old(-8.4,'DU',2,struct('c0',5,'g0',1.5,'method','contour'))))];
 % (the failing contour integral at c = 2, c0 = 5, g0 = 1.5 gives 1.2e44 at x = -8.4: since November 23, 2026 the final
 % check, LTRATIO_RANGECHECK, turns it into the error ltratio:range after the warning)
-try, ltratio_cdf(-8.4,'DU',2,struct('c0',5,'g0',1.5,'method','contour')); id = ''; catch ME, id = ME.identifier; end
+try, ltratio_cdf_old(-8.4,'DU',2,struct('c0',5,'g0',1.5,'method','contour')); id = ''; catch ME, id = ME.identifier; end
 check('DU c=2 c0=5 g0=1.5, the contour integral at x = -8.4 (1.2e44): the error ltratio:range of the final check',double(~strcmp(id,'ltratio:range')),0);
-quiet = [nw(@() ltratio_cdf(-3,'DU',-5,struct('c0',2))), nw(@() ltratio_cdf(-2,'DU',-5)), nw(@() ltratio_cdf(-2,'DU',-5,struct('g0',1.5))), ...
-         nw(@() ltratio_cdf(-3,'DU',-5,struct('c0',2,'method','double','verified',true))), nw(@() ltratio_cdf(-6,'DK',-10,struct('g0',1)))];
+quiet = [nw(@() ltratio_cdf_old(-3,'DU',-5,struct('c0',2))), nw(@() ltratio_cdf_old(-2,'DU',-5)), nw(@() ltratio_cdf_old(-2,'DU',-5,struct('g0',1.5))), ...
+         nw(@() ltratio_cdf_old(-3,'DU',-5,struct('c0',2,'method','double','verified',true))), nw(@() ltratio_cdf_old(-6,'DK',-10,struct('g0',1)))];
 check(sprintf('the warnings: once each where they should (%s), none elsewhere (%s)',num2str(fire),num2str(quiet)),sum(fire ~= 1) + sum(quiet),0);
 % case DU with a fixed start, c0 > 3 at c > 1.5: the contour integral fails (1e44), the default takes the conditional integral
-Fa = ltratio_cdf(-8.4075,'DU',2,struct('c0',5,'g0',1.5)); Fv = ltratio_cdf(-8.4075,'DU',2,struct('c0',5,'g0',1.5,'method','double','verified',true));
+Fa = ltratio_cdf_old(-8.4075,'DU',2,struct('c0',5,'g0',1.5)); Fv = ltratio_cdf_old(-8.4075,'DU',2,struct('c0',5,'g0',1.5,'method','double','verified',true));
 check('DU c=2 c0=5 g0=1.5: the default (the conditional integral, not the failing contour) vs verified',abs(Fa - Fv),1e-9);
 
 % verified with c0 > 0 far from the unit root (November 26, 2026; the Julia test of the same name): the checked
@@ -517,10 +517,10 @@ check('DU c=2 c0=5 g0=1.5: the default (the conditional integral, not the failin
 % in case DU, 4.2e-8 in case DT); below c = -20 a zero start with c0 > 0 takes the line integral with verified = true too
 for cas = {'DU','DT'}
     o = struct('c0',3,'engine','classical');
-    xs = ltratio_icdf([0.001 0.01 0.5 0.99],cas{1},-100,o);
-    Fv = ltratio_cdf(xs,cas{1},-100,setfield(o,'verified',true)); %#ok<SFLD>
-    Fs = ltratio_cdf(xs,cas{1},-100,setfield(o,'method','single')); %#ok<SFLD>
-    Fg = dfdet_cdf(xs,dfdet_trend(double(strcmp(cas{1},'DT'))),-100,struct('c0',3,'verified',true));
+    xs = ltratio_icdf_old([0.001 0.01 0.5 0.99],cas{1},-100,o);
+    Fv = ltratio_cdf_old(xs,cas{1},-100,setfield(o,'verified',true)); %#ok<SFLD>
+    Fs = ltratio_cdf_old(xs,cas{1},-100,setfield(o,'method','single')); %#ok<SFLD>
+    Fg = dfdet_cdf_old(xs,dfdet_trend(double(strcmp(cas{1},'DT'))),-100,struct('c0',3,'verified',true));
     check(sprintf('%s c=-100 c0=3, the 0.1%%, 1%%, 50%%, 99%% points: verified against the line integral',cas{1}),max(abs(Fv - Fs)),1e-11);
     check(sprintf('%s c=-100 c0=3: verified against the general engine''s checked computation',cas{1}),max(abs(Fv - Fg)),1e-10);
 end
@@ -536,8 +536,8 @@ e7 = ltratio_method('SU',-1,2,0,-1,false);
 check('the rule of a stationary start with c0 ~= 0: the line integral in cases SU, ST for c0 <= -1 at c >= -20', ...
       double(e1 || e2 || ~e3 || ~e4 || ~e5 || ~e6 || ~e7),0);
 xs = [-3.5 -2 0.5];
-Fa = ltratio_cdf(xs,'SU',-5,struct('c0',-2,'engine','classical')); Fs = ltratio_cdf(xs,'SU',-5,struct('c0',-2,'method','single','engine','classical'));
-Fd = ltratio_cdf(xs,'SU',-5,struct('c0',-2,'method','double','engine','classical'));
+Fa = ltratio_cdf_old(xs,'SU',-5,struct('c0',-2,'engine','classical')); Fs = ltratio_cdf_old(xs,'SU',-5,struct('c0',-2,'method','single','engine','classical'));
+Fd = ltratio_cdf_old(xs,'SU',-5,struct('c0',-2,'method','double','engine','classical'));
 check('SU c=-5 c0=-2: the default is the line integral, within 1e-10 of the conditional integral',double(any(Fa ~= Fs)) + max(abs(Fa - Fd)),1e-10);
 
 fprintf('\n=== 13. the upper tail above the unit root ===\n');
@@ -546,28 +546,28 @@ fprintf('\n=== 13. the upper tail above the unit root ===\n');
 R = [10 2 1e4 0.743623945123; 10 2 3e4 0.999338346257; 7 2 2e3 0.999999671714; 10 9 1e3 0.636120922790; 10 9 3e3 0.993550212928];
 for k = 1:size(R,1)
     o = struct('c0',R(k,2),'engine','classical');
-    F = ltratio_cdf(R(k,3),'DK',R(k,1),o);
+    F = ltratio_cdf_old(R(k,3),'DK',R(k,1),o);
     check(sprintf('DK c=%g c0=%g x=%g: F against the independent computation',R(k,1),R(k,2),R(k,3)),abs(F - R(k,4)),1e-10);
 end
-F = ltratio_cdf([1e3 3e3 1e4],'DK',10,struct('c0',9,'engine','general'));
+F = ltratio_cdf_old([1e3 3e3 1e4],'DK',10,struct('c0',9,'engine','general'));
 check('DK c=10 c0=9 x=1e3, 3e3, 1e4: the general engine (the line cut to the rate with c0)',max(abs(F - [0.636120922790 0.993550212928 1])),1e-10);
 try
-    ltratio_cdf(1e7,'DK',16,struct('c0',2,'engine','classical')); ok = false;
+    ltratio_cdf_old(1e7,'DK',16,struct('c0',2,'engine','classical')); ok = false;
 catch ME
     ok = ~isempty(strfind(ME.message,'computes for c <= 14 only')) && ~isempty(strfind(ME.message,'c = 16, c0 = 2, x = 1e+07'));
 end
 check('DK c=16 c0=2 x=1e7: refused, with the arguments and the region',double(~ok),0);
 try
-    ltratio_cdf(1e7,'DK',16,struct('c0',-2,'verified',true,'engine','classical')); ok = false;
+    ltratio_cdf_old(1e7,'DK',16,struct('c0',-2,'verified',true,'engine','classical')); ok = false;
 catch ME
     ok = ~isempty(strfind(ME.message,'computes for c <= 14 only'));
 end
 check('DK c=16 c0=-2 x=1e7, verified (the rule''s conditional integral): refused',double(~ok),0);
 % cases DU, DT far above the unit root: the conditional integral at x > 300, against the large-c law; above c = 14 refused
-F = [ltratio_cdf(4.07e5,'DU',13,struct('engine','classical')) ltratio_cdf(4.766e5,'DT',13,struct('engine','classical'))];
+F = [ltratio_cdf_old(4.07e5,'DU',13,struct('engine','classical')) ltratio_cdf_old(4.766e5,'DT',13,struct('engine','classical'))];
 check('DU, DT c=13 far above the unit root: against the large-c law',max(abs(F - [0.9545202704 0.9973023556])),1e-6);
 try
-    ltratio_cdf(4.4e6,'DT',16,struct('engine','classical')); ok = false;
+    ltratio_cdf_old(4.4e6,'DT',16,struct('engine','classical')); ok = false;
 catch ME
     ok = ~isempty(strfind(ME.message,'computes for c <= 14 only'));
 end
@@ -591,25 +591,25 @@ for i = 1:size(UA,1)
     w = 0;
     for k = ks
         xs = -500/4^k; for j = 1:4, xs(end+1) = nu(xs(end)); end %#ok<AGROW>
-        F = ltratio_cdf(xs,UA{i,1},UA{i,2}); f = ltratio_pdf(xs,UA{i,1},UA{i,2});
+        F = ltratio_cdf_old(xs,UA{i,1},UA{i,2}); f = ltratio_pdf_old(xs,UA{i,1},UA{i,2});
         w = max([w, abs(F(2:end) - F(1)), abs(f(2:end) - f(1))/max(1,f(1))]);
     end
     check(sprintf('%s c=%g: F, f at the four ulps above x = -500/4^k, k = %s, against x = -500/4^k',UA{i,1},UA{i,2},num2str(ks)),w,1e-12);
 end
 TA = {'DK',0; 'DU',0; 'DT',-5; 'DK',1}; tiny = [1e-140 1e-160 1e-200 5e-324 -1e-200 -5e-324];
 for i = 1:size(TA,1)
-    F = ltratio_cdf([0 tiny],TA{i,1},TA{i,2}); f = ltratio_pdf([0 tiny],TA{i,1},TA{i,2});
+    F = ltratio_cdf_old([0 tiny],TA{i,1},TA{i,2}); f = ltratio_pdf_old([0 tiny],TA{i,1},TA{i,2});
     check(sprintf('%s c=%g: F, f at x = 1e-140, 1e-160, 1e-200, 5e-324, -1e-200, -5e-324 against x = 0',TA{i,1},TA{i,2}), ...
           max([abs(F(2:end) - F(1)), abs(f(2:end) - f(1))]),1e-12);
 end
-check('DK c=0 x=1e-160: F against Julia (0.682689492137086)',abs(ltratio_cdf(1e-160,'DK',0) - 0.682689492137086),1e-12);
-check('DU c=0 x=1e-160: F against Julia (0.9575655898802359)',abs(ltratio_cdf(1e-160,'DU',0) - 0.9575655898802359),1e-12);
-check('DK c=0 x=-7.8125 and the ulp above: F below 2e-13 (the line integral''s absolute floor)',max(ltratio_cdf([-7.8125 nu(-7.8125)],'DK',0)),2e-13);
-check('DK c=0 x=31.25: |F - 1| (the fixed layouts: 1 + 1.3e-6, refused)',abs(ltratio_cdf(31.25,'DK',0) - 1),1e-12);
-check('DK c=0 x=125: |F - 1| (the fixed layouts: 1 + 2.1e-3, refused)',abs(ltratio_cdf(125,'DK',0) - 1),1e-10);
-check('DK c=-480 x=-100: |F| (the fixed layouts: -2.9e-7, refused)',abs(ltratio_cdf(-100,'DK',-480)),1e-12);
-check('DU c=-10 x=-250: |F| (the fixed layouts: 4.9e-7)',abs(ltratio_cdf(-250,'DU',-10)),1e-11);
-check('DK c=0 x=-500: |F| (the fixed layouts: -2.5e-3, refused)',abs(ltratio_cdf(-500,'DK',0)),1e-12);
+check('DK c=0 x=1e-160: F against Julia (0.682689492137086)',abs(ltratio_cdf_old(1e-160,'DK',0) - 0.682689492137086),1e-12);
+check('DU c=0 x=1e-160: F against Julia (0.9575655898802359)',abs(ltratio_cdf_old(1e-160,'DU',0) - 0.9575655898802359),1e-12);
+check('DK c=0 x=-7.8125 and the ulp above: F below 2e-13 (the line integral''s absolute floor)',max(ltratio_cdf_old([-7.8125 nu(-7.8125)],'DK',0)),2e-13);
+check('DK c=0 x=31.25: |F - 1| (the fixed layouts: 1 + 1.3e-6, refused)',abs(ltratio_cdf_old(31.25,'DK',0) - 1),1e-12);
+check('DK c=0 x=125: |F - 1| (the fixed layouts: 1 + 2.1e-3, refused)',abs(ltratio_cdf_old(125,'DK',0) - 1),1e-10);
+check('DK c=-480 x=-100: |F| (the fixed layouts: -2.9e-7, refused)',abs(ltratio_cdf_old(-100,'DK',-480)),1e-12);
+check('DU c=-10 x=-250: |F| (the fixed layouts: 4.9e-7)',abs(ltratio_cdf_old(-250,'DU',-10)),1e-11);
+check('DK c=0 x=-500: |F| (the fixed layouts: -2.5e-3, refused)',abs(ltratio_cdf_old(-500,'DK',0)),1e-12);
 
 fprintf('\n%d of %d checks failed (%.0f s).\n',nfail,ntest,toc(t00));
 if strict && nfail > 0, error('ltratio_test:fail','%d check(s) failed.',nfail); end

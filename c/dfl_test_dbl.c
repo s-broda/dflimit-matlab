@@ -113,7 +113,7 @@ int main(int argc, char **argv)
             int rc = dfl_icdf(4, ps, model, -100, 3, 0, false, 0, 1e-10, NULL, NULL, xs, NULL, NULL, NULL, err, sizeof err)
                   || dfl_dist(2, 4, xs, model, -100, 3, 0, false, 0, NULL, &dv, Fv, &ns, err, sizeof err)
                   || dfl_dist(2, 4, xs, model, -100, 3, 0, false, 1, NULL, NULL, Fs, &ns, err, sizeof err)
-                  || dfl_design_trend(model - 2, &D, err, sizeof err) || dfl_det_dist(2, &D, 4, xs, -100, &o, Fg, err, sizeof err);
+                  || dfl_design_trend(model - 2, &D, err, sizeof err) || dfl_det_dist_old(2, &D, 4, xs, -100, &o, Fg, err, sizeof err);
             for (int k = 0; k < 4; k++) { ev = fmax(ev, fabs(Fv[k] - Fs[k])); eg = fmax(eg, fabs(Fv[k] - Fg[k])); if (isnan(Fv[k])) ev = eg = NAN; }
             if (rc || !(ev < 1e-11) || !(eg < 1e-10)) { bad++; printf("FAIL %s c = -100 c0 = 3 verified: rc %d %s, against the line integral %.1e, against the general engine %.1e\n", model == 2 ? "DU" : "DT", rc, rc ? err : "", ev, eg); }
             else printf("     %s c = -100 c0 = 3, the 0.1%%, 1%%, 50%%, 99%% points: verified against the line integral %.1e, against the general engine's checked computation %.1e\n", model == 2 ? "DU" : "DT", ev, eg);

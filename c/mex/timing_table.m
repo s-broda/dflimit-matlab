@@ -1,6 +1,8 @@
 % TIMING_TABLE  The first table of c/mex/README.md: seconds per value of the distribution function by one evaluation, the MATLAB
 % programs (one thread; single = the line integral, double = the conditional integral) against the C MEX (1 and 10
 % threads); the smallest of 7 warm calls (3 from 1 s on).  Then the second table (c/mex/timing_fixed.m, a fixed start).
+% The representations are those of the old functions (LTRATIO_CDF_OLD, LTRATIO('cdf_old', ...); LTRATIO_CDF and
+% LTRATIO('cdf', ...) compute by the formula along parabolas).
 % Needs the MEX file in this folder and MATLAB; run from anywhere: run('c/mex/timing_table.m').
 here = fileparts(fileparts(fileparts(mfilename('fullpath')))); cd(here); mexdir = fullfile(here,'c','mex'); addpath(fullfile(here,'matlab'));
 pts = {'DK',0,0,-1.94; 'DU',0,0,-2.86; 'DT',0,0,-3.41; 'DU',-5,0,-2.86; 'DU',10,0,20; 'DU',0,1,-1; 'DT',-2.5,-5,-1.1; ...
@@ -11,18 +13,18 @@ fprintf('%-18s %10s %10s %10s %10s %10s %10s   %18s %18s %18s %18s\n', 'case c c
 for k = 1:size(pts,1)
     cas = pts{k,1}; c = pts{k,2}; c0 = pts{k,3}; x = pts{k,4}; o = struct('c0',c0);
     rmpath(mexdir); addpath(fullfile(here,'matlab')); nt = maxNumCompThreads(1);
-    ts = tmin(@() ltratio_cdf(x, cas, c, setfield(o,'method','single')));
-    td = tmin(@() ltratio_cdf(x, cas, c, setfield(o,'method','double')));
-    Fs = ltratio_cdf(x, cas, c, setfield(o,'method','single')); Fd = ltratio_cdf(x, cas, c, setfield(o,'method','double'));
+    ts = tmin(@() ltratio_cdf_old(x, cas, c, setfield(o,'method','single')));
+    td = tmin(@() ltratio_cdf_old(x, cas, c, setfield(o,'method','double')));
+    Fs = ltratio_cdf_old(x, cas, c, setfield(o,'method','single')); Fd = ltratio_cdf_old(x, cas, c, setfield(o,'method','double'));
     maxNumCompThreads(nt);
     addpath(mexdir);
     ltratio('threads', 1);
-    s1 = tmin(@() ltratio('cdf', x, cas, c, setfield(o,'method','single')));
-    d1 = tmin(@() ltratio('cdf', x, cas, c, setfield(o,'method','double')));
+    s1 = tmin(@() ltratio('cdf_old', x, cas, c, setfield(o,'method','single')));
+    d1 = tmin(@() ltratio('cdf_old', x, cas, c, setfield(o,'method','double')));
     ltratio('threads', 10);
-    s10 = tmin(@() ltratio('cdf', x, cas, c, setfield(o,'method','single')));
-    d10 = tmin(@() ltratio('cdf', x, cas, c, setfield(o,'method','double')));
-    Gs = ltratio('cdf', x, cas, c, setfield(o,'method','single')); Gd = ltratio('cdf', x, cas, c, setfield(o,'method','double'));
+    s10 = tmin(@() ltratio('cdf_old', x, cas, c, setfield(o,'method','single')));
+    d10 = tmin(@() ltratio('cdf_old', x, cas, c, setfield(o,'method','double')));
+    Gs = ltratio('cdf_old', x, cas, c, setfield(o,'method','single')); Gd = ltratio('cdf_old', x, cas, c, setfield(o,'method','double'));
     fprintf('%-18s %10.4f %10.4f %10.4f %10.4f %10.4f %10.4f   %18.15f %18.15f %18.15f %18.15f\n', ...
             sprintf('%s %g %g %g', cas, c, c0, x), ts, td, s1, d1, s10, d10, Fs, Fd, Gs, Gd);
 end

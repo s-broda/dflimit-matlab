@@ -169,8 +169,8 @@ static void choice_checks(void)
             det_vol_release(VM); VM = NULL;
             double x = -3, out;
             dfl_det_opts of = o; of.start = DFL_START_FIXED; of.gamma0 = 1;
-            checkerr("choice", dfl_det_dist(2, &T1, 1, &x, -2.0, &of, &out, err, sizeof err), err, "fixed start", "9 regimes: a fixed start is refused");
-            checkerr("choice", dfl_det_dist(2, &T1, 1, &x, 0.0, &os, &out, err, sizeof err), err, "c < 0", "9 regimes: the stationary start needs c < 0 on the first regime");
+            checkerr("choice", dfl_det_dist_old(2, &T1, 1, &x, -2.0, &of, &out, err, sizeof err), err, "fixed start", "9 regimes: a fixed start is refused");
+            checkerr("choice", dfl_det_dist_old(2, &T1, 1, &x, 0.0, &os, &out, err, sizeof err), err, "c < 0", "9 regimes: the stationary start needs c < 0 on the first regime");
             /* the seasonal statistic keeps its model whatever the threshold */
             dfl_design T0; dfl_design_trend(0, &T0, err, sizeof err);
             double h1 = NAN, h2 = NAN;
@@ -203,9 +203,9 @@ static void many_checks(void)
             dfl_det_opts o; dfl_det_defaults(&o); o.start = st ? DFL_START_STAT : DFL_START_ZERO;
             dfl_det_opts ov = o; ov.vol = &v; det_vmodel *VM = NULL; double c1;
             if (!st) { det_vol_args("f", &D[d], c, &ov, 0, &VM, &c1, err, sizeof err); check("many", VM ? VM->step : -1, 1, 0, "equal variances: by two sweeps"); det_vol_release(VM); }
-            int rc = dfl_det_dist(2, &D[d], 1, &xs[d], c, &ov, &F1, err, sizeof err);
+            int rc = dfl_det_dist_old(2, &D[d], 1, &xs[d], c, &ov, &F1, err, sizeof err);
             if (rc) printf("  (%s)\n", err);
-            dfl_det_dist(2, &D[d], 1, &xs[d], c, &o, &F0, err, sizeof err);
+            dfl_det_dist_old(2, &D[d], 1, &xs[d], c, &o, &F0, err, sizeof err);
             char w[128]; snprintf(w, sizeof w, "design %d, %d regimes of equal variance, %s start: against the engine without regimes", d, B, st ? "stationary" : "zero");
             check("many", F1, F0, 1e-10, w);
         }
@@ -214,8 +214,8 @@ static void many_checks(void)
         int B = 661; for (int k = 1; k < B; k++) br[k - 1] = (double) k / B;
         dfl_vol v = {B, br, NULL, NULL}; double p = 0.05, q1 = NAN, q0 = NAN;
         dfl_det_opts o; dfl_det_defaults(&o); dfl_det_opts ov = o; ov.vol = &v;
-        dfl_det_quantile(&D[0], 1, &p, 0.0, -3.4, 1e-10, &ov, &q1, err, sizeof err);
-        dfl_det_quantile(&D[0], 1, &p, 0.0, -3.4, 1e-10, &o, &q0, err, sizeof err);
+        dfl_det_quantile_old(&D[0], 1, &p, 0.0, -3.4, 1e-10, &ov, &q1, err, sizeof err);
+        dfl_det_quantile_old(&D[0], 1, &p, 0.0, -3.4, 1e-10, &o, &q0, err, sizeof err);
         check("many", q1, q0, 1e-8, "trend(1), 661 regimes of equal variance: the 5% point against the engine without regimes");
     }
     /* one regime per observation with unequal variances: the path written with every regime cut in two is the same path */
@@ -227,8 +227,8 @@ static void many_checks(void)
         const dfl_design *Ds[2] = {&D[0], &C5}; double x0[2] = {-3.6, -5.0};
         for (int d = 0; d < 2; d++) {
             double x[3] = {x0[d] - 1, x0[d], x0[d] + 1}, F1[3], F2[3];
-            dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v1; dfl_det_dist(2, Ds[d], 3, x, 0.0, &o, F1, err, sizeof err);
-            o.vol = &v2; dfl_det_dist(2, Ds[d], 3, x, 0.0, &o, F2, err, sizeof err);
+            dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v1; dfl_det_dist_old(2, Ds[d], 3, x, 0.0, &o, F1, err, sizeof err);
+            o.vol = &v2; dfl_det_dist_old(2, Ds[d], 3, x, 0.0, &o, F2, err, sizeof err);
             for (int i = 0; i < 3; i++) check("many", F1[i], F2[i], 1e-11, d ? "perron C at 0.4871: 400 regimes against the same path written with 800" : "trend(1): 400 regimes against the same path written with 800");
             check("many", 0 < F1[0] && F1[0] < F1[1] && F1[1] < F1[2] && F1[2] < 1, 1, 0, "the distribution function increases in (0, 1)");
         }
@@ -252,7 +252,7 @@ static void negligible_checks(void)
         for (int e = 0; e < 3; e++) {
             memcpy(om, om0, sizeof om); om[pos[ip] - 1] *= eps[e];
             dfl_vol v = {120, br, om, NULL}; dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v;
-            int rc = dfl_det_dist(2, &D[d], 1, &x0[d], 0.0, &o, &F[e], err, sizeof err);
+            int rc = dfl_det_dist_old(2, &D[d], 1, &x0[d], 0.0, &o, &F[e], err, sizeof err);
             if (rc) F[e] = NAN;
             char w[128]; snprintf(w, sizeof w, "design %d, regime %d of 120 at %g of its standard deviation: no warning", d, pos[ip], eps[e]);
             check("negligible", dfl_det_warning() != NULL, 0, 0, w);
@@ -269,24 +269,24 @@ static void checked_checks(void)
     double br[29], om[30], x = -3.5, F = NAN, Fv = NAN, f = NAN;
     roughpath(30, br, om);
     dfl_vol v = {30, br, om, NULL}; dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v;
-    dfl_det_dist(2, &T1, 1, &x, 0.0, &o, &F, err, sizeof err);
-    dfl_det_dist(1, &T1, 1, &x, 0.0, &o, &f, err, sizeof err);
+    dfl_det_dist_old(2, &T1, 1, &x, 0.0, &o, &F, err, sizeof err);
+    dfl_det_dist_old(1, &T1, 1, &x, 0.0, &o, &f, err, sizeof err);
     dfl_det_opts ov = o; ov.verified = 1;
-    dfl_det_dist(2, &T1, 1, &x, 0.0, &ov, &Fv, err, sizeof err);
+    dfl_det_dist_old(2, &T1, 1, &x, 0.0, &ov, &Fv, err, sizeof err);
     check("checked", Fv, F, 1e-9, "30 regimes: the checked computation against one evaluation");
     check("checked", dfl_det_warning() != NULL, 0, 0, "the checked computation does not warn");
     /* the router (ltratio_cdf, ltratio_pdf, ltratio_icdf with a design and vol) */
     dfl_spec S = {&T1, 0, DFL_START_ZERO, 0, NAN};
     double Fr = NAN, fr = NAN, q = NAN;
-    dfl_engine_dist_ext(2, 1, &x, &S, 0.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &v, 1.0, &Fr, err, sizeof err);
-    dfl_engine_dist_ext(1, 1, &x, &S, 0.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &v, 1.0, &fr, err, sizeof err);
-    dfl_engine_icdf_ext(1, &F, &S, 0.0, 0.0, DFL_ENGINE_AUTO, 0, 1e-10, &v, 1.0, &q, err, sizeof err);
+    dfl_engine_dist_ext_old(2, 1, &x, &S, 0.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &v, 1.0, &Fr, err, sizeof err);
+    dfl_engine_dist_ext_old(1, 1, &x, &S, 0.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &v, 1.0, &fr, err, sizeof err);
+    dfl_engine_icdf_ext_old(1, &F, &S, 0.0, 0.0, DFL_ENGINE_AUTO, 0, 1e-10, &v, 1.0, &q, err, sizeof err);
     check("checked", Fr, F, 0, "the router's distribution function is dist_cdf's");
     check("checked", fr, f, 1e-14, "the router's density");
     check("checked", q, x, 1e-7, "the router's quantile at F(-3.5)");
     /* the density is the derivative of the distribution function */
     double h = 1e-4, xd[2] = {x - h, x + h}, Fd[2];
-    dfl_det_dist(2, &T1, 2, xd, 0.0, &o, Fd, err, sizeof err);
+    dfl_det_dist_old(2, &T1, 2, xd, 0.0, &o, Fd, err, sizeof err);
     check("checked", (Fd[1] - Fd[0]) / (2 * h), f, 1e-6, "the density against the central difference of the distribution function");
     dfl_design_free(&T1);
 }
@@ -406,13 +406,13 @@ int main(int argc, char **argv)
             dfl_det_opts o; var_opts(&rv, &v, c0, &o);
             var_str(vs, sizeof vs, &rv);
             double tw = now();
-            int rc = dfl_det_dist(kind, rv.D, n, x, rv.cs[0], &o, got, err, sizeof err);
+            int rc = dfl_det_dist_old(kind, rv.D, n, x, rv.cs[0], &o, got, err, sizeof err);
             double tw1 = now();
             if (VERB) printf("     %s %s: %.3f s\n", fn, vs, tw1 - tw);
             for (int i = 0; i < n; i++) { snprintf(what, sizeof what, "%s %s at x = %g%s%s", fn, vs, x[i], rc ? ": " : "", rc ? err : ""); check(kind == 2 ? "scdf" : "spdf", rc ? NAN : got[i], refv[i], tol, what); }
             if (ROUTES) {
                 int s0 = DFL_STEP_MIN; DFL_STEP_MIN = INT_MAX; DET_NYSTROM_M = nys_of(rv.nc);
-                int rv2 = dfl_det_dist(kind, rv.D, n, x, rv.cs[0], &o, gv, err, sizeof err);
+                int rv2 = dfl_det_dist_old(kind, rv.D, n, x, rv.cs[0], &o, gv, err, sizeof err);
                 DFL_STEP_MIN = s0; DET_NYSTROM_M = 16;
                 double mx = 0; for (int i = 0; i < n; i++) mx = fmax(mx, fabs(gv[i] - got[i]));
                 snprintf(what, sizeof what, "%s %s: the two routes on 13 points%s%s", fn, vs, rv2 ? ": " : "", rv2 ? err : "");
@@ -425,12 +425,12 @@ int main(int argc, char **argv)
             double c0 = num(&p), pp = num(&p), x0 = num(&p), x = num(&p), tol = num(&p), q = NAN, qv = NAN;
             dfl_det_opts o; var_opts(&rv, &v, c0, &o);
             var_str(vs, sizeof vs, &rv);
-            int rc = dfl_det_quantile(rv.D, 1, &pp, rv.cs[0], x0, 1e-10, &o, &q, err, sizeof err);
+            int rc = dfl_det_quantile_old(rv.D, 1, &pp, rv.cs[0], x0, 1e-10, &o, &q, err, sizeof err);
             snprintf(what, sizeof what, "%s: p = %g%s%s", vs, pp, rc ? ": " : "", rc ? err : "");
             check("squant", rc ? NAN : q, x, tol, what);
             if (ROUTES) {
                 int s0 = DFL_STEP_MIN; DFL_STEP_MIN = INT_MAX; DET_NYSTROM_M = nys_of(rv.nc);
-                int rv2 = dfl_det_quantile(rv.D, 1, &pp, rv.cs[0], x0, 1e-10, &o, &qv, err, sizeof err);
+                int rv2 = dfl_det_quantile_old(rv.D, 1, &pp, rv.cs[0], x0, 1e-10, &o, &qv, err, sizeof err);
                 DFL_STEP_MIN = s0; DET_NYSTROM_M = 16;
                 check("routes", rv2 ? NAN : qv, q, 1e-8, what);
             }
@@ -459,7 +459,7 @@ int main(int argc, char **argv)
             int rc = dfl_variance_profile(n, SER[sid], D, k, res, br, om, err, sizeof err);
             dfl_vol v = {n, br, om, NULL};
             dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v; o.gls = gls;
-            if (!rc) rc = q ? dfl_det_quantile(D, 1, &a, 0.0, x0, 1e-10, &o, &got, err, sizeof err) : dfl_det_dist(2, D, 1, &a, 0.0, &o, &got, err, sizeof err);
+            if (!rc) rc = q ? dfl_det_quantile_old(D, 1, &a, 0.0, x0, 1e-10, &o, &got, err, sizeof err) : dfl_det_dist_old(2, D, 1, &a, 0.0, &o, &got, err, sizeof err);
             double tw1 = now();
             snprintf(what, sizeof what, "Treasury bill series, design %d%s%s, lags %d, residuals %s: %s at %.12g%s%s (%.2f s)", did, first ? " (detrended first)" : "", isnan(gls) ? "" : ", GLS",
                      k, res ? "level" : "null", q ? "the quantile" : "the p-value", a, rc ? ": " : "", rc ? err : "", tw1 - tw);

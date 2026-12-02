@@ -13,9 +13,9 @@ if usemex, fprintf('engine: the C MEX file (ltratio), %d threads\n', ltratio('th
 warning('off','all');
 % the wrappers: with the MEX, LTRATIO (which takes method with a fixed start too); otherwise the MATLAB programs
 if usemex
-    cdf = @(x,cas,c,o) ltratio('cdf',x,cas,c,o); pdf = @(x,cas,c,o) ltratio('pdf',x,cas,c,o); mom = @(p,cas,c,o) ltratio('mom',p,cas,c,o);
+    cdf = @(x,cas,c,o) ltratio('cdf_old',x,cas,c,o); pdf = @(x,cas,c,o) ltratio('pdf_old',x,cas,c,o); mom = @(p,cas,c,o) ltratio('mom',p,cas,c,o);
 else
-    cdf = @(x,cas,c,o) ltratio_cdf(x,cas,c,o); pdf = @(x,cas,c,o) ltratio_pdf(x,cas,c,o); mom = @(p,cas,c,o) ltratio_mom(p,cas,c,o);
+    cdf = @(x,cas,c,o) ltratio_cdf_old(x,cas,c,o); pdf = @(x,cas,c,o) ltratio_pdf_old(x,cas,c,o); mom = @(p,cas,c,o) ltratio_mom(p,cas,c,o);
 end
 % columns: c, c0, start ('D' zero, 'S' stationary, 'F' fixed with g0 in the fourth column)
 cfg = {0,0,'D',0; -5,0,'D',0; -20,0,'D',0; 2,0,'D',0; 5,0,'D',0; 0,-5,'D',0; 2,1,'D',0; -2.5,-5,'D',0; 5,2,'D',0; 5,-5,'D',0; -10,-20,'D',0; 2,2,'D',0; -2,-2,'D',0; -5,3,'D',0; -5,0,'S',0; -20,0,'S',0; ...
@@ -39,7 +39,7 @@ for ic = 1:size(cfg,1)
                 [~,~,st2] = ltratio_mex('double', 2, double(x), model, double(c), double(c0), double(g0), double(cas(1) == 'S')); [~,~,st3] = ltratio_mex('double', 1, double(x), model, double(c), double(c0), double(g0), double(cas(1) == 'S'));
                 s2 = max(max(st2), max(st3));
             else
-                [~,i2] = ltratio_cdf(x,cas,c,setfield(o,'method','double')); [~,j2] = ltratio_pdf(x,cas,c,setfield(o,'method','double'));
+                [~,i2] = ltratio_cdf_old(x,cas,c,setfield(o,'method','double')); [~,j2] = ltratio_pdf_old(x,cas,c,setfield(o,'method','double'));
                 if isfield(i2,'status'), s2 = max(i2.status); end; if isfield(j2,'status'), s2 = max(s2, max(j2.status)); end
             end
             fr = NaN; if abs(f2) > 1e-8, fr = abs(f1/f2-1); end

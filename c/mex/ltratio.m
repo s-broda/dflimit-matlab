@@ -1,9 +1,16 @@
 function varargout = ltratio(what,varargin)
 %LTRATIO  The limiting Dickey-Fuller t-ratio distributions from the C engine (MEX file LTRATIO_MEX), self-contained.
 %
-%   F = LTRATIO('cdf',x,cas,c,opts)    P[t <= x]
-%   f = LTRATIO('pdf',x,cas,c,opts)    density
-%   q = LTRATIO('icdf',p,cas,c,opts)   quantiles
+%   F = LTRATIO('cdf',x,cas,c,opts)    P[t <= x]     (LTRATIO_CDF of the MATLAB programs)
+%   f = LTRATIO('pdf',x,cas,c,opts)    density       (LTRATIO_PDF)
+%   q = LTRATIO('icdf',p,cas,c,opts)   quantiles     (LTRATIO_ICDF)
+%   [v,info] = LTRATIO('cdf'|'pdf'|'icdf',...)  info.method ('parabola'), info.nhanded (the values the guard handed to
+%                                      the old engines), info.time; for 'icdf' also info.F (the distribution function
+%                                      at q) and info.conv (|F - p| < 1e-6)
+%   F = LTRATIO('cdf_old',x,cas,c,opts), f = LTRATIO('pdf_old',...), q = LTRATIO('icdf_old',...)   the old computation
+%                                      (LTRATIO_CDF_OLD, LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD): the representations of the
+%                                      classical engine and the router over the two engines, with opts.method and
+%                                      opts.engine (below)
 %   m = LTRATIO('mom',p,cas,c,opts)    moments 1..p
 %   P = LTRATIO('lincdf',b,a,cas,c,opts)   P[U - aV <= b], cases 'DK' and 'DG' (a = NaN: P[V <= b], case DK), or a design
 %   P = LTRATIO('envelope',c,cas,opts)     the power envelope of Elliott, Rothenberg and Stock, cases 'DK' ('DU') and 'DG'
@@ -14,6 +21,10 @@ function varargout = ltratio(what,varargin)
 %   [v,err] = LTRATIO(...)              the error estimates of the single inversion of Bao and Kan (coefcdf, coefpdf,
 %                                      coeficdf, coefmom, mom, lincdf, envelope; NaN where the engines computed)
 %   n = LTRATIO('threads'[,n])         the number of threads (sets it with n)
+%   LTRATIO('clear')                   empties the caches of the engine (the laws of the formula along parabolas, eight,
+%                                      among them; DFDET_CACHE('clear') of the MATLAB programs)
+%   n = LTRATIO('handed',cas,c,opts)   the values that the cached law of (cas, c, opts) has handed to the old engines so
+%                                      far (the guard, below; -1 where the law is not in the cache)
 %   v = LTRATIO('switch',name[,v])     the switches of the quantile searches: 'mom_start' (the start from the moments
 %                                      from jets of Bao and Kan) and 'dist2' (F and f from one pass of the general
 %                                      engine's paths where the rule gives a Newton step's point to it); 1 (on, the
@@ -30,37 +41,67 @@ function varargout = ltratio(what,varargin)
 %   D = LTRATIO('design',kind,...)     a design of the general engine (any deterministic terms): kind 'trend' p,
 %                                      'perron' model lam ('A', 'B', 'C', breaks lam), 'ltrend' p, 'matrix' X [TB],
 %                                      'first' D (the statistic that detrends first), 'fun' f K [breaks]
-%   F = LTRATIO(what,x,D,c,opts)       with a design D in place of the case: cdf, pdf, icdf, mom by the router over
-%                                      the two engines (opts.engine 'auto', the default, 'classical' or 'general';
-%                                      opts.start 'zero', 'fixed' (with opts.g0), 'stationary'; opts.gls = cbar for
-%                                      GLS detrending; opts.method 'auto', 'line' (the line integral with the
-%                                      explicit kernel: for a design that is a classical case the classical one) or
-%                                      'paths' (the general engine's inversion on paths around the roots))
+%   F = LTRATIO(what,x,D,c,opts)       with a design D in place of the case (opts.start 'zero', 'fixed' (with
+%                                      opts.g0), 'stationary'; opts.gls = cbar for GLS detrending): cdf, pdf, icdf by
+%                                      the formula along parabolas as for a case; mom, and cdf_old, pdf_old, icdf_old, by
+%                                      the router over the two engines (opts.engine 'auto', the default, 'classical'
+%                                      or 'general'; opts.method 'auto', 'line' (the line integral with the explicit
+%                                      kernel: for a design that is a classical case the classical one) or 'paths' (the
+%                                      general engine's inversion on paths around the roots))
 %   v = LTRATIO('det',fn,D,args...,opts)  the general engine's functions (fn as in LTRATIO_MEX('det', ...): coefcdf,
 %                                      coefpdf, coeficdf, lincdf, linpdf, linicdf, adfcdf, adfpdf, adficdf, power,
 %                                      envelope, ptcdf, ptpdf, pticdf, ptpower, ptenvelope, coefgp (coef_cdf_gp),
-%                                      lmcdf, lmicdf, mzacdf, mzaicdf, msbcdf, msbicdf, and cdf, pdf, icdf, mom without
-%                                      the router; the point-optimal functions and coefgp take method (0 automatic: the
+%                                      lmcdf, lmicdf, mzacdf, mzaicdf, msbcdf, msbicdf, and cdf, pdf, icdf (the formula
+%                                      along parabolas, dfl_det_dist, dfl_det_quantile: opts.method, opts.rule,
+%                                      opts.hfac, opts.n, opts.ntail are refused, rule and hfac allowed with
+%                                      verified), cdf_old, pdf_old, icdf_old (the old functions dfl_det_dist_old,
+%                                      dfl_det_quantile_old) and mom, without the router; the point-optimal functions
+%                                      and coefgp take method (0 automatic: the
 %                                      single inversion of Bao and Kan up to c = 4, 5 for coefgp; 5 the inversion, 7 the
 %                                      fixed grid), tol, N, umax after their arguments, and return the error estimates
-%                                      as a second output; opts.rule the rule of one evaluation of the t-ratio's
+%                                      as a second output; opts.rule the rule of one evaluation of the old functions'
 %                                      paths, 'auto' (the default), 'present' (the rule before November 2026), 'thin',
 %                                      'inner', 'outer', 'fine', 'finestep', and opts.hfac, opts.n, opts.ntail, which
 %                                      override it; t3cdf, t3pdf (x c), t3icdf (p c x0 tol): the first seasonal
 %                                      t-ratio of Hylleberg, Engle, Granger and Yoo, any design, with opts.c0, opts.vol)
-%   The extensions of the limit (cdf, pdf, icdf with a case or a design, and 'det'): opts.vol a volatility path, a
-%   structure with the fields breaks (the regime boundaries in (0, 1)) and omega (the standard deviations; VOLPATH of
-%   the MATLAB programs makes one), c then a number or a vector of one value per regime (every c in [-480, 0],
-%   opts.method 'auto' or 'paths'; opts.gls, a design that detrends first and the stationary start, cases SU, ST and
-%   opts.start = 'stationary', as without it, the stationary start being that of the first regime, which needs c < 0
-%   there; a fixed start, g0 ~= 0, is refused with more than one regime); opts.rho a normal component, the limit
-%   rho tau_c0 + sqrt(1 - rho^2) Z of the covariate-augmented t-ratio (c0 = CADF_C0(c, rho, R)) and of the predictive
-%   regression (c0 = PREDICTIVE_C0(c, rho, b)), rho in [-1, 1], opts.method 'auto', 'lines' or 'mixture'; computed by
-%   the general engine for the case or the design (opts.engine = 'classical' refuses them).
+%   The extensions of the limit (cdf, pdf, icdf with a case or a design, their _old forms, and 'det'): opts.vol a
+%   volatility path, a structure with the fields breaks (the regime boundaries in (0, 1)) and omega (the standard
+%   deviations; VOLPATH of the MATLAB programs makes one), c then a number or a vector of one value per regime (cdf,
+%   pdf, icdf: every c at most 12; the _old forms: every c in [-480, 0], opts.method 'auto' or 'paths'); opts.gls, a
+%   design that detrends first and the stationary start, cases SU, ST and opts.start = 'stationary', as without it, the
+%   stationary start being that of the first regime, which needs c < 0 there; a fixed start, g0 ~= 0, is refused with
+%   more than one regime; opts.rho a normal component, the limit rho tau_c0 + sqrt(1 - rho^2) Z of the
+%   covariate-augmented t-ratio (c0 = CADF_C0(c, rho, R)) and of the predictive regression (c0 = PREDICTIVE_C0(c, rho,
+%   b)), rho in [-1, 1], computed as before (cdf, pdf, icdf with opts.rho ~= 1 are their _old forms, with every option
+%   of these, opts.method 'auto', 'lines' or 'mixture'), by the general engine for the case or the design
+%   (opts.engine = 'classical' refuses them).
 %
-%   The arguments are those of LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF and LTRATIO_MOM of the MATLAB programs: cas is
+%   The t-ratio's distribution: 'cdf', 'pdf' and 'icdf' compute by one method for every case and design, every c and
+%   c0, start, GLS detrending, the statistic that detrends first and a volatility path with a scalar or a vector c, the
+%   formula along parabolas (dfl_det_dist and dfl_det_quantile of the C engine, a port of DFPar.jl of DFLimit.jl; DFDET_PAR
+%   of the MATLAB programs), with the arguments and options of LTRATIO_CDF, LTRATIO_PDF and LTRATIO_ICDF of the MATLAB
+%   programs: cas a case string (below; its start and detrending are in its code, so opts.start and opts.gls are refused,
+%   and g0 ~= 0 outside cases DK, DU, DT) or a design, c (0) at most 12 (beyond, the transform is not resolved in double
+%   precision: an error; with a fixed start, g0 ~= 0, at most 3: beyond, the table is not resolved for g0 of order one and
+%   the old engines are documented to 3e-6 only there) and at least -550, and opts with the
+%   fields c0 (0), g0 (0), start and gls (a design), vol, verified (false; true: every value a second time by the old
+%   checked engines, the classical engine with verified = 1 for a classical case without vol, the general engine's
+%   checked inversion on paths otherwise, a warning dfdet:verified where the two differ by more than vtol, 1e-9, the
+%   density relative to max(1, f), the formula's values returned; an error where the old engines refuse the case; with
+%   it phi, hfac and rule, the rules of the old inversion on paths, are allowed), vtol, rho (1), and for 'icdf' x0 (-1.5,
+%   the start of a bracket by doubling steps, then Newton's method safeguarded by bisection) and tol (1e-11, |dx| <
+%   tol max(1, |x|)).  The options method and engine were removed (an error names them, unless opts.rho ~= 1); other
+%   options are refused.  Where the method leaves its table of Psi unresolved (a few fixed starts with a large |c g0|,
+%   c0 near c above the unit root without deterministic terms), the value is taken from the old engines by a fixed rule
+%   (the classical engine for a classical case, the general engine's inversion on paths otherwise), with the warning
+%   dfdet:parabola.  The laws built are cached (eight; LTRATIO('clear') empties the cache); a vector of 16 points or
+%   more is spread over the threads.  Non-finite x: 0 at -Inf, 1 (cdf) or 0 (pdf) at Inf, NaN at NaN.
+%
+%   The old computation ('cdf_old', 'pdf_old', 'icdf_old', and 'mom'), with the arguments of LTRATIO_CDF_OLD,
+%   LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD and LTRATIO_MOM of the MATLAB programs: cas is
 %   'DK', 'DU', 'DT', 'SK', 'SU', 'ST' or 'DG' (the GLS-detrended trend case: zero start, the line integral only, no
-%   moments), c defaults to 0 (at least -550), opts is a structure with the fields c0 (0), g0 (0), method
+%   moments), c defaults to 0 (at least -550), opts is a structure with the fields c0 (0), g0 (0), engine ('auto', the
+%   default: the router over the two engines; 'classical', 'general'), method
 %   ('auto', the default: the faster representation at each x, the contour integral with a fixed start g0 ~= 0 in
 %   cases DU, DT (a point it flags gets the conditional integral's value, and the line integral's where that is
 %   flagged too), the line integral at c0 = 0, with a fixed start in case DK and with c0 > 0 at x >= 0, the
@@ -68,7 +109,7 @@ function varargout = ltratio(what,varargin)
 %   'single' or 'line', the line integral representation; 'double' or 'conditional', the conditional integral
 %   representation; 'contour', the contour integral representation, a double integral with an explicit integrand,
 %   for a fixed start g0 ~= 0 in cases DU, DT only)
-%   and, for 'icdf', tol (1e-10).  The coefficient statistic, 'mom', 'lincdf' and 'envelope' take by default the
+%   and, for 'icdf_old', tol (1e-10).  The coefficient statistic, 'mom', 'lincdf' and 'envelope' take by default the
 %   devices of Yong Bao and Raymond Kan, "Exact Finite-Sample Distribution and Moments of the Least Squares Estimator in
 %   First-Order Autoregressions: O(1) Algorithms" in the six classical cases where they are checked (one inversion of the
 %   closed-form characteristic function along the ray of the half-plane; the moments from one jet per node; see the
@@ -83,13 +124,23 @@ function varargout = ltratio(what,varargin)
 %   Examples
 %      ltratio('icdf', [0.01 0.05 0.10], 'DU')              % asymptotic critical values of tau_mu
 %      ltratio('cdf', -2.86157, 'DU', -5)                   % limiting power of the 5% test at c = -5
-%      ltratio('cdf', -2, 'DU', -5, struct('g0', 1.5))      % fixed start (the contour integral)
+%      ltratio('cdf', -2, 'DU', -5, struct('g0', 1.5))      % fixed start
 %      ltratio('pdf', [-1 0 1], 'DK', 2, struct('c0', 2))   % t-ratio centered at the true value
+%      ltratio('cdf', -3, ltratio('design','perron','C',0.5), -10)   % a level and slope break at 0.5
+%      ltratio('cdf_old', -2, 'DU', -5, struct('g0', 1.5, 'method', 'contour'))   % the old contour integral
 %      ltratio('mom', 4, 'SU', -5)                          % moments
 %      ltratio('lincdf', -0.2639, -3.5, 'DK', 0)            % 0.05: the size of the point-optimal test at cbar = -7
 %      ltratio('envelope', [-5 -10], 'DG')                  % the power envelope of the trend case
 if strcmpi(what,'threads'), varargout{1} = ltratio_mex('threads', varargin{:}); return, end
 if strcmpi(what,'switch'), varargout{1} = ltratio_mex('switch', varargin{:}); return, end
+if strcmpi(what,'clear'), ltratio_mex('clear'); return, end
+if strcmpi(what,'handed')                             % the guard's count of a cached law (-1: not in the cache)
+    if nargin < 2, error('ltratio:args','usage: n = ltratio(''handed'', cas, c, opts)'); end
+    c = 0; if nargin > 2 && ~isempty(varargin{2}), c = varargin{2}; end
+    opts = struct; if nargin > 3 && ~isempty(varargin{3}), opts = varargin{3}; end
+    [d,c1,ov] = parspec('ltratio_handed','cdf',varargin{1},c,opts,false);
+    varargout{1} = ltratio_mex('det', 'handed', d{:}, c1, ov); return
+end
 if strcmpi(what,'lincdf')                             % the linear form U - aV, zero start (LTRATIO_LINCDF)
     if nargin < 4, error('ltratio:args','usage: ltratio(''lincdf'', b, a, cas, c, opts)'); end
     b = varargin{1}; a = varargin{2}; cas = varargin{3}; if ~isstruct(cas), cas = upper(char(cas)); end
@@ -180,9 +231,9 @@ if strcmpi(what,'det')                                % a function of the genera
     o = NaN(1,10); eo = struct;
     if ~isempty(args) && isstruct(args{end}), eo = args{end}; o = detvec(eo); args = args(1:end-1); end
     % (the extensions of the limit: rho and the volatility path after the ten options; c a vector with the path)
-    cv = []; if numel(args) >= 2 && any(strcmp(fn,{'cdf','pdf','icdf','t3cdf','t3pdf','t3icdf'})) && numel(args{2}) > 1, cv = args{2}; args{2} = cv(1); end
+    cv = []; if numel(args) >= 2 && any(strcmp(fn,{'cdf','pdf','icdf','cdf_old','pdf_old','icdf_old','t3cdf','t3pdf','t3icdf'})) && numel(args{2}) > 1, cv = args{2}; args{2} = cv(1); end
     ev = extvec(eo,cv); if ~isempty(ev), o = [o ev]; end
-    nexp = struct('t3cdf',2,'t3pdf',2,'t3icdf',4,'cdf',2,'pdf',2,'icdf',4,'coefcdf',2,'coefpdf',2,'coeficdf',4,'mom',2,'lincdf',3,'linpdf',3,'linicdf',5, ...
+    nexp = struct('t3cdf',2,'t3pdf',2,'t3icdf',4,'cdf',2,'pdf',2,'icdf',4,'cdf_old',2,'pdf_old',2,'icdf_old',4,'coefcdf',2,'coefpdf',2,'coeficdf',4,'mom',2,'lincdf',3,'linpdf',3,'linicdf',5, ...
         'adfcdf',2,'adfpdf',2,'adficdf',4,'power',3,'envelope',2,'ptcdf',7,'ptpdf',7,'pticdf',6,'ptpower',7,'ptenvelope',6,'coefgp',6, ...
         'lmcdf',2,'lmicdf',2,'mzacdf',3,'mzaicdf',3,'msbcdf',3,'msbicdf',3);
     if ~isfield(nexp,fn), error('ltratio:args','unknown function %s of the general engine.',fn); end
@@ -197,6 +248,18 @@ if strcmpi(what,'det')                                % a function of the genera
     varargout{1} = v; varargout{2} = E; return
 end
 if nargin < 3, error('ltratio:args','usage: ltratio(what, x, cas, c, opts)'); end
+w = lower(char(what)); rw = w;                        % (rw: the router's name of the function)
+if any(strcmp(w,{'cdf','pdf','icdf'}))
+    o4 = struct; if nargin > 4 && ~isempty(varargin{4}), o4 = varargin{4}; end
+    if ~(isstruct(o4) && isfield(o4,'rho') && ~isempty(o4.rho) && ~isequal(double(o4.rho),1))
+        % (the formula along parabolas, with the interface of LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF)
+        [varargout{1:max(nargout,1)}] = pardist(w, varargin{:}); return
+    end
+    rw = [w '_old'];                                  % (a normal component, rho ~= 1: the old functions, as before)
+elseif any(strcmp(w,{'cdf_old','pdf_old','icdf_old'}))
+    w = w(1:end-4);                                   % (the old computation)
+end
+what = w;
 if isstruct(varargin{2})                              % a design: the router over the two engines
     x = varargin{1}; D = varargin{2};
     c = 0; if nargin > 3 && ~isempty(varargin{3}), c = varargin{3}; end
@@ -210,10 +273,10 @@ if isstruct(varargin{2})                              % a design: the router ove
     rm = 0; if ~isnan(o(6)), rm = [0 1 4 8 9]; rm = rm(o(6) + 1); end   % (the router's codes: 1 the line integral, 4 the general engine's paths, 8, 9 the methods of rho)
     ev = extvec(opts,c); if ~isempty(ev), ev = [getf(opts,'verified',0) ev]; c = c(1); end   % (the extensions of the limit)
     switch lower(what)
-        case {'cdf','pdf'}, v = ltratio_mex('route', lower(what), eng, 0, spec{:}, double(x), double(c), double(c0), rm, ev);
-        case 'icdf', tol = getf(opts,'tol',1e-10); v = ltratio_mex('route', 'icdf', eng, 0, spec{:}, double(x), double(c), double(c0), tol, rm, ev);
+        case {'cdf','pdf'}, v = ltratio_mex('route', rw, eng, 0, spec{:}, double(x), double(c), double(c0), rm, ev);
+        case 'icdf', tol = getf(opts,'tol',1e-10); v = ltratio_mex('route', rw, eng, 0, spec{:}, double(x), double(c), double(c0), tol, rm, ev);
         case 'mom', [v,E] = ltratio_mex('route', 'mom', eng, 0, spec{:}, double(x), double(c), double(c0), imethod(opts,'mom'), getf(opts,'tol',NaN), getf(opts,'verified',0)); varargout{2} = E;
-        otherwise, error('ltratio:args','with a design, what must be cdf, pdf, icdf or mom (the other functions: ltratio(''det'', ...)).');
+        otherwise, error('ltratio:args','with a design, what must be cdf, pdf, icdf, cdf_old, pdf_old, icdf_old or mom (the other functions: ltratio(''det'', ...)).');
     end
     if ~strcmpi(what,'mom'), v = reshape(v, size(x)); end
     varargout{1} = v; return
@@ -240,8 +303,8 @@ if ~isempty(ev) && any(strcmpi(what,{'cdf','pdf','icdf'}))   % the extensions of
     end
     ev = [getf(opts,'verified',0) ev]; c = c(1);
     switch lower(what)
-        case {'cdf','pdf'}, v = ltratio_mex('route', lower(what), engcode(opts), [model st g0], double(x), double(c), double(c0), rm, ev);
-        case 'icdf', v = ltratio_mex('route', 'icdf', engcode(opts), [model st g0], double(x), double(c), double(c0), getf(opts,'tol',1e-10), rm, ev);
+        case {'cdf','pdf'}, v = ltratio_mex('route', rw, engcode(opts), [model st g0], double(x), double(c), double(c0), rm, ev);
+        case 'icdf', v = ltratio_mex('route', rw, engcode(opts), [model st g0], double(x), double(c), double(c0), getf(opts,'tol',1e-10), rm, ev);
     end
     varargout{1} = reshape(v, size(x)); return
 end
@@ -268,8 +331,8 @@ if any(strcmpi(what,{'cdf','pdf','icdf'}))           % the router over the two e
         % (the classical engine: opts.engine = 'classical', a method named or the checked computation)
     else
         switch lower(what)
-            case {'cdf','pdf'}, v = ltratio_mex('route', lower(what), eng, [model st g0], double(x), double(c), double(c0));
-            case 'icdf', v = ltratio_mex('route', 'icdf', eng, [model st g0], double(x), double(c), double(c0), getf(opts,'tol',1e-10));
+            case {'cdf','pdf'}, v = ltratio_mex('route', rw, eng, [model st g0], double(x), double(c), double(c0));
+            case 'icdf', v = ltratio_mex('route', rw, eng, [model st g0], double(x), double(c), double(c0), getf(opts,'tol',1e-10));
         end
         if ~strcmpi(what,'mom'), v = reshape(v, size(x)); end
         varargout{1} = v; return
@@ -292,7 +355,7 @@ switch lower(what)
     case 'mom'
         varargout{1} = ltratio_mex('mom', double(x), model, double(c), double(c0), double(g0), stat);
     otherwise
-        error('ltratio:args','what must be cdf, pdf, icdf, mom, lincdf, envelope or threads.');
+        error('ltratio:args','what must be cdf, pdf, icdf, cdf_old, pdf_old, icdf_old, mom, lincdf, envelope, coefcdf, coefpdf, coeficdf, coefmom, profile, design, det, threads, switch or clear.');
 end
 end
 function v = getf(o,f,d), if isfield(o,f) && ~isempty(o.(f)), v = double(o.(f)); else, v = d; end, end
@@ -373,4 +436,122 @@ if m < 0
     extra = ''; if rep, extra = ', or a representation of the t-ratio (''line'', ''conditional'', ''contour'', ''paths'')'; end
     error('ltratio:args','%s: opts.method must be ''auto'', ''inversion'' (the single inversion of Bao and Kan; ''jets'' for the moments) or ''engine'' (the engines'' computation)%s.',what,extra);
 end
+end
+function [v,info] = pardist(w,x,cas,c,opts)
+% the t-ratio's distribution function ('cdf'), density ('pdf') or quantiles ('icdf') by the formula along parabolas
+% (ltratio_mex('det', ...): dfl_det_dist, dfl_det_quantile), with the arguments, options, checks and outputs of
+% LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF of the MATLAB programs (DFDET_PAR: par_check, par_spec, par_dist, par_quantile)
+t0 = tic; fn = ['ltratio_' w]; q = strcmp(w,'icdf');
+if nargin < 4 || isempty(c), c = 0; end
+if nargin < 5 || isempty(opts), opts = struct; end
+[d,c1,ov,vp] = parspec(fn,w,cas,c,opts,q);
+h0 = ltratio_mex('det', 'handed', d{:}, c1, ov);
+if ~q
+    if ~(isnumeric(x) && isreal(x)), error('ltratio:args','%s: x must be real.',fn); end
+    v = zeros(size(x));
+    if ~isempty(x), v = reshape(ltratio_mex('det', w, d{:}, double(x(:)), c1, ov, vp), size(x)); end
+    if nargout > 1, info = struct('method','parabola','nhanded',handed(h0,d,c1,ov),'time',toc(t0)); end
+else
+    p = x;
+    if ~(isnumeric(p) && isreal(p) && ~isempty(p) && all(p(:) > 0 & p(:) < 1)), error('ltratio:args','%s: p must lie in (0, 1).',fn); end
+    x0 = getf(opts,'x0',-1.5); tol = getf(opts,'tol',1e-11);
+    if ~(isscalar(x0) && isfinite(x0)), error('ltratio:args','%s: x0 must be a finite real scalar.',fn); end
+    if ~(isscalar(tol) && tol > 0 && isfinite(tol)), error('ltratio:args','%s: tol must be a positive finite number.',fn); end
+    v = reshape(ltratio_mex('det', 'icdf', d{:}, double(p(:)), c1, x0, tol, ov, vp), size(p));
+    if nargout > 1
+        % (the distribution function at q: one evaluation, without the check of verified)
+        of = ov; of(5) = 0; of(7) = NaN; of(8) = NaN;
+        Fq = reshape(ltratio_mex('det', 'cdf', d{:}, v(:), c1, of), size(p));
+        info = struct('method','parabola','F',Fq,'conv',abs(Fq - p) < 1e-6,'nhanded',handed(h0,d,c1,ov),'time',toc(t0));
+    end
+end
+end
+function n = handed(h0,d,c1,ov)                       % the values the guard handed on in this call (dfl_det_par_handed)
+n = max(ltratio_mex('det', 'handed', d{:}, c1, ov), 0) - max(h0, 0);
+end
+function [d,c1,ov,vp] = parspec(fn,w,cas,c,opts,q)
+% the checks, and the arguments of LTRATIO_MEX('det', ...) of the formula along parabolas: d = {br, C, loc, first}, c1 the
+% c of the call, ov = [c0 start g0 gls verified method rule hfac n ntail] with the volatility path after it, vp = [vtol phi]
+parcheck(fn,w,c,opts,q);
+% the design, the start and the detrending: a case string has them in its code, a design takes opts.start, g0, gls
+g0 = getf(opts,'g0',0);
+if ~(isnumeric(g0) && isscalar(g0) && isreal(g0) && isfinite(g0)), error('ltratio:args','%s: g0 must be a finite real scalar.',fn); end
+c0 = getf(opts,'c0',0);
+if ~(isnumeric(c0) && isscalar(c0) && isreal(c0) && isfinite(c0)), error('ltratio:args','%s: c0 must be a finite real scalar.',fn); end
+if ischar(cas) || isstring(cas)
+    cs = upper(char(cas));
+    if ~any(strcmp(cs,{'DK','DU','DT','SK','SU','ST','DG'})), error('ltratio:args','%s: the case must be one of DK, DU, DT, SK, SU, ST, DG.',fn); end
+    if (isfield(opts,'start') && ~isempty(opts.start)) || (isfield(opts,'gls') && ~isempty(opts.gls))
+        error('ltratio:args','%s: opts.start and opts.gls apply to a design; a case string has its start in its code (D: zero or fixed g0, S: stationary) and case DG its GLS detrending.',fn);
+    end
+    if g0 ~= 0 && any(strcmp(cs,{'SK','SU','ST','DG'})), error('ltratio:args','%s: g0 (a fixed start) applies to cases DK, DU, DT only.',fn); end
+    if strcmp(cs,'DG')
+        D = ltratio('design','trend',1); st = 0; gls = -13.5;
+    else
+        D = ltratio('design','trend',find('KUT' == cs(2)) - 2); gls = NaN;
+        st = 0; if cs(1) == 'S', st = 2; elseif g0 ~= 0, st = 1; end
+    end
+else
+    D = cas;
+    if ~(isstruct(D) && all(isfield(D,{'br','C','loc','first'})))
+        error('ltratio:args','%s: the case must be one of DK, DU, DT, SK, SU, ST, DG, or a design made by ltratio(''design'', ...).',fn);
+    end
+    s = ''; if isfield(opts,'start') && ~isempty(opts.start), s = opts.start; end
+    if ~(ischar(s) || isstring(s)), error('ltratio:args','%s: opts.start must be ''zero'', ''fixed'' or ''stationary''.',fn); end
+    s = lower(char(s)); if isempty(s), if g0 ~= 0, s = 'fixed'; else, s = 'zero'; end, end
+    st = find(strcmp(s,{'zero','fixed','stationary'})) - 1;
+    if isempty(st), error('ltratio:args','%s: opts.start must be ''zero'', ''fixed'' or ''stationary''.',fn); end
+    if st == 2 && g0 ~= 0, error('ltratio:args','%s: g0 (a fixed start) and start = ''stationary'' exclude each other.',fn); end
+    if st == 0 && g0 ~= 0, error('ltratio:args','%s: g0 ~= 0 (a fixed start) and start = ''zero'' exclude each other.',fn); end
+    if st == 1 && g0 == 0, st = 0; end
+    gls = getf(opts,'gls',NaN);
+end
+% (a fixed start, g0 ~= 0, above c = 3: the table is not resolved for g0 of order one and the old engines are not
+% reliable there; PAR_CMAX_FIXED of DFPar.jl, as DFDET_PAR and DFL_PAR_CMAX_FIXED of the C engine)
+if st == 1 && g0 ~= 0 && max(c(:)) > 3
+    error('ltratio:args',['%s: c = %s with a fixed start (g0 = %g): with a fixed start the distribution is computed for c <= 3 ' ...
+        '(beyond, the formula''s table is not resolved and the old engines are not reliable).'],fn,mat2str(c(:).'),g0);
+end
+% the options of the engine: [c0 start g0 gls verified method rule hfac n ntail], the volatility path after them, and
+% [vtol phi] of verified
+verified = isfield(opts,'verified') && ~isempty(opts.verified) && logical(opts.verified);
+rl = NaN;
+if isfield(opts,'rule') && ~isempty(opts.rule)
+    rl = find(strcmpi(char(opts.rule),{'auto','present','thin','inner','outer','fine','finestep'})) - 1;
+    if isempty(rl), error('ltratio:args','%s: opts.rule must be ''auto'', ''present'', ''thin'', ''inner'', ''outer'', ''fine'' or ''finestep'' (the rules of the old inversion on paths).',fn); end
+end
+ev = extvec(opts,c); c1 = double(c(1));
+ov = [double(c0) st double(g0) double(gls) double(verified) NaN rl getf(opts,'hfac',NaN) NaN NaN ev];
+vp = [getf(opts,'vtol',NaN) getf(opts,'phi',NaN)];
+d = {D.br, D.C, double(D.loc), double(D.first)};
+end
+function parcheck(fn,w,c,opts,q)
+% the checks of DFDET_PAR('check') (par_check of DFDet.jl): the removed options method and engine, the options of the
+% old inversion on paths only with verified, no other options, c in [-550, 12]
+if ~isstruct(opts), error('ltratio:args','%s: opts must be a structure.',fn); end
+for f = {'engine','method'}
+    if isfield(opts,f{1}) && ~isempty(opts.(f{1}))
+        error('ltratio:args',['%s: the option %s was removed: the t-ratio''s distribution has one method, the formula along ' ...
+            'parabolas (the old engines and their options: ltratio(''%s_old'', ...)).'],fn,f{1},w);
+    end
+end
+verified = isfield(opts,'verified') && ~isempty(opts.verified) && logical(opts.verified);
+ok = {'c0','g0','start','gls','vol','rho','verified','vtol'};
+if q, ok = [ok {'x0','tol'}]; end
+for f = fieldnames(opts)'
+    k = f{1};
+    if any(strcmp(k,ok)) || isempty(opts.(k)), continue, end
+    if any(strcmp(k,{'phi','hfac','rule'}))
+        if verified, continue, end
+        error('ltratio:args','%s: unknown option %s (a rule of the old engines'' inversion on paths: it applies to the check of verified = true only).',fn,k);
+    end
+    error('ltratio:args','%s: unknown option %s.',fn,k);
+end
+if ~(isnumeric(c) && isreal(c) && ~isempty(c) && all(isfinite(c(:))))
+    error('ltratio:args','%s: c must be a finite real scalar (or, with opts.vol, a vector of them).',fn);
+end
+if any(c(:) > 12)
+    error('ltratio:args','%s: c = %s: the distribution is computed for c <= 12 (beyond, the transform is not resolved in double precision).',fn,mat2str(c(:).'));
+end
+if any(c(:) < -550), error('ltratio:args','%s: c must be at least -550 (the range in which the formula is checked).',fn); end
 end

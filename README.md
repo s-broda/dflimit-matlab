@@ -36,7 +36,62 @@ ltratio_cdf(-2, 'DU', -5, struct('g0', 1.5))  % fixed start
 ltratio_mom(4, 'DT')                          % first four moments of tau_tau
 ```
 
+## One method for the t-ratio's distribution
+
+The distribution function, the density and the quantiles of the t-ratio are computed by one method in all three
+programs of this repository, the form along parabolas of the inversion formula of the lead paper: for every case string
+and every design, a local null value c0 on both sides, a zero, a fixed and a stationary start, GLS detrending, the
+statistic that detrends first, and variance paths with one c or one c for each regime. For a law (a design with its c,
+c0, start and so on) the characteristic function integrated along parabolas is tabulated once, and a value is then one
+integral of a fixed kernel. The three programs are ports of `src/DFPar.jl` of DFLimit.jl and agree with it to 1e-10
+(quantiles to 1e-9 relative):
+
+| program | where | functions |
+|---|---|---|
+| MATLAB | `matlab/dfdet_par.m` | `ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf`, `dfdet_local_power` |
+| C | `c/dfl_par.c`, `c/dfl_par_api.c` | `dfl_det_dist`, `dfl_det_quantile`, `dfl_engine_dist(_ext)`, `dfl_engine_icdf(_ext)`, `dfl_det_local_power` |
+| MEX | `c/mex/ltratio.m` on the C engine | `ltratio('cdf' \| 'pdf' \| 'icdf', ...)` |
+
+These functions take no method and no engine: `opts.method` and `opts.engine` are an error that names them (in C, an
+engine or method code other than the automatic one). The distribution function at 1,000 arguments takes 10 to 20 ms
+from scratch in C on one thread and 4 to 14 ms on four (16 designs, `c/test/par_timing_c_t1.txt`, `_t4.txt`), a further
+value of the same law 6 to 10 microseconds; in MATLAB without the MEX file 62 to 131 ms and 0.2 to 1.3 ms
+(`matlab/validation/par_timing.txt`), against 17 to 57 seconds for the 1,000 values by the old route. On the side on
+which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the first value costs more than the old engines
+needed for a single value: about 115 ms in C on one thread, 230 to 550 ms in MATLAB. The last eight laws are kept
+(`dfdet_cache('clear')`, `dfl_det_empty_caches`, `ltratio('clear')` free them). The quantiles are found by a
+safeguarded Newton search from `x0 = -1.5` to `tol = 1e-11`.
+
+Values come from the old engines in three situations only. A normal component (`opts.rho ~= 1`) and the other
+functions (the moments, the coefficient statistic, the ADFmax statistic, the regions, the linear form, the power
+envelope, the point-optimal, LM and M statistics, the seasonal statistics) are computed as before, and the sections
+below still apply to them. `opts.verified = true` adds a second evaluation by the old checked engines and warns
+(`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
+case. And where the table of a law is not resolved (some fixed starts with a large |c g0|, and no deterministic terms
+above the unit root with c0 near c), the value is taken from those engines with the warning
+`dfdet:parabola`, which names the case. Above c = 12 the functions stop with an error: the transform is not resolved in
+double precision there. With a fixed start (g0 not zero) they stop above c = 3: there the
+table is left unresolved for a start of order one (at c = 4 from g0 = 1 with a linear trend, at c = 5 from g0 = 1 with
+an intercept), and the old engines are documented to 3e-6 only and refuse some of the cases; g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
+`dfdet_cdf_old`, `dfdet_pdf_old`, `dfdet_icdf_old` in `matlab/`, as `dfl_det_dist_old`, `dfl_det_quantile_old`,
+`dfl_engine_dist_old`, `dfl_engine_icdf_old` and their `_ext_old` forms in C, and as `'cdf_old'`, `'pdf_old'`,
+`'icdf_old'` of `ltratio.m`. With the MEX folder ahead of `matlab/` on the path, `ltratio_cdf`, `ltratio_pdf`,
+`ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf` and `dfdet_local_power` of `matlab/` hand their calls, after
+their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATLAB'`; `par_test` runs in 17 s instead
+of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
+(the largest difference is in a law whose values come from the old engines).
+
+The tests: `matlab/par_test.m` (350 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (162 cases,
+6,432 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
+set that none of them contains in `matlab/validation/held/`.
+
 ## Two engines
+
+> **The t-ratio's distribution no longer uses what this section describes.** Its distribution function, density and
+> quantiles compute by one method (see "One method for the t-ratio's distribution" above) and take no method or engine.
+> The section describes the engines of the versions up to 0.5.0, which now serve the other functions, a normal
+> component (`opts.rho ~= 1`), `opts.verified = true`, the `_old` functions and the few laws that the form along
+> parabolas hands on.
 
 The repository holds two implementations of the same functions with the same arguments.
 
@@ -252,6 +307,12 @@ and, where the MEX file is found, against the C engine; `c/dfl_test_ext.c` and `
 against the same files.
 
 ## The rules of one evaluation
+
+> **The t-ratio's distribution no longer uses what this section describes.** Its distribution function, density and
+> quantiles compute by one method (see "One method for the t-ratio's distribution" above) and take no method or engine.
+> The section describes the engines of the versions up to 0.5.0, which now serve the other functions, a normal
+> component (`opts.rho ~= 1`), `opts.verified = true`, the `_old` functions and the few laws that the form along
+> parabolas hands on.
 
 One evaluation (the default, `verified` false) takes thinner rules than before November 2026 where they hold, in C, in
 the MEX file and in the MATLAB programs alike, with the rules, regions and constants of DFLimit.jl (`PATH_RULES`,

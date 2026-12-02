@@ -104,26 +104,26 @@ if exist(f,'file')
         d1 = max(abs(Tq.t(:) - CP.t(:)))/max(abs(CP.t)); d2 = max(abs(Tq.R(:) - CP.R(:)))/max(abs(CP.R(:)));
         check(sprintf('path table %s against the computed path (nodes, roots; relative)',nm{q + 2}),max(d1,d2),1e-10);
         xs = [-4 -2 0 1];
-        Ft = dfdet_cdf(xs,dfdet_trend(q)); Fc = dfdet_cdf(xs,dfdet_trend(q),0,struct('phi',pi/4));
+        Ft = dfdet_cdf_old(xs,dfdet_trend(q)); Fc = dfdet_cdf_old(xs,dfdet_trend(q),0,struct('phi',pi/4));
         check(sprintf('path table %s: F on the table against F on the computed path',nm{q + 2}),max(abs(Ft - Fc)),1e-13);
     end
 else
     check('path tables dfdet_paths.mat present',Inf,0);
 end
-F = dfdet_cdf([-Inf NaN -2 Inf],dfdet_trend(1),-5); f = dfdet_pdf([-Inf NaN -2 Inf],dfdet_trend(1),-5);
+F = dfdet_cdf_old([-Inf NaN -2 Inf],dfdet_trend(1),-5); f = dfdet_pdf_old([-Inf NaN -2 Inf],dfdet_trend(1),-5);
 check('F(-Inf), F(NaN), F(Inf) = 0, NaN, 1; f = 0, NaN, 0',abs(F(1)) + ~isnan(F(2)) + abs(F(4) - 1) + abs(f(1)) + ~isnan(f(2)) + abs(f(4)),0);
-E = {@() dfdet_cdf(-2,dfdet_trend(1),-5,struct('gls',-13.5,'start','fixed','g0',1)), ...
-     @() dfdet_cdf(-2,dfdet_trend(1),-5,struct('gls',-13.5,'start','stationary')), ...
-     @() dfdet_cdf(-2,dfdet_detrend_first(dfdet_perron('B',0.5)),-5,struct('start','stationary')), ...
-     @() dfdet_cdf(-2,dfdet_detrend_first(dfdet_perron('B',0.5)),-5,struct('gls',-13.5)), ...
+E = {@() dfdet_cdf_old(-2,dfdet_trend(1),-5,struct('gls',-13.5,'start','fixed','g0',1)), ...
+     @() dfdet_cdf_old(-2,dfdet_trend(1),-5,struct('gls',-13.5,'start','stationary')), ...
+     @() dfdet_cdf_old(-2,dfdet_detrend_first(dfdet_perron('B',0.5)),-5,struct('start','stationary')), ...
+     @() dfdet_cdf_old(-2,dfdet_detrend_first(dfdet_perron('B',0.5)),-5,struct('gls',-13.5)), ...
      @() dfdet_mom(2,dfdet_detrend_first(dfdet_perron('B',0.5)),-5), ...
-     @() dfdet_cdf(-2,dfdet_trend(1),0.5,struct('start','stationary')), ...
-     @() dfdet_cdf(-2,dfdet_trend(1),-5,struct('g0',1,'start','stationary')), ...
+     @() dfdet_cdf_old(-2,dfdet_trend(1),0.5,struct('start','stationary')), ...
+     @() dfdet_cdf_old(-2,dfdet_trend(1),-5,struct('g0',1,'start','stationary')), ...
      @() dfdet_region(struct('type','wap','k',3.6658,'omega',10),dfdet_trend(-1),0), ...
      @() dfdet_power_envelope(-7,dfdet_perron('A',0.5)), @() lm_quantile(0.05,dfdet_trend(0)), ...
-     @() ltratio_cdf(-2,dfdet_perron('C',0.3),0,struct('engine','classical')), ...
-     @() ltratio_cdf(-2,'DU',0,struct('method','single','engine','general')), ...
-     @() ltratio_cdf(-2,'DU',0,struct('engine','fast')), ...
+     @() ltratio_cdf_old(-2,dfdet_perron('C',0.3),0,struct('engine','classical')), ...
+     @() ltratio_cdf_old(-2,'DU',0,struct('method','single','engine','general')), ...
+     @() ltratio_cdf_old(-2,'DU',0,struct('engine','fast')), ...
      @() dfdet_design_from_matrix([ones(500,1), (1:500)'/500, double((1:500)' == 250)])};
 nerr = 0;
 for k = 1:numel(E)
@@ -140,24 +140,24 @@ R = {{@() lm_cdf(-0.1,dfdet_trend(1),11), 'must be at most 10'}, {@() lm_quantil
      {@() pt_cdf(10,dfdet_perron('B',0.5),-17.8,4.4), 'does not resolve'}, {@() pt_cdf(10,dfdet_perron('C',0.5),-20,4.3), 'does not resolve'}, ...
      {@() pt_cdf(1e5,dfdet_trend(1),-13.5,0,GR), 'beyond the range'}, {@() pt_cdf(10,dfdet_trend(1),-13.5,0,struct('method','fast')), 'opts.method must be'}, ...
      {@() pt_quantile(1.5,dfdet_trend(1),-13.5), 'must lie in (0, 1)'}, {@() dfdet_lin_icdf(1.5,-3.5,dfdet_trend(-1),0), 'must lie in (0'}, ...
-     {@() dfdet_adfmax_icdf(1.5,dfdet_trend(0),0), 'must lie in (0'}, {@() dfdet_icdf(NaN,dfdet_trend(1),0), 'must lie in (0'}, ...
+     {@() dfdet_adfmax_icdf(1.5,dfdet_trend(0),0), 'must lie in (0'}, {@() dfdet_icdf_old(NaN,dfdet_trend(1),0), 'must lie in (0'}, ...
      {@() lm_quantile(0,dfdet_trend(1)), 'must lie in (0, 1)'}, {@() msb_quantile(1.5,dfdet_trend(1),0), 'must lie in (0, 1)'}, ...
-     {@() ltratio_icdf(1.5,'DU',-5), 'must lie in (0'}, {@() coef_icdf(1.5,'DU',-5), 'must lie in (0'}, ...
+     {@() ltratio_icdf_old(1.5,'DU',-5), 'must lie in (0'}, {@() coef_icdf(1.5,'DU',-5), 'must lie in (0'}, ...
      {@() pt_power(-5,dfdet_trend(1),-10,struct('alpha',1.5)), 'must lie in (0, 1)'}, {@() power_envelope(-5,'DK',struct('alpha',1.5)), 'must lie in (0, 1)'}, ...
      {@() dfdet_adfmax_cdf(-2,dfdet_trend(0),-5,struct('gls',-13.5)), 'least-squares detrending only'}, ...
      {@() dfdet_adfmax_cdf(-2,dfdet_trend(0),-5,struct('c0',1)), 'null value phi = 1'}, ...
      {@() adfmax_cdf(-2,dfdet_trend(1),-5,struct('gls',-13.5)), 'least-squares detrending only'}, ...
      {@() adfmax_cdf(-2,'DU',-5,struct('g0',1.5,'engine','classical')), 'with a zero or a stationary start'}, ...
      {@() adfmax_cdf(-2,'SU',-5,struct('g0',1.5)), 'exclude each other'}, {@() adfmax_cdf(-2,'DU',-5,struct('c0',1)), 'null value phi = 1'}, ...
-     {@() ltratio_cdf(-2,'DU',-5,struct('start','stationary')), 'apply to a design'}, {@() ltratio_cdf(-2,'DU',-5,struct('gls',-7)), 'apply to a design'}, ...
-     {@() ltratio_cdf(-2,dfdet_trend(0),-5,struct('start','zero','g0',1)), 'exclude each other'}, ...
+     {@() ltratio_cdf_old(-2,'DU',-5,struct('start','stationary')), 'apply to a design'}, {@() ltratio_cdf_old(-2,'DU',-5,struct('gls',-7)), 'apply to a design'}, ...
+     {@() ltratio_cdf_old(-2,dfdet_trend(0),-5,struct('start','zero','g0',1)), 'exclude each other'}, ...
      {@() ltratio_lincdf(-0.26,-3.5,'DK',-5,struct('g0',1.5)), 'a fixed start takes a design'}, ...
      {@() ltratio_lincdf(-0.26,-3.5,'DK',-5,struct('c0',1)), 'opts.c0 does not apply'}, ...
      {@() ltratio_lincdf(-0.26,-3.5,dfdet_trend(-1),-5,struct('g0',1.5,'engine','classical')), 'cases DK and DG only'}, ...
      {@() ltratio_region(struct('type','line','a',-3.5,'b',-0.26),'DK',-5,struct('g0',1.5)), 'a fixed start takes a design'}, ...
      {@() ltratio_region(struct('type','line','a',-3.5,'b',-0.26),dfdet_trend(-1),-5,struct('g0',1.5,'engine','classical')), 'with a zero start'}, ...
      {@() power_envelope(-5,dfdet_trend(-1),struct('g0',1)), 'zero start'}, {@() power_envelope(-5,'DK',struct('g0',1)), 'a fixed start takes a design'}, ...
-     {@() dfdet_cdf(-2,dfdet_trend(0),-5,struct('hfac',1e-4)), 'the outer contour would need'}, {@() dfdet_mom(2,dfdet_trend(0),1e5), 'up to c = 16'}};
+     {@() dfdet_cdf_old(-2,dfdet_trend(0),-5,struct('hfac',1e-4)), 'the outer contour would need'}, {@() dfdet_mom(2,dfdet_trend(0),1e5), 'up to c = 16'}};
 for k = 1:numel(R)
     msg = 'no error';
     try, R{k}{1}(); catch ME, msg = ME.message; end
@@ -198,20 +198,20 @@ check('lm_cdf({1 + r, r}, -3.0230) against lm_cdf(trend(1), -3.0230) (1e-10)',ab
 PJ = {0,1,0.8462108511942119,0.20557434022509852; 1,2,0.9305287727116419,0.1031078416797035};
 for k = 1:size(PJ,1)
     xs = [-1e-20 -1e-100 -1e-200 -5e-324];
-    F = dfdet_cdf(xs,dfdet_trend(PJ{k,1}),PJ{k,2}); f = dfdet_pdf(xs,dfdet_trend(PJ{k,1}),PJ{k,2});
+    F = dfdet_cdf_old(xs,dfdet_trend(PJ{k,1}),PJ{k,2}); f = dfdet_pdf_old(xs,dfdet_trend(PJ{k,1}),PJ{k,2});
     check(sprintf('trend(%d) c=%g x=-1e-20 by the paths: F, f against Julia',PJ{k,1},PJ{k,2}),max(abs([F(1) - PJ{k,3}, f(1) - PJ{k,4}])),1e-12);
     check(sprintf('trend(%d) c=%g x=-1e-100, -1e-200, -5e-324 by the paths: F, f against x = -1e-20',PJ{k,1},PJ{k,2}),max(abs([F(2:end) - F(1), f(2:end) - f(1)])),1e-12);
 end
-f = dfdet_pdf([-1e-200 1e-200],dfdet_perron('C',0.3),-5);
+f = dfdet_pdf_old([-1e-200 1e-200],dfdet_perron('C',0.3),-5);
 check('Perron C at 0.3, c=-5: f(-1e-200), f(1e-200) finite (and equal to 1e-12)',abs(f(1) - f(2)),1e-12);
-check('trend(0), c=0, x=1e-160 against case DU at x = 0',abs(dfdet_cdf(1e-160,dfdet_trend(0),0) - dfdet_cdf(0,dfdet_trend(0),0)),1e-12);
+check('trend(0), c=0, x=1e-160 against case DU at x = 0',abs(dfdet_cdf_old(1e-160,dfdet_trend(0),0) - dfdet_cdf_old(0,dfdet_trend(0),0)),1e-12);
 xs = typecast(typecast(-7.8125,'uint64') - uint64([1 2]),'double');
-check('trend(-1), c=0: F at the two ulps above -7.8125 finite',double(~all(isfinite(dfdet_cdf(xs,dfdet_trend(-1),0)))),0);
+check('trend(-1), c=0: F at the two ulps above -7.8125 finite',double(~all(isfinite(dfdet_cdf_old(xs,dfdet_trend(-1),0)))),0);
 % the guard on the nodes of the U-shapes before the outer sum (USHAPE_GUARD of DFDET_CONTOUR): the design (1 + r,
 % 1{r < 0.4}), whose positive root runs off on the vertical line, and d(r) = 1 + r with a fixed start are refused before
 % any inner integral (the guard in the U-shapes refused after 11 s; the time is now that of the outer path, about 1 s)
 Dl = dfdet_determ([0 0.4 1],{[1 1; 1 0],[1 0; 1 0]},'1 + r, 1{r < 0.4}'); Dr = dfdet_determ([0 1],{[1; 1]},'1 + r');
-G2 = {{@() dfdet_cdf(-2,Dl,2), 'U-shapes of the zero start'}, {@() dfdet_cdf(-2,Dr,0,struct('start','fixed','g0',1)), 'U-shapes of the fixed start'}};
+G2 = {{@() dfdet_cdf_old(-2,Dl,2), 'U-shapes of the zero start'}, {@() dfdet_cdf_old(-2,Dr,0,struct('start','fixed','g0',1)), 'U-shapes of the fixed start'}};
 % (the time of the refusal against that of the outer path of the same design built in the same session, 4 times it and
 % 1 s at most: the guard costs about one path and the refusal in the U-shapes eleven; a fixed bound of seconds failed on a
 % loaded machine)
@@ -227,12 +227,12 @@ end
 % argument (as the C engine and DFLimit.jl); none may hang (the searches from x0 = +-Inf, the point-optimal statistic at
 % c = +-Inf did not return in C and Julia)
 DU = dfdet_trend(0); DT = dfdet_trend(1);
-NF = {{@() dfdet_icdf(0.05,DU,-5,struct('x0',Inf)), 'start value of the search'}, ...
-      {@() dfdet_icdf(0.05,DU,-5,struct('tol',Inf)), 'opts.tol must be a positive finite'}, ...
+NF = {{@() dfdet_icdf_old(0.05,DU,-5,struct('x0',Inf)), 'start value of the search'}, ...
+      {@() dfdet_icdf_old(0.05,DU,-5,struct('tol',Inf)), 'opts.tol must be a positive finite'}, ...
       {@() dfdet_coef_icdf(0.05,DU,-5,struct('y0',-Inf)), 'start value of the search'}, ...
       {@() dfdet_lin_icdf(0.05,-3.5,DU,-5,struct('b0',Inf)), 'start value of the search'}, ...
       {@() dfdet_adfmax_icdf(0.05,DU,-5,struct('x0',-Inf)), 'start value of the search'}, ...
-      {@() dfdet_cdf(-2,DT,-5,struct('gls',-Inf)), 'needs opts.gls = cbar < 0'}, ...
+      {@() dfdet_cdf_old(-2,DT,-5,struct('gls',-Inf)), 'needs opts.gls = cbar < 0'}, ...
       {@() dfdet_lin_cdf(-0.26,Inf,DU,-5), 'a must be a finite'}, {@() dfdet_lin_pdf(-0.26,-Inf,DU,-5), 'a must be a finite'}, ...
       {@() dfdet_region(struct('type','line','a',NaN,'b',-0.26),DU,-5), 'slope a of the line'}, ...
       {@() dfdet_local_power([-5 -5],DU,struct('alpha',NaN)), 'the level opts.alpha must lie in (0, 1)'}, ...
@@ -258,9 +258,9 @@ check('non-finite: the law of V at -Inf, -1, 0, Inf, NaN (0, 0, 0, 1, NaN; densi
 % segments from c = -60 on give 5e-13 (case DK 3e-11)
 for cs = {{'DU',dfdet_trend(0),'zero'},{'DT',dfdet_trend(1),'zero'},{'SU',dfdet_trend(0),'stationary'}}
     for c = [-70 -100]
-        xs = ltratio_icdf([0.01 0.5 0.99],cs{1}{1},c,struct('engine','classical'));
-        Fl = ltratio_cdf(xs,cs{1}{1},c,struct('engine','classical','method','single'));
-        Fg = dfdet_cdf(xs,cs{1}{2},c,struct('start',cs{1}{3}));
+        xs = ltratio_icdf_old([0.01 0.5 0.99],cs{1}{1},c,struct('engine','classical'));
+        Fl = ltratio_cdf_old(xs,cs{1}{1},c,struct('engine','classical','method','single'));
+        Fg = dfdet_cdf_old(xs,cs{1}{2},c,struct('start',cs{1}{3}));
         check(sprintf('the rules far from the unit root: %s at c = %g, the general engine against the line integral',cs{1}{1},c),max(abs(Fg - Fl)),1e-10);
     end
 end
@@ -280,8 +280,8 @@ check('the moments of case DT at c = 0, c0 = -2 (the circle refused; relative)',
 mc = ltratio_mom(2,'DK',15,struct('c0',2,'engine','classical')); mg = dfdet_mom(2,dfdet_trend(-1),15,struct('c0',2));
 check('the moments of case DK at c = 15, c0 = 2 (the (1,1) entry; relative)',max(abs(mg - mc)./abs(mc)),1e-9);
 R2 = {{@() dfdet_coef_cdf(17,dfdet_trend(0),17), 'the coefficient statistic (dfdet_coef_cdf) at c = 17'}, ...
-      {@() dfdet_coef_cdf(21,dfdet_trend(-1),21), 'up to c = 20'}, {@() dfdet_cdf(0,dfdet_perron('A',0.5),18,struct('c0',2)), 'the t-ratio (dfdet_cdf) at c = 18'}, ...
-      {@() dfdet_mom(2,dfdet_trend(1),17), 'up to c = 16'}, {@() ltratio_cdf(0,'DU',17,struct('c0',17,'engine','general')), 'up to c = 16'}};
+      {@() dfdet_coef_cdf(21,dfdet_trend(-1),21), 'up to c = 20'}, {@() dfdet_cdf_old(0,dfdet_perron('A',0.5),18,struct('c0',2)), 'the t-ratio (dfdet_cdf) at c = 18'}, ...
+      {@() dfdet_mom(2,dfdet_trend(1),17), 'up to c = 16'}, {@() ltratio_cdf_old(0,'DU',17,struct('c0',17,'engine','general')), 'up to c = 16'}};
 for k = 1:numel(R2)
     msg = 'no error';
     try, R2{k}{1}(); catch ME, msg = ME.message; end
@@ -307,7 +307,7 @@ check('verified: an exhausted memory (MATLAB:nomem) reaches the caller',double(~
 % the cases DK, DU, DT of the design and of the case string give the same values (a design that is its classical case)
 % (with the folder of the MEX file ahead on the path the design goes to the C router and the case string to the classical
 % programs on the C engine, whose choices of representation differ at some points: the same values to 1e-10)
-check('a classical design is its case (DU, c = -5)',max(abs(ltratio_cdf([-3 -2],dfdet_trend(0),-5) - ltratio_cdf([-3 -2],'DU',-5))),1e-10*ltratio_croute('on'));
+check('a classical design is its case (DU, c = -5)',max(abs(ltratio_cdf_old([-3 -2],dfdet_trend(0),-5) - ltratio_cdf_old([-3 -2],'DU',-5))),1e-10*ltratio_croute('on'));
 
 fprintf('\n=== 10. the rules of one evaluation: the switches of the quantile searches, the brittle warnings ===\n');
 % F and f from one pass (DFDET_DIST 'both') bit for bit the values of DFDET_CDF and DFDET_PDF; the quantiles of the
@@ -315,18 +315,18 @@ fprintf('\n=== 10. the rules of one evaluation: the switches of the quantile sea
 % tolerance is 1e-10); with the MEX file ahead on the path the router and its switches are those of the C engine
 xs = [-3.5 -2.3 -0.7 0.4]; o2 = struct('c0',2);
 [Fb,fb] = dfdet_dist(xs,dfdet_trend(1),-5,o2,'both');
-check('dfdet_dist(''both''): F and f of trend(1) at c = -5, c0 = 2 bit for bit those of dfdet_cdf, dfdet_pdf',double(~(isequal(Fb,dfdet_cdf(xs,dfdet_trend(1),-5,o2)) && isequal(fb,dfdet_pdf(xs,dfdet_trend(1),-5,o2)))),0);
+check('dfdet_dist(''both''): F and f of trend(1) at c = -5, c0 = 2 bit for bit those of dfdet_cdf, dfdet_pdf',double(~(isequal(Fb,dfdet_cdf_old(xs,dfdet_trend(1),-5,o2)) && isequal(fb,dfdet_pdf_old(xs,dfdet_trend(1),-5,o2)))),0);
 for cs = {{'DU',-5,struct('c0',2)},{'SU',-5,struct('c0',-5)},{'DK',-5,struct('c0',-2,'g0',1)}}
-    q1 = ltratio_icdf([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3});
-    ltratio_switch('dist2',false); q0 = ltratio_icdf([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3}); ltratio_switch('dist2',true);
+    q1 = ltratio_icdf_old([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3});
+    ltratio_switch('dist2',false); q0 = ltratio_icdf_old([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3}); ltratio_switch('dist2',true);
     check(sprintf('ltratio_icdf, case %s at c = %g: the quantiles with and without F and f from one pass bit for bit',cs{1}{1},cs{1}{2}),double(~isequal(q1,q0)),0);
 end
 for cs = {{'DU',-5,struct('engine','classical')},{'DT',-5,struct('c0',-2,'engine','classical')},{'DK',-5,struct('c0',2)},{'DU',-5,struct('g0',1)}}
-    q1 = ltratio_icdf([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3});
-    ltratio_switch('mom_start',false); q0 = ltratio_icdf([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3}); ltratio_switch('mom_start',true);
+    q1 = ltratio_icdf_old([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3});
+    ltratio_switch('mom_start',false); q0 = ltratio_icdf_old([0.05 0.5],cs{1}{1},cs{1}{2},cs{1}{3}); ltratio_switch('mom_start',true);
     check(sprintf('ltratio_icdf, case %s at c = %g: the quantiles from the start of the jets and of before',cs{1}{1},cs{1}{2}),max(abs(q1 - q0)),1e-9);
 end
-lastwarn(''); ws2 = warning('on','ltratio:brittle'); ltratio_cdf(-5,'DT',-30,struct('g0',2.5,'engine','classical')); warning(ws2); [w,id] = lastwarn;
+lastwarn(''); ws2 = warning('on','ltratio:brittle'); ltratio_cdf_old(-5,'DT',-30,struct('g0',2.5,'engine','classical')); warning(ws2); [w,id] = lastwarn;
 check('ltratio_brittle: case DT with a fixed start at c = -30, g0 = 2.5 (|c g0| > 60)',double(~(strcmp(id,'ltratio:brittle') && contains(w,'with |c g0| > 60: the contour integral by one evaluation may be off by more than 1e-5'))),0);
 check('ltratio_engine: the fixed start of case DU at c = -60, g0 = 1.5, c0 = 2 takes the general engine, case DT at c = -60, g0 = 1, c0 = -2 the classical',double(~(ltratio_engine('dist',ltratio_spec('DU',struct('g0',1.5)),-60,2,-9) && ~ltratio_engine('dist',ltratio_spec('DT',struct('g0',1)),-60,-2,-6)) && ~ltratio_croute('on')),0);
 
@@ -336,8 +336,8 @@ fw = zeros(1,4);
 for k = 1:4
     lastwarn(''); ws2 = warning('on','dfdet:brittle');
     switch k
-        case 1, dfdet_cdf(0,dfdet_perron('C',0.3),6); case 2, dfdet_cdf(0,dfdet_perron('C',0.3),5);
-        case 3, dfdet_cdf(5,dfdet_trend(1),6,struct('start','fixed','g0',1)); case 4, dfdet_cdf(5,dfdet_trend(1),5,struct('start','fixed','g0',1));
+        case 1, dfdet_cdf_old(0,dfdet_perron('C',0.3),6); case 2, dfdet_cdf_old(0,dfdet_perron('C',0.3),5);
+        case 3, dfdet_cdf_old(5,dfdet_trend(1),6,struct('start','fixed','g0',1)); case 4, dfdet_cdf_old(5,dfdet_trend(1),5,struct('start','fixed','g0',1));
     end
     warning(ws2); [~,id] = lastwarn; fw(k) = strcmp(id,'dfdet:brittle');
 end
@@ -409,9 +409,9 @@ switch func
         Mo = dfdet_startmodel(D,c,st,g0,gls); [~,~,mu] = dfdet_mgf(Mo,c,complex(args(1),args(2))); v = 1./mu;
     case 'tstar'
         Mo = dfdet_startmodel(D,c,st,g0,gls); v = dfdet_tstar(Mo,c); tol = 1e-10; rel = true;
-    case 'cdf', v = dfdet_cdf(args,D,c,go);
-    case 'pdf', v = dfdet_pdf(args,D,c,go);
-    case 'icdf', v = dfdet_icdf(args,D,c,go); tol = 1e-6;
+    case 'cdf', v = dfdet_cdf_old(args,D,c,go);
+    case 'pdf', v = dfdet_pdf_old(args,D,c,go);
+    case 'icdf', v = dfdet_icdf_old(args,D,c,go); tol = 1e-6;
     case 'mom', v = dfdet_mom(4,D,c,go); rel = true;
     case 'coefcdf', v = dfdet_coef_cdf(args,D,c,go);
     case 'coefpdf', v = dfdet_coef_pdf(args,D,c,go);
@@ -443,7 +443,7 @@ switch func
         % a call that must fail with an error whose message contains o.txt ('_' for ' '): v = 0 if it does, Inf otherwise
         txt = strrep(o.txt,'_',' '); v = Inf; tol = 0;
         try
-            switch o.fn, case 'cdf', dfdet_cdf(args,D,c,go); otherwise, error('dfdet_test: unknown err function %s.',o.fn); end
+            switch o.fn, case 'cdf', dfdet_cdf_old(args,D,c,go); otherwise, error('dfdet_test: unknown err function %s.',o.fn); end
         catch ME
             if contains(ME.message,txt), v = 0; end
         end
@@ -451,9 +451,9 @@ switch func
     case 'mzaq', v = mza_quantile(args,D,c,struct('gls',gls,'y0',-25)); tol = 1e-6;
     case 'msbcdf', v = msb_cdf(args,D,c,struct('gls',gls));
     case 'msbq', v = msb_quantile(args,D,c,struct('gls',gls)); tol = 1e-6;
-    case 'rcdf', v = ltratio_cdf(args,D,c,ro);
-    case 'rpdf', v = ltratio_pdf(args,D,c,ro);
-    case 'ricdf', ro.tol = 1e-12; v = ltratio_icdf(args,D,c,ro); tol = 1e-6;
+    case 'rcdf', v = ltratio_cdf_old(args,D,c,ro);
+    case 'rpdf', v = ltratio_pdf_old(args,D,c,ro);
+    case 'ricdf', ro.tol = 1e-12; v = ltratio_icdf_old(args,D,c,ro); tol = 1e-6;
     case 'rmom', v = ltratio_mom(4,D,c,ro); rel = true;
     case 'rcoefcdf', v = coef_cdf(args,D,c,ro);
     case 'rlincdf', a = o.a; ro = rmf(ro,'a'); v = ltratio_lincdf(args,a,D,c,ro);
@@ -466,9 +466,9 @@ switch func
     case 'pregion'
         r = dfdet_rules('region',dfdet_startmodel(D,c,st,g0,gls),c,getf(o,'c0',0));
         v = find(strcmp(r,{'auto','present','thin','inner','outer','fine','finestep'})) - 1; tol = 0;
-    case 'pcdf', v = dfdet_cdf(args,D,c,go); tol = 1e-11;
-    case 'ppdf', v = dfdet_pdf(args,D,c,go); tol = 1e-11;
-    case 'pquant', go.tol = 1e-12; v = dfdet_icdf(args,D,c,go); tol = 1e-9;
+    case 'pcdf', v = dfdet_cdf_old(args,D,c,go); tol = 1e-11;
+    case 'ppdf', v = dfdet_pdf_old(args,D,c,go); tol = 1e-11;
+    case 'pquant', go.tol = 1e-12; v = dfdet_icdf_old(args,D,c,go); tol = 1e-9;
     case 'ctrrule', [n,h] = ltratio_rules('contour',c,o.c0,o.g0); v = [n h]; tol = 0;
     case 'condrule', v = ltratio_rules('conditional',find('KUT' == dtok(2)),c,o.c0,o.g0,dtok(1) == 'S'); tol = 0;
     case 'ctrval'

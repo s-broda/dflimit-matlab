@@ -98,7 +98,7 @@ end
 if ~isequal(rho,1), error('dfdet:args','%s: rho and vol together are not implemented (the limit with a normal component under a volatility path is not derived)',fn); end
 [start,g0,gls] = startof(opts);
 [VM,c1] = dfdet_vol('args',fn,D,c,opts,start,g0,gls);
-if isempty(VM), q = dfdet_icdf(p,D,c1,rmfield(opts,'vol')); return, end
+if isempty(VM), q = dfdet_icdf_old(p,D,c1,rmfield(opts,'vol')); return, end
 c0 = getf(opts,'c0',0);
 if ~(isnumeric(c0) && isscalar(c0) && isreal(c0) && isfinite(c0)), error('dfdet:args','%s: opts.c0 must be a finite real scalar.',fn); end
 tol = getf(opts,'tol',1e-10); x0 = getf(opts,'x0',[]);

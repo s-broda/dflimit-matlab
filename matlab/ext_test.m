@@ -110,11 +110,11 @@ for i = 1:numel(L)
                 case 'vval'
                     c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
                     o = struct('vol',V,'c0',c0);
-                    if strcmp(fn,'cdf'), v = dfdet_cdf(x,D,c,o); else, v = dfdet_pdf(x,D,c,o); end
+                    if strcmp(fn,'cdf'), v = dfdet_cdf_old(x,D,c,o); else, v = dfdet_pdf_old(x,D,c,o); end
                     chk(['v' fn],v,ref,tol,l(1:min(end,60)));
                     if hasmex, chk(['mexv' fn],v,mexdet(fn,D,x,c(1),[c0 NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN numel(V.om) V.lam(2:end-1) V.om c]),1e-12,l(1:min(end,60))); end
                 case 'vquant'
-                    q = dfdet_icdf(num(2),D,c,struct('vol',V,'c0',num(1)));
+                    q = dfdet_icdf_old(num(2),D,c,struct('vol',V,'c0',num(1)));
                     chk('vquant',q,num(3),num(4),l(1:min(end,60)));
             end
         case {'rdval','rroots','rtstar','rval','rquant','rwarn'}
@@ -150,17 +150,17 @@ for i = 1:numel(L)
                 case 'rval'
                     c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
                     o.c0 = c0;
-                    if strcmp(fn,'cdf'), v = dfdet_cdf(x,D,c,o); else, v = dfdet_pdf(x,D,c,o); end
+                    if strcmp(fn,'cdf'), v = dfdet_cdf_old(x,D,c,o); else, v = dfdet_pdf_old(x,D,c,o); end
                     chk(['r' fn],v,ref,tol,l(1:min(end,60)));
                     if hasmex, chk(['mexr' fn],v,mexdet(fn,D,x,c(1),[c0 st 0 gl 0 NaN NaN NaN NaN NaN NaN numel(V.om) V.lam(2:end-1) V.om c]),1e-12,l(1:min(end,60))); end
                 case 'rquant'
                     o.c0 = num(1);
-                    chk('rquant',dfdet_icdf(num(2),D,c,o),num(3),num(4),l(1:min(end,60)));
+                    chk('rquant',dfdet_icdf_old(num(2),D,c,o),num(3),num(4),l(1:min(end,60)));
                 case 'rwarn'
                     % (the distribution function at one point, which warns with a message that holds the fragment)
                     o.c0 = num(1);
                     lastwarn(''); wb_ = warning('off','backtrace');
-                    v = dfdet_cdf(num(2),D,c,o);
+                    v = dfdet_cdf_old(num(2),D,c,o);
                     warning(wb_); msg = lastwarn;
                     chk('rwarn',v,num(3),num(4),l(1:min(end,60)));
                     chkwarn('rwarn',msg,frag,[l(1:min(end,60)) ' warns']);
@@ -171,9 +171,9 @@ for i = 1:numel(L)
             num = str2double(w(6+nc:end)); c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
             o = struct('vol',V,'c0',c0);
             switch fn
-                case 'cdf', v = ltratio_cdf(x,cas,c,o);
-                case 'pdf', v = ltratio_pdf(x,cas,c,o);
-                otherwise, v = ltratio_icdf(x,cas,c,o);
+                case 'cdf', v = ltratio_cdf_old(x,cas,c,o);
+                case 'pdf', v = ltratio_pdf_old(x,cas,c,o);
+                otherwise, v = ltratio_icdf_old(x,cas,c,o);
             end
             chk(['rcase' fn],v,ref,tol,l(1:min(end,60)));
             % (1e-11: with GLS detrending and c0 < 0 the two engines differ by 1.3e-12 in the density of case DG)
@@ -186,7 +186,7 @@ for i = 1:numel(L)
                 stn = {'zero','fixed','stationary'};
                 o = struct('c0',c0,'start',stn{st + 1},'g0',g0,'rho',rho);
                 if rho ~= 0, o.method = m; end
-                if strcmp(fn,'cdf'), v = dfdet_cdf(x,D,c,o); else, v = dfdet_pdf(x,D,c,o); end
+                if strcmp(fn,'cdf'), v = dfdet_cdf_old(x,D,c,o); else, v = dfdet_pdf_old(x,D,c,o); end
                 chk(['c' fn],v,ref,tol,l(1:min(end,70)));
                 if hasmex
                     mc = 0; if rho ~= 0, mc = 3 + strcmp(m,'mixture'); end
@@ -194,7 +194,7 @@ for i = 1:numel(L)
                 end
             else
                 D = Ds{str2double(w{2})}; num = str2double(w(4:end));
-                q = dfdet_icdf(num(5),D,num(2),struct('c0',num(3),'rho',num(4)));
+                q = dfdet_icdf_old(num(5),D,num(2),struct('c0',num(3),'rho',num(4)));
                 chk('cquant',q,num(6),num(7),l(1:min(end,60)));
             end
         case 'sval'
@@ -220,60 +220,63 @@ chkerr('errors',@() volpath(1.2),'must lie in (0, 1)','volpath, a break date at 
 chkerr('errors',@() volpath([0.5 0.3]),'strictly increasing','volpath, break dates 0.5, 0.3');
 chkerr('errors',@() volpath(0.5,1),'one standard deviation omega per regime','volpath, one omega for two regimes');
 chkerr('errors',@() volpath(0.5,[1 -1]),'finite and positive','volpath, omega -1');
-chkerr('errors',@() dfdet_cdf(-2,T0,2,struct('vol',V2)),'must be at most 0','dfdet_cdf vol, c = 2');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,2,struct('vol',V2)),'must be at most 0','dfdet_cdf vol, c = 2');
 % (the fixed start under regimes: the message of DFLimit.jl with g0 ~= 0 for gamma0 != 0)
-chkerr('errors',@() dfdet_cdf(-2,T0,-5,struct('vol',V2,'start','fixed','g0',1)),'fixed start (g0 ~= 0) is not computed','dfdet_cdf vol, fixed start g0 = 1');
-chkerr('errors',@() dfdet_cdf(-2,T0,[0 -5],struct('vol',V2,'start','stationary')),'needs c < 0 on the first regime','dfdet_cdf vol, stationary start, c = 0 on the first regime');
-chkerr('errors',@() dfdet_cdf(-2,dfdet_detrend_first(T1),-5,struct('vol',V2,'gls',-13.5)),'detrends first already','dfdet_cdf vol, detrend_first and gls = -13.5');
-chkerr('errors',@() dfdet_cdf(-2,T1,-5,struct('vol',V2,'gls',-13.5,'start','stationary')),'zero start only','dfdet_cdf vol, gls = -13.5 and a stationary start');
-chkerr('errors',@() dfdet_cdf(-2,dfdet_detrend_first(T1),-5,struct('vol',V2,'start','stationary')),'zero start only','dfdet_cdf vol, detrend_first and a stationary start');
-chkerr('errors',@() dfdet_cdf(-2,T0,[0 -1 0],struct('vol',V2)),'one value per regime','dfdet_cdf vol, three c for two regimes');
-chkerr('errors',@() dfdet_cdf(-2,T0,[0 -1]),'needs a volatility path','dfdet_cdf c a vector without vol');
-chkerr('errors',@() dfdet_cdf(-2,T0,-5,struct('vol',V2,'rho',0.5)),'rho and vol together','dfdet_cdf vol and rho = 0.5');
-chkerr('errors',@() dfdet_cdf(-2,T0,-5,struct('rho',1.5)),'rho must lie in [-1, 1]','dfdet_cdf rho = 1.5');
-chkerr('errors',@() dfdet_cdf(-2,T1,-5,struct('rho',0.5,'gls',-13.5)),'GLS detrending','dfdet_cdf rho = 0.5, gls = -13.5');
-chkerr('errors',@() dfdet_cdf(-2,T0,-5,struct('rho',0.5,'g0',1,'method','lines')),'zero or a stationary start','dfdet_cdf rho = 0.5, lines, fixed start');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'start','fixed','g0',1)),'fixed start (g0 ~= 0) is not computed','dfdet_cdf vol, fixed start g0 = 1');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,[0 -5],struct('vol',V2,'start','stationary')),'needs c < 0 on the first regime','dfdet_cdf vol, stationary start, c = 0 on the first regime');
+chkerr('errors',@() dfdet_cdf_old(-2,dfdet_detrend_first(T1),-5,struct('vol',V2,'gls',-13.5)),'detrends first already','dfdet_cdf vol, detrend_first and gls = -13.5');
+chkerr('errors',@() dfdet_cdf_old(-2,T1,-5,struct('vol',V2,'gls',-13.5,'start','stationary')),'zero start only','dfdet_cdf vol, gls = -13.5 and a stationary start');
+chkerr('errors',@() dfdet_cdf_old(-2,dfdet_detrend_first(T1),-5,struct('vol',V2,'start','stationary')),'zero start only','dfdet_cdf vol, detrend_first and a stationary start');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,[0 -1 0],struct('vol',V2)),'one value per regime','dfdet_cdf vol, three c for two regimes');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,[0 -1]),'needs a volatility path','dfdet_cdf c a vector without vol');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'rho',0.5)),'rho and vol together','dfdet_cdf vol and rho = 0.5');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('rho',1.5)),'rho must lie in [-1, 1]','dfdet_cdf rho = 1.5');
+chkerr('errors',@() dfdet_cdf_old(-2,T1,-5,struct('rho',0.5,'gls',-13.5)),'GLS detrending','dfdet_cdf rho = 0.5, gls = -13.5');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('rho',0.5,'g0',1,'method','lines')),'zero or a stationary start','dfdet_cdf rho = 0.5, lines, fixed start');
 % (the methods of rho without it, rho = 1: refused with the message of DFLimit.jl for a method other than 'auto', 'line'
 % and 'paths'; in the MEX file the message of the C engine, the same words; November 26, 2026)
 LM_ = 'method must be ''auto'', ''line'' (the line integral with the explicit kernel';
 for m_ = {'lines','mixture'}
-    chkerr('errors',@() dfdet_cdf(-2,T0,-5,struct('method',m_{1})),LM_,['dfdet_cdf rho = 1, method ' m_{1}]);
-    chkerr('errors',@() dfdet_pdf(-2,T0,-5,struct('method',m_{1})),LM_,['dfdet_pdf rho = 1, method ' m_{1}]);
-    chkerr('errors',@() dfdet_icdf(0.05,T0,-5,struct('method',m_{1})),LM_,['dfdet_icdf rho = 1, method ' m_{1}]);
+    chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('method',m_{1})),LM_,['dfdet_cdf rho = 1, method ' m_{1}]);
+    chkerr('errors',@() dfdet_pdf_old(-2,T0,-5,struct('method',m_{1})),LM_,['dfdet_pdf rho = 1, method ' m_{1}]);
+    chkerr('errors',@() dfdet_icdf_old(0.05,T0,-5,struct('method',m_{1})),LM_,['dfdet_icdf rho = 1, method ' m_{1}]);
     if hasmex
         d_ = ltratio_croute('design',T0);
-        chkerr('errors',@() ltratio_mex('det','cdf',d_{:},-2,-5,[0 0 0 NaN 0 3 + strcmp(m_{1},'mixture')]), ...
+        chkerr('errors',@() ltratio_mex('det','cdf_old',d_{:},-2,-5,[0 0 0 NaN 0 3 + strcmp(m_{1},'mixture')]), ...
                'method must be ''auto'', ''line'' (the line integral with the explicit kernel) or ''paths'' (the inversion on paths around the roots)',['the MEX file, dist_cdf rho = 1, method ' m_{1}]);
     end
 end
 chkerr('errors',@() cadf_c0(-5,0),'not be 0','cadf_c0 rho = 0');
 chkerr('errors',@() hegy_t3_cdf(1,T0,1),'must be at most 0','hegy_t3_cdf c = 1');
-chkerr('errors',@() dfdet_cdf(-2,T0,-5,struct('vol',V2,'method','line')),'method must be ''auto'' or ''paths''','dfdet_cdf vol, method line');
-chkerr('errors',@() ltratio_cdf(-2,'DU',0,struct('vol',V2,'engine','classical')),'engine = ''classical''','ltratio_cdf vol, engine classical');
-chkerr('errors',@() ltratio_cdf(-2,'DU',[0 -1]),'needs a volatility path','ltratio_cdf c a vector without vol');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'method','line')),'method must be ''auto'' or ''paths''','dfdet_cdf vol, method line');
+chkerr('errors',@() ltratio_cdf_old(-2,'DU',0,struct('vol',V2,'engine','classical')),'engine = ''classical''','ltratio_cdf vol, engine classical');
+chkerr('errors',@() ltratio_cdf_old(-2,'DU',[0 -1]),'needs a volatility path','ltratio_cdf c a vector without vol');
 % the fixed start under regimes, refused with the message of DFLimit.jl (VOL_FIXED_MSG) by every route; with one regime the
 % engine itself computes it
 VF_ = dfdet_msg('vol_fixed');
-chkerr('vfixed',@() dfdet_cdf(-2,T0,-5,struct('vol',V2,'g0',1)),VF_,'dfdet_cdf vol, g0 = 1 (start fixed by default)');
-chkerr('vfixed',@() dfdet_pdf(-2,T1,[-5 0],struct('vol',V2,'start','fixed','g0',-2)),VF_,'dfdet_pdf vol, fixed start g0 = -2');
-chkerr('vfixed',@() dfdet_icdf(0.05,T0,-5,struct('vol',V2,'start','fixed','g0',1)),VF_,'dfdet_icdf vol, fixed start g0 = 1');
-chkerr('vfixed',@() ltratio_cdf(-2,'DU',-5,struct('vol',V2,'g0',1)),VF_,'ltratio_cdf DU vol, g0 = 1');
-chkerr('vfixed',@() ltratio_icdf(0.05,T1,-5,struct('vol',V2,'g0',1)),VF_,'ltratio_icdf of a design, vol, g0 = 1');
+% (the routines that hand the call to the C router where the MEX folder is ahead on the path: the C engine's words,
+% "(gamma0 != 0)" for "(g0 ~= 0)", the rest of the message the same)
+VFC_ = VF_(strfind(VF_,') is not computed') + 2:end);
+chkerr('vfixed',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'g0',1)),VF_,'dfdet_cdf vol, g0 = 1 (start fixed by default)');
+chkerr('vfixed',@() dfdet_pdf_old(-2,T1,[-5 0],struct('vol',V2,'start','fixed','g0',-2)),VF_,'dfdet_pdf vol, fixed start g0 = -2');
+chkerr('vfixed',@() dfdet_icdf_old(0.05,T0,-5,struct('vol',V2,'start','fixed','g0',1)),VF_,'dfdet_icdf vol, fixed start g0 = 1');
+chkerr('vfixed',@() ltratio_cdf_old(-2,'DU',-5,struct('vol',V2,'g0',1)),VFC_,'ltratio_cdf DU vol, g0 = 1');
+chkerr('vfixed',@() ltratio_icdf_old(0.05,T1,-5,struct('vol',V2,'g0',1)),VFC_,'ltratio_icdf of a design, vol, g0 = 1');
 chkerr('vfixed',@() dfdet_vol('model',T0,V2,[-5 -5],'fixed',1),VF_,'the model with a fixed start');
-chk('vfixed',dfdet_cdf([-3 -2],T0,-5,struct('vol',volpath([]),'g0',1)),dfdet_cdf([-3 -2],T0,-5,struct('g0',1)),0,'one regime with a fixed start: the engine');
+chk('vfixed',dfdet_cdf_old([-3 -2],T0,-5,struct('vol',volpath([]),'g0',1)),dfdet_cdf_old([-3 -2],T0,-5,struct('g0',1)),0,'one regime with a fixed start: the engine');
 % the limiting cases
 xs = [-4 -2.86 -1 0.5];
 for D = {T0, dfdet_perron('B',0.5)}
     for c = [0 -10]
-        chk('vone',dfdet_cdf(xs,D{1},c,struct('vol',volpath([]))),dfdet_cdf(xs,D{1},c),0,'one regime: F');
-        chk('vone',dfdet_pdf(xs,D{1},c,struct('vol',volpath([]))),dfdet_pdf(xs,D{1},c),0,'one regime: f');
+        chk('vone',dfdet_cdf_old(xs,D{1},c,struct('vol',volpath([]))),dfdet_cdf_old(xs,D{1},c),0,'one regime: F');
+        chk('vone',dfdet_pdf_old(xs,D{1},c,struct('vol',volpath([]))),dfdet_pdf_old(xs,D{1},c),0,'one regime: f');
     end
 end
 for D = {dfdet_trend(-1), T0, T1, dfdet_perron('C',0.6)}
     for c = [0 -10]
         V = volpath(0.4,[1 1]);
-        chk('vdummy',dfdet_cdf(xs,D{1},c,struct('vol',V)),dfdet_cdf(xs,D{1},c,struct('method','paths')),1e-12,sprintf('a dummy boundary, c = %g: F',c));
-        chk('vdummy',dfdet_pdf(xs,D{1},c,struct('vol',V)),dfdet_pdf(xs,D{1},c,struct('method','paths')),1e-12,sprintf('a dummy boundary, c = %g: f',c));
+        chk('vdummy',dfdet_cdf_old(xs,D{1},c,struct('vol',V)),dfdet_cdf_old(xs,D{1},c,struct('method','paths')),1e-12,sprintf('a dummy boundary, c = %g: F',c));
+        chk('vdummy',dfdet_pdf_old(xs,D{1},c,struct('vol',V)),dfdet_pdf_old(xs,D{1},c,struct('method','paths')),1e-12,sprintf('a dummy boundary, c = %g: f',c));
     end
 end
 % the three variants with a dummy boundary at a constant variance and persistence: the engine itself with the same start,
@@ -288,8 +291,8 @@ for i_ = 1:size(var_,1)
     for c = cs_
         w_ = sprintf('%s, start %s, gls %s, c = %g',D.name,stv,num2str(glv),c);
         oe = struct('start',stv,'gls',glv,'method','paths'); ov = struct('vol',Vd,'start',stv,'gls',glv);
-        chk('rdummy',dfdet_cdf(xs,D,c,ov),dfdet_cdf(xs,D,c,oe),1e-12,['a dummy boundary: F, ' w_]);
-        chk('rdummy',dfdet_pdf(xs,D,c,ov),dfdet_pdf(xs,D,c,oe),1e-12,['a dummy boundary: f, ' w_]);
+        chk('rdummy',dfdet_cdf_old(xs,D,c,ov),dfdet_cdf_old(xs,D,c,oe),1e-12,['a dummy boundary: F, ' w_]);
+        chk('rdummy',dfdet_pdf_old(xs,D,c,ov),dfdet_pdf_old(xs,D,c,oe),1e-12,['a dummy boundary: f, ' w_]);
         VM = dfdet_vol('model',D,Vd,[c c],stv,0,glv); Mo = dfdet_startmodel(D,c,stv,0,glv);
         for st = [0.3 -2; 0.2+0.7i 0.3-4i; 0.1 -50+20i].'
             a = dfdet_vol('dval',VM,st(1),st(2)); b = dfdet_dval(Mo,c,st(1),st(2));
@@ -315,18 +318,18 @@ for k = 1:2
     end
 end
 x4 = [-3 -1 0.5 2];
-chk('rhoends',dfdet_cdf(x4,T0,-5,struct('rho',0)),erfc(-x4/sqrt(2))/2,1e-15,'rho = 0');
-chk('rhoends',dfdet_cdf(x4,T0,-5,struct('rho',-1)),1 - dfdet_cdf(-x4,T0,-5),1e-15,'rho = -1');
-chk('rhoends',dfdet_cdf(x4,T0,-5,struct('rho',-0.7,'method','lines')),1 - dfdet_cdf(-x4,T0,-5,struct('rho',0.7,'method','lines')),1e-15,'rho = -0.7 by the reflection');
-chk('rhoends',dfdet_cdf([-Inf Inf],T0,-5,struct('rho',-0.7)),[0 1],0,'rho = -0.7 at -Inf, Inf');
+chk('rhoends',dfdet_cdf_old(x4,T0,-5,struct('rho',0)),erfc(-x4/sqrt(2))/2,1e-15,'rho = 0');
+chk('rhoends',dfdet_cdf_old(x4,T0,-5,struct('rho',-1)),1 - dfdet_cdf_old(-x4,T0,-5),1e-15,'rho = -1');
+chk('rhoends',dfdet_cdf_old(x4,T0,-5,struct('rho',-0.7,'method','lines')),1 - dfdet_cdf_old(-x4,T0,-5,struct('rho',0.7,'method','lines')),1e-15,'rho = -0.7 by the reflection');
+chk('rhoends',dfdet_cdf_old([-Inf Inf],T0,-5,struct('rho',-0.7)),[0 1],0,'rho = -0.7 at -Inf, Inf');
 chk('rhoends',cadf_c0(-5,sqrt(0.5)),5,1e-13,'cadf_c0(-5, sqrt(0.5))');
 chk('rhoends',predictive_c0(-5,-0.95,1),-5 + 1/0.95,1e-14,'predictive_c0(-5, -0.95, 1)');
 h = 1e-3;
-F = dfdet_cdf([-2-h -2+h],T1,[-3 0 -10],struct('vol',volpath([0.2 0.7],[2 1 0.5])));
-chk('vdensity',(F(2) - F(1))/(2*h),dfdet_pdf(-2,T1,[-3 0 -10],struct('vol',volpath([0.2 0.7],[2 1 0.5]))),1e-6,'the density against the difference quotient');
-q = ltratio_icdf(0.05,'DU',0,struct('vol',V2));
-chk('vclassical',ltratio_cdf(q,'DU',0,struct('vol',V2)),0.05,1e-9,'ltratio_icdf with vol: F at the quantile');
-chk('vclassical',ltratio_cdf([-3 -2],'DU',-5,struct('vol',V2)),dfdet_cdf([-3 -2],T0,-5,struct('vol',V2)),0,'ltratio_cdf with vol is dfdet_cdf of the design');
+F = dfdet_cdf_old([-2-h -2+h],T1,[-3 0 -10],struct('vol',volpath([0.2 0.7],[2 1 0.5])));
+chk('vdensity',(F(2) - F(1))/(2*h),dfdet_pdf_old(-2,T1,[-3 0 -10],struct('vol',volpath([0.2 0.7],[2 1 0.5]))),1e-6,'the density against the difference quotient');
+q = ltratio_icdf_old(0.05,'DU',0,struct('vol',V2));
+chk('vclassical',ltratio_cdf_old(q,'DU',0,struct('vol',V2)),0.05,1e-9,'ltratio_icdf with vol: F at the quantile');
+chk('vclassical',ltratio_cdf_old([-3 -2],'DU',-5,struct('vol',V2)),dfdet_cdf_old([-3 -2],T0,-5,struct('vol',V2)),tern(hasmex && ltratio_croute('on'),1e-12,0),'ltratio_cdf with vol is dfdet_cdf of the design (the C router ahead on the path: within 1e-12)');
 % the outer contour under regimes: a root near the imaginary axis far out (the testset of test/extensions/regimes.jl of
 % DFLimit.jl; cases in which the thin step on the 45-degree hyperbola lost 1.4e-6 to 3.8e-4 at every x, and in the far
 % upper tail the range check of the distribution function refused the value: an early regime of high variance with a
@@ -342,9 +345,9 @@ up_ = {dfdet_perron('B',0.5),Vu,[-5 0 -10],struct(),'model B at 0.5, c = (-5, 0,
 for i_ = 1:size(up_,1)
     [D,V,c,ou,w_] = up_{i_,:}; ou.vol = V; ov = ou; ov.verified = true;
     F = NaN(size(xu)); f = NaN(size(xu)); msg_ = '';
-    try, F = dfdet_cdf(xu,D,c,ou); f = dfdet_pdf(xu,D,c,ou); catch ME_, msg_ = ME_.message; end
+    try, F = dfdet_cdf_old(xu,D,c,ou); f = dfdet_pdf_old(xu,D,c,ou); catch ME_, msg_ = ME_.message; end
     chk('upper',double(~isempty(msg_)),0,0,[w_ ': no call refused ' msg_]);
-    chk('upper',F,dfdet_cdf(xu,D,c,ov),1e-10,[w_ ': F against verified']);
+    chk('upper',F,dfdet_cdf_old(xu,D,c,ov),1e-10,[w_ ': F against verified']);
     chk('upper',double(~(all(diff(F) > -1e-11) && 1 - F(end) < 1e-11)),0,0,[w_ ': F nondecreasing and at one at x = 5']);
     chk('upper',double(~(min(f) > -1e-11)),0,0,[w_ ': the density above -1e-11']);
     if hasmex
@@ -413,12 +416,12 @@ for i = 1:numel(SL)
                 case 'sval'
                     c0 = num(1); n = num(2); x = num(3:2+n); ref = num(4+n:3+2*n); tol = num(end);
                     o.c0 = c0;
-                    if strcmp(fn,'cdf'), v = dfdet_cdf(x,D,cc,o); else, v = dfdet_pdf(x,D,cc,o); end
+                    if strcmp(fn,'cdf'), v = dfdet_cdf_old(x,D,cc,o); else, v = dfdet_pdf_old(x,D,cc,o); end
                     chk(['s' fn],v,ref,tol,w_);
                     if B <= 18
                         s0_ = dfdet_step('min'); dfdet_step('min',Inf);
                         try
-                            if strcmp(fn,'cdf'), vv = dfdet_cdf(x,D,cc,o); else, vv = dfdet_pdf(x,D,cc,o); end
+                            if strcmp(fn,'cdf'), vv = dfdet_cdf_old(x,D,cc,o); else, vv = dfdet_pdf_old(x,D,cc,o); end
                         catch ME_, vv = NaN(size(x)); fprintf('  (%s)\n',ME_.message); end
                         dfdet_step('min',s0_);
                         chk('sroutes',v,vv,1e-11,[w_ ': ' fn ' by the two routes']);
@@ -426,7 +429,7 @@ for i = 1:numel(SL)
                     if hasmex, chk(['mexs' fn],v,mexdet(fn,D,x,c(1),[c0 st 0 gl 0 NaN NaN NaN NaN NaN NaN B V.lam(2:end-1) V.om c]),1e-12,w_); end
                 case 'squant'
                     o.c0 = num(1); o.x0 = num(3);
-                    q = dfdet_icdf(num(2),D,cc,o);
+                    q = dfdet_icdf_old(num(2),D,cc,o);
                     chk('squant',q,num(4),num(5),[w_ ': the 5% point']);
                     if hasmex, chk('mexsquant',q,mexdet('icdf',D,num(2),c(1),{num(3),1e-10,[num(1) st 0 gl 0 NaN NaN NaN NaN NaN NaN B V.lam(2:end-1) V.om c]}),1e-9,w_); end
             end
@@ -452,11 +455,11 @@ for i = 1:numel(SL)
             o = struct('vol',V); if ~isnan(gl), o.gls = gl; end
             w_ = sprintf('the Treasury bill series, %s%s, lags %d, residuals %s',D.name,tern(isnan(gl),'',', GLS'),k,rsn{rs + 1});
             if q_
-                o.x0 = num(2); v = dfdet_icdf(num(1),D,0,o);
+                o.x0 = num(2); v = dfdet_icdf_old(num(1),D,0,o);
                 chk('pquant',v,num(3),num(4),[w_ ': the 5% point']);
                 if hasmex, chk('mexpquant',v,mexdet('icdf',D,num(1),0,{num(2),1e-10,[0 0 0 gl 0 NaN NaN NaN NaN NaN NaN numel(V.om) V.lam(2:end-1) V.om]}),1e-9,w_); end
             else
-                v = dfdet_cdf(num(1),D,0,o);
+                v = dfdet_cdf_old(num(1),D,0,o);
                 chk('pval',v,num(2),num(3),[w_ ': the p-value']);
                 if hasmex, chk('mexpval',v,mexdet('cdf',D,num(1),0,[0 0 0 gl 0 NaN NaN NaN NaN NaN NaN numel(V.om) V.lam(2:end-1) V.om]),1e-12,w_); end
             end
@@ -473,22 +476,22 @@ chk('schoice',dfdet_step('min'),6,0,'the threshold is 6');
 [VM,~] = dfdet_vol('args','f',dfdet_perron('B',0.4),0,struct('vol',rp_(9)),'zero',0,-17); chk('schoice',isfield(VM,'step'),1,0,'9 regimes, GLS detrending: by two sweeps');
 dfdet_step('min',Inf); [VM,~] = dfdet_vol('args','f',T1,0,struct('vol',rp_(40)),'zero',0,[]); dfdet_step('min',6);
 chk('schoice',isfield(VM,'step'),0,0,'40 regimes with the threshold at Inf: the model with a functional per regime');
-chkerr('schoice',@() dfdet_cdf(-3,T1,-2,struct('vol',rp_(9),'start','fixed','g0',1)),'fixed start','9 regimes: a fixed start is refused');
-chkerr('schoice',@() dfdet_cdf(-3,T1,0,struct('vol',rp_(9),'start','stationary')),'c < 0','9 regimes: the stationary start needs c < 0 on the first regime');
+chkerr('schoice',@() dfdet_cdf_old(-3,T1,-2,struct('vol',rp_(9),'start','fixed','g0',1)),'fixed start','9 regimes: a fixed start is refused');
+chkerr('schoice',@() dfdet_cdf_old(-3,T1,0,struct('vol',rp_(9),'start','stationary')),'c < 0','9 regimes: the stationary start needs c < 0 on the first regime');
 h1_ = hegy_t3_cdf(-3,T0,0,struct('vol',rp_(9))); dfdet_step('min',Inf); h2_ = hegy_t3_cdf(-3,T0,0,struct('vol',rp_(9))); dfdet_step('min',6);
 chk('schoice',h1_,h2_,0,'the seasonal t-ratio at 9 regimes: the same whatever the threshold');
 % many regimes of equal variance are the engine without regimes; a regime of negligible variance does no harm
 for B = [240 661]
     V = volpath((1:B-1)/B);
-    chk('smany',dfdet_cdf(-3.41,T1,0,struct('vol',V)),dfdet_cdf(-3.41,T1,0,struct('method','paths')),1e-10,sprintf('trend(1), %d regimes of equal variance',B));
-    chk('smany',dfdet_cdf(-3.41,T1,-7,struct('vol',V,'start','stationary')),dfdet_cdf(-3.41,T1,-7,struct('start','stationary','method','paths')),1e-10,sprintf('trend(1), %d regimes of equal variance, stationary start',B));
+    chk('smany',dfdet_cdf_old(-3.41,T1,0,struct('vol',V)),dfdet_cdf_old(-3.41,T1,0,struct('method','paths')),1e-10,sprintf('trend(1), %d regimes of equal variance',B));
+    chk('smany',dfdet_cdf_old(-3.41,T1,-7,struct('vol',V,'start','stationary')),dfdet_cdf_old(-3.41,T1,-7,struct('start','stationary','method','paths')),1e-10,sprintf('trend(1), %d regimes of equal variance, stationary start',B));
 end
 om0 = exp(1.3*sin(1.7*(1:120)) + 0.6*cos(0.37*(1:120).^2));
 for pos = [37 49 120]
     Fn = zeros(1,3); e_ = [1e-6 1e-8 1e-14];
     for j = 1:3
         om = om0; om(pos) = om(pos)*e_(j); lastwarn('');
-        Fn(j) = dfdet_cdf(-3.6,T1,0,struct('vol',volpath((1:119)/120,om)));
+        Fn(j) = dfdet_cdf_old(-3.6,T1,0,struct('vol',volpath((1:119)/120,om)));
         chk('snegl',double(~isempty(lastwarn)),0,0,sprintf('regime %d of 120 at %g of its standard deviation: no warning',pos,e_(j)));
     end
     chk('snegl',Fn(2:3),Fn(1),1e-9,sprintf('regime %d of 120 at 1e-8 and 1e-14 of its standard deviation against 1e-6',pos));
@@ -526,7 +529,9 @@ if strict && nfail > 0, error('ext_test:fail','ext_test: %d checks failed',nfail
 end
 
 function v = mexdet(fn,D,x,c,o)
-% (o the options vector, or a cell of the arguments after c that ends with it: x0, tol, opts for 'icdf')
+% (o the options vector, or a cell of the arguments after c that ends with it: x0, tol, opts for 'icdf'; the t-ratio's
+% old functions of the MEX file, 'cdf_old', 'pdf_old', 'icdf_old', which this suite of the old engines checks)
+if any(strcmp(fn,{'cdf','pdf','icdf'})), fn = [fn '_old']; end
 d = ltratio_croute('design',D);
 if iscell(o), v = ltratio_mex('det',fn,d{:},x,c,o{:}); else, v = ltratio_mex('det',fn,d{:},x,c,o); end
 end
@@ -536,8 +541,8 @@ function v = mexcase(fn,cas,x,c,c0,V)
 cs = upper(cas);
 if strcmp(cs,'DG'), spec = [4 0 0]; else, st = 0; if cs(1) == 'S', st = 2; end, spec = [find('KUT' == cs(2)) st 0]; end
 ev = [0 1 numel(V.om) V.lam(2:end-1) V.om c(:).'];
-if strcmp(fn,'icdf'), v = ltratio_mex('route','icdf',0,spec,x,c(1),c0,1e-10,0,ev);
-else, v = ltratio_mex('route',fn,0,spec,x,c(1),c0,0,ev); end
+if strcmp(fn,'icdf'), v = ltratio_mex('route','icdf_old',0,spec,x,c(1),c0,1e-10,0,ev);
+else, v = ltratio_mex('route',[fn '_old'],0,spec,x,c(1),c0,0,ev); end
 end
 function z = sortc(z)
 [~,i] = sortrows([real(z(:)) imag(z(:))]); z = z(i);

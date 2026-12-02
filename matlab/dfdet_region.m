@@ -21,7 +21,7 @@ switch lower(char(bnd.type))
         P = dfdet_lin_cdf(bnd.b,bnd.a,D,c,opts);
     case 'parabola'
         o = opts; o.c0 = 0; if isfield(bnd,'c0') && ~isempty(bnd.c0), o.c0 = bnd.c0; end
-        P = dfdet_cdf(bnd.x,D,c,o);
+        P = dfdet_cdf_old(bnd.x,D,c,o);
     case {'wap','fun'}
         error('dfdet:args','dfdet_region: the boundary type %s is not available by the contour integral (its kernels are in closed form for boundaries quadratic in sqrt(V) only).',lower(char(bnd.type)));
     otherwise

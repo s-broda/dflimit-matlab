@@ -1,6 +1,49 @@
 # News
 
-## Unreleased
+## 0.6.0 (unreleased)
+
+### One method for the t-ratio's distribution
+
+- **The form along parabolas** of the lead paper's inversion formula, ported from DFLimit.jl (branch parabola-src,
+  `src/DFPar.jl`) to the plain MATLAB programs (`matlab/dfdet_par.m`), the C engine (`c/dfl_par.c`, `c/dfl_par_api.c`)
+  and the MEX front end (`c/mex/ltratio.m`): the characteristic function integrated along parabolas is tabulated once
+  for a law, and every value is one integral of a fixed kernel. `ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf`,
+  `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf` and `dfdet_local_power`, the C functions `dfl_det_dist`, `dfl_det_quantile`,
+  `dfl_engine_dist(_ext)`, `dfl_engine_icdf(_ext)` (same signatures) and `ltratio('cdf' | 'pdf' | 'icdf', ...)` compute
+  by it, for every design, c0 on both sides, the three starts, GLS detrending, the statistic that detrends first and
+  variance paths with one c or one for each regime. Agreement with DFLimit.jl: 1e-10, quantiles 1e-9 relative.
+- **Speed.** 1,000 values from scratch: C 10 to 20 ms on one thread and 4 to 14 ms on four (Julia 12 to 21 and 6 to 15),
+  MATLAB without the MEX file 62 to 131 ms against 17 to 57 s by the old route; a further value 6 to 10 microseconds in
+  C, 0.2 to 1.3 ms in MATLAB. On the side on which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the
+  first value is slower than the old engines' single value (about 115 ms in C, 230 to 550 ms in MATLAB).
+- **Breaking.** `opts.method` and `opts.engine` are removed from these functions (an error names them; with
+  `opts.rho ~= 1` they are still taken, by the old engines; in C the arguments stay in the signatures and only the
+  automatic code is accepted when rho = 1). The rule options `phi`, `hfac`, `rule` are taken with `verified` only, and
+  the old path options (`n`, `ntail`, `alpha`, `filon`, `warn`) are refused. c > 12 is an error (new constant
+  `DFL_PAR_CMAX`); with a fixed start (g0 not zero) c > 3 (`DFL_PAR_CMAX_FIXED`: the table is not resolved there for a
+  start of order one, and the old engines are not reliable). The quantile searches start at `x0 = -1.5` and
+  stop at `tol = 1e-11` (1e-10 before). `info` is `method = 'parabola'`, `nhanded`, `time` (for quantiles also `F`,
+  `conv`). The final range check of the values is gone from the new functions.
+- **The MATLAB programs on the C engine.** With the MEX folder ahead on the path, `ltratio_cdf`, `ltratio_pdf`,
+  `ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf` and `dfdet_local_power` hand their calls to the C formula
+  after their own checks (`info.engine` `'C'` or `'MATLAB'`); `ltratio_switch('mex', false)` keeps them in MATLAB, and
+  `dfdet_cache('clear')` empties the C caches as well.
+- **`verified`** is a second evaluation by the old checked engines, with the warning `dfdet:verified` beyond `vtol`
+  (1e-9) and an error where those engines refuse the case.
+- **What still comes from the old engines:** `opts.rho ~= 1`; the moments, the coefficient statistic, ADFmax, the
+  linear form, the regions, the envelope, the point-optimal, LM, MZ_alpha, MSB and seasonal statistics; and the few
+  laws whose table is not resolved (some fixed starts with a large |c g0|; no deterministic terms above the unit root
+  with c0 near c), with the warning `dfdet:parabola`. The old functions remain: the six
+  `*_old.m` in `matlab/`, `dfl_det_dist_old`, `dfl_det_quantile_old`, `dfl_engine_dist_old`, `dfl_engine_icdf_old` and
+  the `_ext_old` forms in C, `'cdf_old'`, `'pdf_old'`, `'icdf_old'` in `ltratio.m` and in the gateway's `'det'` and
+  `'route'` operations.
+- **New in the MEX front end and the C API:** `ltratio('clear')`, `ltratio('handed', cas, c, opts)`,
+  `dfl_det_par_handed` (the count of values a cached law handed on), the gateway's optional `[vtol phi]`.
+- **Tests:** `matlab/par_test.m` (350 checks), `c/dfl_test_par.c` (162 cases), `c/test/par_guard.c` (the hand-over,
+  forced), `c/mex/par_mex_check.m` (shipped in the MEX zip with `par_ref.txt`); the suites of the old engines call the
+  `_old` functions, with no tolerance changed. A held-out comparison with Julia is in `matlab/validation/held/`.
+- **Not done:** the manual `doc/ltratio_manual.tex` still describes the interface of 0.5.0; GNU Octave untested; the
+  MEX file built and run on Apple silicon only.
 
 ### Regimes at a cost linear in their number
 

@@ -19,6 +19,7 @@ c/dfl_test_app
 c/dfl_test_vmath
 c/dfl_test_bounds
 c/dfl_test_det
+c/dfl_test_par
 c/test/engine_table
 c/dfl_probe
 *.dSYM/

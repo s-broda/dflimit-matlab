@@ -141,8 +141,8 @@ s3 = '(3) quantiles and the coefficient statistic';
 for q = {{'DU',0,0},{'DU',-10,0},{'DT',-5,0},{'ST',-10,0},{'DK',-5,1},{'DU',-5,1},{'DK',0,0},{'DU',-50,0},{'SU',-5,0},{'DT',3,0},{'DG',0,0}}
     cas = q{1}{1}; c = q{1}{2}; g0 = q{1}{3};
     lab = sprintf('ltratio_icdf at p = 0.01, 0.05, 0.5 (%s, c = %s%s)',cas,jnum(c),gs(g0));
-    R{end+1} = mk(s3,lab,@() ltratio_icdf([0.01 0.05 0.5],cas,c,struct('g0',g0,'engine','classical')), ...
-        @() ltratio_icdf([0.01 0.05 0.5],cas,c,struct('g0',g0,'engine','general')),@() ltratio_engine('icdf',ltratio_spec(cas,struct('g0',g0)),c,0,0)); %#ok<AGROW>
+    R{end+1} = mk(s3,lab,@() ltratio_icdf_old([0.01 0.05 0.5],cas,c,struct('g0',g0,'engine','classical')), ...
+        @() ltratio_icdf_old([0.01 0.05 0.5],cas,c,struct('g0',g0,'engine','general')),@() ltratio_engine('icdf',ltratio_spec(cas,struct('g0',g0)),c,0,0)); %#ok<AGROW>
 end
 for q = {{'DU',0},{'SU',-5},{'DT',-10}}
     cas = q{1}{1}; c = q{1}{2};
@@ -207,7 +207,7 @@ if nargin < 8 || isempty(xs), xsf = @() grid(cas,c,c0,g0,ks); else, xsf = @() xs
 label = sprintf('%s (%s, c = %g%s%s)',lab,cas,c,cs0(c0),gs(g0));
 oc = struct('c0',c0,'g0',g0,'engine','classical'); og = oc; og.engine = 'general';
 S = ltratio_spec(cas,struct('g0',g0));
-r = mk(sec,label,@(X) [ltratio_cdf(X,cas,c,oc) ltratio_pdf(X,cas,c,oc)],@(X) [ltratio_cdf(X,cas,c,og) ltratio_pdf(X,cas,c,og)], ...
+r = mk(sec,label,@(X) [ltratio_cdf_old(X,cas,c,oc) ltratio_pdf_old(X,cas,c,oc)],@(X) [ltratio_cdf_old(X,cas,c,og) ltratio_pdf_old(X,cas,c,og)], ...
     @(X) ltratio_engine('dist',S,c,c0,X(ceil(numel(X)/2))),false,xsf);
 end
 
