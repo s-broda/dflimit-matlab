@@ -18,6 +18,9 @@
 #   B <id> <sg> <L_b>                                       the break of the turning side's table (DFPar.turnbreak; Inf: none)
 #   R <fn> <id> <arg> <message>                            a refusal (fn: cdf, pdf, quantile; arg x or p)
 #   N <id> <neng>                                           values handed on by the guard over the case's calls (law cache)
+#   X <id>                                                  the case is a law beyond the users' limit, evaluated through the
+#                                                           law itself (DFPar.parab2, pcdf, ppdf, pquantile)
+#   MONO <id>                                               the case's F must increase over its points in [-36, -33]
 using DFLimit, Printf
 const DD = DFLimit.DFDet
 const DP = DFLimit.DFDet.DFPar
@@ -270,19 +273,19 @@ for (c0, x) in ((9.0, 3e3), (10.5, -200.0))
 end
 println("guard laws done ", round(time() - t0; digits = 1)); flush(stdout)
 
-# ---- (9) a fixed start (gamma0 != 0) above c = 3 is refused (PAR_CMAX_FIXED, 662c6c5); c = 3, and gamma0 = 0 (the zero
-# start) at c = 9, are computed ----
-const M3 = "with a fixed start the distribution is computed for c <= 3"
+# ---- (9) a fixed start (gamma0 != 0) above c = 4 is refused (PAR_CMAX_FIXED; 3 before December 2026); c = 3 and 4, and
+# gamma0 = 0 (the zero start) at c = 9, are computed ----
+const M3 = "with a fixed start the distribution is computed for c <= 4"
 function refuse3(f)
     m = refuse(f); occursin(M3, m) || error("not refused by the fixed-start limit: $m"); m
 end
-id = defcase(T(0), 3.5, (; start = :fixed, gamma0 = 0.5)); println(out, "R cdf $id -2.0 ", refuse3(() -> dist_cdf(trend(0), [-2.0], 3.5; start = :fixed, gamma0 = 0.5)))
+id = defcase(T(0), 4.5, (; start = :fixed, gamma0 = 0.5)); println(out, "R cdf $id -2.0 ", refuse3(() -> dist_cdf(trend(0), [-2.0], 4.5; start = :fixed, gamma0 = 0.5)))
 id = defcase(T(1), 9.0, (; start = :fixed, gamma0 = -1.0)); println(out, "R pdf $id 0.0 ", refuse3(() -> dist_pdf(trend(1), [0.0], 9.0; start = :fixed, gamma0 = -1.0)))
-id = defcase(T(-1), 4.0, (; start = :fixed, gamma0 = 2.0)); println(out, "R quantile $id 0.5 ", refuse3(() -> dist_quantile(trend(-1), 0.5, 4.0; start = :fixed, gamma0 = 2.0)))
-ID[] += 1; println(out, "K $(ID[]) DK 5.0 0.0 1.0"); println(out, "R cdf $(ID[]) 0.0 ", refuse3(() -> ltratio_cdf(0.0, "DK", 5; g0 = 1.0)))
-id = defcase(PC(0.5), 6.0, (; start = :fixed, gamma0 = 0.3)); println(out, "R pdf $id 0.0 ", refuse3(() -> ltratio_pdf(0.0, perron(:C, 0.5), 6; g0 = 0.3)))
-ID[] += 1; println(out, "K $(ID[]) DT 3.01 0.0 1.5"); println(out, "R quantile $(ID[]) 0.05 ", refuse3(() -> ltratio_icdf(0.05, "DT", 3.01; g0 = 1.5)))
-id = defcase(T(0), [-2.0, 4.0], (; start = :fixed, gamma0 = 1.0); vb = [0.5], vo = [1.0, 2.0]); println(out, "R cdf $id -2.0 ", refuse3(() -> dist_cdf(trend(0), [-2.0], [-2.0, 4.0]; start = :fixed, gamma0 = 1.0, vol = volpath([0.5], [1.0, 2.0]))))
+id = defcase(T(-1), 5.0, (; start = :fixed, gamma0 = 2.0)); println(out, "R quantile $id 0.5 ", refuse3(() -> dist_quantile(trend(-1), 0.5, 5.0; start = :fixed, gamma0 = 2.0)))
+ID[] += 1; println(out, "K $(ID[]) DK 6.0 0.0 1.0"); println(out, "R cdf $(ID[]) 0.0 ", refuse3(() -> ltratio_cdf(0.0, "DK", 6; g0 = 1.0)))
+id = defcase(PC(0.5), 7.0, (; start = :fixed, gamma0 = 0.3)); println(out, "R pdf $id 0.0 ", refuse3(() -> ltratio_pdf(0.0, perron(:C, 0.5), 7; g0 = 0.3)))
+ID[] += 1; println(out, "K $(ID[]) DT 4.01 0.0 1.5"); println(out, "R quantile $(ID[]) 0.05 ", refuse3(() -> ltratio_icdf(0.05, "DT", 4.01; g0 = 1.5)))
+id = defcase(T(0), [-2.0, 5.0], (; start = :fixed, gamma0 = 1.0); vb = [0.5], vo = [1.0, 2.0]); println(out, "R cdf $id -2.0 ", refuse3(() -> dist_cdf(trend(0), [-2.0], [-2.0, 5.0]; start = :fixed, gamma0 = 1.0, vol = volpath([0.5], [1.0, 2.0]))))
 XF = [-4.0, -2.5, -1.2, -0.3, 0.05, 0.5, 1.5, 3.0]
 ID[] += 1; println(out, "K $(ID[]) DU 3.0 0.0 1.5")
 for x in XF; println(out, "F $(ID[]) $(fmt(x)) $(fmt(quiet(() -> ltratio_cdf(x, "DU", 3; g0 = 1.5))))"); end
@@ -290,6 +293,7 @@ for x in XF; println(out, "f $(ID[]) $(fmt(x)) $(fmt(quiet(() -> ltratio_pdf(x, 
 for p in (0.05, 0.5); println(out, "Q $(ID[]) $(fmt(p)) $(fmt(quiet(() -> ltratio_icdf(p, "DU", 3; g0 = 1.5))))"); end
 id = defcase(T(0), 9.0, (; start = :fixed, gamma0 = 0.0)); vals(id, T(0), 9.0, (; start = :fixed, gamma0 = 0.0), XF; ps = [0.05, 0.5]); handed(id, T(0), 9.0, (; start = :fixed, gamma0 = 0.0))
 id = defcase(T(1), 3.0, (; start = :fixed, gamma0 = 1.0)); vals(id, T(1), 3.0, (; start = :fixed, gamma0 = 1.0), XF; ps = [0.05, 0.5]); handed(id, T(1), 3.0, (; start = :fixed, gamma0 = 1.0))
+id = defcase(T(0), 4.0, (; start = :fixed, gamma0 = 2.0)); vals(id, T(0), 4.0, (; start = :fixed, gamma0 = 2.0), [10.0, 30.0, 60.0]); handed(id, T(0), 4.0, (; start = :fixed, gamma0 = 2.0))
 println("fixed-start limit done ", round(time() - t0; digits = 1)); flush(stdout)
 
 # ---- (10) the turning side by the ray at the turn: the fourteen cases of the testset "the turning
@@ -405,4 +409,78 @@ for (Dt, c, c0) in ((T(1), -100.0, 5.0), (T(0), -60.0, 2.0))
     kw = (; c0, start = :fixed, gamma0 = 3.0); law11(Dt, c, kw, qpts(Dt, c, kw, [0.01, 0.2, 0.5, 0.8, 0.99]))
 end
 println("(11) done ", round(time() - t0; digits = 1)); flush(stdout)
+
+# ---- (12) twelve fixes so that nothing is handed to the old engines (DFLimit.jl, src/DFPar.jl): the ray's Laguerre rule
+# where its integrand falls fast; a fixed start's break and NaN through the guard; GLS above the unit root; a fixed start's
+# peak above the unit root; the ray with a fixed start; S's and A's rules in y agreeing on the break (a zero-start law on a
+# dense grid across its window, -36 to -33, MONO line: F must increase there); A's part where it dies out; a fixed start
+# above the unit root summed to the grid's first edge (beyond the users' limit, so through the law itself: X line); the
+# turn's step with a fixed start; c0 = 2c exactly (must return); the limit of a fixed start raised to 4.  The laws of the new
+# testsets of test/parabola.jl, seventeen held-out laws at nine quantiles, twelve laws across their whole turning side ----
+function law12x(Dt, c, kw, xs; ps = Float64[])          # (a law through parab2 itself: c beyond the users' limit)
+    id = defcase(Dt, c, kw); println(out, "X $id")
+    Q = quiet(() -> DP.parab2(mkD(Dt), c; kw...))
+    F = quiet(() -> DP.pcdf(Q, xs)); f = quiet(() -> DP.ppdf(Q, xs))
+    for (x, v) in zip(xs, F); println(out, "F $id $(fmt(x)) $(fmt(v))"); end
+    for (x, v) in zip(xs, f); println(out, "f $id $(fmt(x)) $(fmt(v))"); end
+    for p in ps; println(out, "Q $id $(fmt(p)) $(fmt(quiet(() -> DP.pquantile(Q, p))))"); end
+    println(out, "N $id $(Q.neng)"); flush(out)
+end
+fx(g0) = (; start = :fixed, gamma0 = g0)
+# (a) the new testsets
+for (Dt, c, c0) in ((T(0), -60.0, 2.0), (T(0), -100.0, 5.0), (T(1), -100.0, 5.0))       # (the ray's Laguerre rule)
+    kw = (; fx(3.0)..., c0); law11(Dt, c, kw, qpts(Dt, c, kw, PS9); ps = [0.01, 0.5])
+end
+for (Dt, c, g0, c0) in ((PB(0.3), -7.0, 2.0, 2.0), (T(1), 3.0, 5.0, 7.0))             # (a fixed start's break)
+    kw = (; fx(g0)..., c0); law11(Dt, c, kw, qpts(Dt, c, kw, PS9); ps = [0.5])
+end
+for c0 in (0.0, -2.0)                                                                  # (GLS above the unit root)
+    kw = (; c0, gls = -13.5); law11(T(1), 5.0, kw, qpts(T(1), 5.0, kw, PS9); ps = [0.5])
+end
+for (Dt, c0) in ((T(1), 0.0), (T(-1), 2.0))                                            # (a fixed start's peak)
+    kw = (; fx(5.0)..., c0); law11(Dt, 3.0, kw, qpts(Dt, 3.0, kw, PS9); ps = [0.5])
+end
+law11(T(3), 3.0, (; fx(5.0)..., c0 = 2.0), qpts(T(3), 3.0, (; fx(5.0)..., c0 = 2.0), PS9))   # (the ray with a fixed start)
+for c in (-150.0, -300.0)                                                              # (A dies out past its break)
+    kw = (; fx(5.0)..., c0 = 7.0); q = qpts(T(-1), c, kw, [1e-4, 0.01, 0.5, 0.99, 1 - 1e-4])
+    law11(T(-1), c, kw, vcat(q, collect(range(q[1] - 2, 0.0, length = 41))); ps = [0.5])
+end
+for (c, g0) in ((5.0, 5.0), (6.0, 1.0))                                                # (a fixed start above the unit root, beyond the limit)
+    kw = (; c0 = 0.0, fx(g0)...); Q = quiet(() -> DP.parab2(trend(0), c; kw...))
+    law12x(T(0), c, kw, [quiet(() -> DP.pquantile(Q, p)) for p in (0.01, 0.5, 0.99)])
+end
+for (Dt, c0) in ((T(0), 2.75), (T(-1), 2.9))                                           # (the turn with a fixed start)
+    kw = (; fx(5.0)..., c0); law11(Dt, 3.0, kw, qpts(Dt, 3.0, kw, PS9); ps = [0.5])
+end
+for (Dt, c, c0) in ((T(2), 3.5, 7.0), (T(0), 2.0, 4.0))                                 # (c0 = 2c: must return)
+    kw = (; c0); law11(Dt, c, kw, qpts(Dt, c, kw, PS9); ps = [0.5])
+end
+println("(12a) done ", round(time() - t0; digits = 1)); flush(stdout)
+# (b) S's and A's rules in y agreeing on the break: no deterministic terms, c = 0, c0 = 15 (F was off by 1.5e-5 near x = -34.9
+# and not monotone); 401 points across -36 to -33 (MONO: F increasing there) and the turning side from its 1e-8 point to -0.12
+id = defcase(T(-1), 0.0, (; c0 = 15.0)); println(out, "MONO $id")
+Q = quiet(() -> DP.parab2(trend(-1), 0.0; c0 = 15.0))
+xs = vcat(collect(range(-36.0, -33.0, length = 401)), collect(range(quiet(() -> DP.pquantile(Q, 1e-8)), -0.12, length = 101)))
+vals(id, T(-1), 0.0, (; c0 = 15.0), xs; ps = [1e-4, 0.5]); handed(id, T(-1), 0.0, (; c0 = 15.0))
+# (c) seventeen held-out laws at nine quantiles (the fixed starts with c > 3 within the raised limit)
+HA = Any[
+ (T(0), -70.0, (; fx(3.0)..., c0 = 2.0)), (T(1), -90.0, (; fx(3.0)..., c0 = -4.0)), (T(-1), -50.0, (; fx(4.0)..., c0 = 3.0)),
+ (T(0), -60.0, (; fx(3.5)..., c0 = 5.0)), (T(-1), -200.0, (; fx(5.0)..., c0 = 7.0)), (T(1), 3.5, fx(1.0)),
+ (T(0), 4.0, (; fx(2.0)..., c0 = 1.0)), (T(-1), 3.8, (; fx(0.7)..., c0 = 3.0)), (PA(0.4), 3.6, fx(1.5)),
+ (T(2), 4.0, (; fx(4.0)..., c0 = 5.5)), (T(0), 3.0, (; fx(5.0)..., c0 = 2.7)), (T(1), 2.5, (; fx(4.0)..., c0 = 2.2)),
+ (T(1), 5.0, (; gls = -13.5)), (T(1), 6.0, (; gls = -13.5, c0 = 2.0)), (T(0), 2.0, (; c0 = 4.0)), (T(1), 1.5, (; c0 = 3.0)),
+ (T(-1), 0.0, (; c0 = 13.0)),
+]
+for (Dt, c, kw) in HA; law11(Dt, c, kw, qpts(Dt, c, kw, PS9)); end
+println("(12c) done ", round(time() - t0; digits = 1)); flush(stdout)
+# (d) twelve laws across their whole turning side (101 points from the 1e-8 point to -0.12, or from 0.12 to the 1 - 1e-8 point)
+W12 = Any[(T(-1), 0.0, (; c0 = 15.0)), (T(-1), -2.0, (; c0 = 8.0)), (T(0), 0.0, (; c0 = 10.0)), (T(1), -5.0, (; c0 = 12.0)),
+          (T(-1), -10.0, (; c0 = 15.0)), (PB(0.5), 0.0, (; c0 = 9.0)), (T(0), -5.0, (; c0 = 3.0)), (T(1), 0.0, (; c0 = 1.2)),
+          (T(1), -11.0, (; c0 = 3.3)), (PC(0.4), -5.0, (; c0 = 1.7)), (T(0), 4.0, (; c0 = 6.0)), (T(0), -7.0, (; c0 = -2.0))]
+for (Dt, c, kw) in W12
+    Q = quiet(() -> DP.parab2(mkD(Dt), c; kw...))
+    xs = kw.c0 > 0 ? collect(range(quiet(() -> DP.pquantile(Q, 1e-8)), -0.12, length = 101)) : collect(range(0.12, quiet(() -> DP.pquantile(Q, 1 - 1e-8)), length = 101))
+    law11(Dt, c, kw, xs)
+end
+println("(12) done ", round(time() - t0; digits = 1)); flush(stdout)
 close(out)

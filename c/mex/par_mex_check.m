@@ -8,7 +8,7 @@ function nfail = par_mex_check(ref)
 %   1e-10, f within 1e-10 max(1, |f|) (1e-9 inside |x| < 0.1 for a fixed start with |c g0| >= 25, where both programs
 %   return noise of order 1e-8 for a density of 1e-40), quantiles within 1e-9 max(1, |q|); the refusals of the file; the
 %   guard's count of the values handed to the old engines, law by law (LTRATIO('handed')); then the options (method and
-%   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 3, a case string with
+%   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 4, a case string with
 %   opts.start), verified (agreement, the warning dfdet:verified beyond vtol, the error where the old engines refuse), the
 %   warning dfdet:parabola of the guard, the info outputs, opts.rho ~= 1 as the old functions, the old functions under
 %   'cdf_old', 'pdf_old', 'icdf_old'; the turning side (c0 x < 0) against the classical engine in five classical cases,
@@ -41,9 +41,10 @@ for k = 1:numel(L)
             if isKey(vals,key), vals(key) = [vals(key); v]; else, vals(key) = v; end
         case 'R', refus{end+1} = s; %#ok<AGROW>
         case 'N', neng(s{2}) = str2double(s{3});
+        case 'X', cases(s{2}) = [];                % (a law beyond the users' limit, through the C engine's law itself only)
     end
 end
-ids = keys(cases); [~,o] = sort(cellfun(@str2double, ids)); ids = ids(o);
+ids = keys(cases); ids = ids(~cellfun(@isempty, values(cases, ids))); [~,o] = sort(cellfun(@str2double, ids)); ids = ids(o);
 ws = warning('off', 'dfdet:parabola');
 nv = 0;
 for k = 1:numel(ids)
@@ -122,19 +123,20 @@ msg = ''; try, ltratio('cdf', -2, DU, -5, struct('start', 'zero', 'g0', 1)); cat
 ok(contains(msg, 'exclude each other'), ['a design with start zero and g0: ' msg]);
 msg = ''; try, ltratio('det', 'cdf', DU, -2, -5, struct('method', 'paths')); catch e, msg = e.message; end
 ok(contains(msg, 'method was removed'), ['ltratio(''det'', ''cdf'') with a method: ' msg]);
-% a fixed start (g0 ~= 0) above c = 3 is refused (PAR_CMAX_FIXED); c = 3, and g0 = 0 above it, are computed; the old
-% functions keep their range
-M3 = 'with a fixed start the distribution is computed for c <= 3';
-R3 = {@() ltratio('cdf', -2, DU, 3.5, struct('g0', 0.5)), @() ltratio('pdf', 0, ltratio('design', 'trend', 1), 9, struct('g0', -1)), ...
-      @() ltratio('icdf', 0.5, ltratio('design', 'trend', -1), 4, struct('g0', 2)), @() ltratio('cdf', 0, 'DK', 5, struct('g0', 1)), ...
-      @() ltratio('pdf', 0, PC, 6, struct('g0', 0.3)), @() ltratio('icdf', 0.05, 'DT', 3.01, struct('g0', 1.5)), ...
-      @() ltratio('cdf', -2, DU, [-2 4], struct('g0', 1, 'vol', struct('breaks', 0.5, 'omega', [1 2]))), ...
-      @() ltratio('det', 'cdf', DU, -2, 3.5, struct('g0', 0.5))};
+% a fixed start (g0 ~= 0) above c = 4 is refused (PAR_CMAX_FIXED; 3 before December 2026); c = 3 and 4, and g0 = 0 above
+% it, are computed; the old functions keep their range
+M3 = 'with a fixed start the distribution is computed for c <= 4';
+R3 = {@() ltratio('cdf', -2, DU, 4.5, struct('g0', 0.5)), @() ltratio('pdf', 0, ltratio('design', 'trend', 1), 9, struct('g0', -1)), ...
+      @() ltratio('icdf', 0.5, ltratio('design', 'trend', -1), 5, struct('g0', 2)), @() ltratio('cdf', 0, 'DK', 6, struct('g0', 1)), ...
+      @() ltratio('pdf', 0, PC, 7, struct('g0', 0.3)), @() ltratio('icdf', 0.05, 'DT', 4.01, struct('g0', 1.5)), ...
+      @() ltratio('cdf', -2, DU, [-2 5], struct('g0', 1, 'vol', struct('breaks', 0.5, 'omega', [1 2]))), ...
+      @() ltratio('det', 'cdf', DU, -2, 4.5, struct('g0', 0.5))};
 for k = 1:numel(R3)
     msg = ''; try, R3{k}(); catch e, msg = e.message; end
-    ok(contains(msg, M3), sprintf('a fixed start above c = 3, call %d: %s', k, msg));
+    ok(contains(msg, M3), sprintf('a fixed start above c = 4, call %d: %s', k, msg));
 end
 ok(isfinite(ltratio('cdf', 0.5, 'DU', 3, struct('g0', 1.5))), 'case DU, c = 3, g0 = 1.5: computed');
+ok(isfinite(ltratio('cdf', 30, DU, 4, struct('g0', 2))), 'an intercept at c = 4, g0 = 2 (the limit): computed');
 ok(isequal(ltratio('cdf', xs, DU, 9, struct('start', 'fixed', 'g0', 0)), ltratio('cdf', xs, DU, 9)), 'start fixed with g0 = 0 at c = 9: the zero start');
 ok(isfinite(ltratio('det', 'cdf_old', DU, -2, 5, struct('g0', 1))), 'the old function at c = 5, g0 = 1: computed');
 % the quantiles: the defaults x0 = -1.5, tol = 1e-11, the options, info
@@ -156,11 +158,14 @@ ltratio('icdf', 0.05, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~, wi
 ok(strcmp(wid, 'dfdet:verified'), ['icdf, verified with vtol = 1e-30: the warning dfdet:verified (' wid ')']);
 msg = ''; try, ltratio('cdf', -2, 'DK', 0, struct('g0', 2.5, 'verified', true)); catch e, msg = e.message; end
 ok(contains(msg, 'no second evaluation'), ['verified where the old engines refuse: ' msg]);
-% the guard: values handed to the old engines with the warning dfdet:parabola (case DT with a fixed start g0 = 3 at c = -100,
-% c0 = 5, whose table stays unresolved; case DK at c = 10, c0 = 9 no longer hands on: the peak's root factored out)
+% the guard: values handed to the old engines with the warning dfdet:parabola (case DK with a fixed start g0 = 6 at c = -60,
+% whose tables stay unresolved, 5e-7 and 9e-7 as in DFLimit.jl, at its 5, 50 and 95% points; case DT at c = -100, g0 = 3,
+% c0 = 5 and case DK at c = 10, c0 = 9 no longer hand on: the ray's Laguerre rule, the peak's root factored out)
 ltratio('clear'); lastwarn(''); ws = warning('on', 'dfdet:parabola');   % (a warning turned off does not reach lastwarn)
-[~, info] = ltratio('cdf', [-23.9 -22.7 -21.6], 'DT', -100, struct('c0', 5, 'g0', 3)); [~, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:parabola') && info.nhanded > 0, sprintf('the guard at DT c = -100, g0 = 3, c0 = 5: warning %s, %d values handed on', wid, info.nhanded));
+[~, info] = ltratio('cdf', [-34.15 -33.32 -32.51], 'DK', -60, struct('g0', 6)); [~, wid] = lastwarn; warning(ws);
+ok(strcmp(wid, 'dfdet:parabola') && info.nhanded > 0, sprintf('the guard at DK c = -60, g0 = 6: warning %s, %d values handed on', wid, info.nhanded));
+ltratio('clear'); [~, info] = ltratio('cdf', [-23.9 -22.7 -21.6], 'DT', -100, struct('c0', 5, 'g0', 3));
+ok(info.nhanded == 0, sprintf('DT c = -100, g0 = 3, c0 = 5: %d values handed on', info.nhanded));
 ltratio('clear'); x6 = [-3 -1 0.5 1 2 3e3];
 [F6, info] = ltratio('cdf', x6, 'DK', 10, struct('c0', 9)); f6 = ltratio('pdf', x6, 'DK', 10, struct('c0', 9));
 ok(info.nhanded == 0 && ltratio('handed', 'DK', 10, struct('c0', 9)) == 0 && all(isfinite([F6 f6])), sprintf('DK c = 10, c0 = 9: %d values handed on', info.nhanded));

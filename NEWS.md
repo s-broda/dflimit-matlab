@@ -41,7 +41,8 @@
   in windows of about 1% of the argument: no deterministic terms, c = 0, c0 = 15 was off by 1.5e-5 near its 1e-4
   point, and not monotone there, in the version of the afternoon of December 3. And with c0 = 2c exactly a loop did
   not end (any start; older than the new route). A table with a NaN now trips the guard. Every other law with a zero
-  or a stationary start returns the values of before bit for bit. In MATLAB a first value of a fixed start that was
+  or a stationary start returns the values of before bit for bit. In C a first value of a fixed start that was handed on before takes 14 to 38 ms (the
+  hand-over took 50 ms a value and more), and the turn's cap raises one from 10 to 33 ms. In MATLAB a first value of a fixed start that was
   handed on before takes 0.15 s where the hand-over took 0.3 s a value; far below the unit root (no deterministic
   terms, c = -300, g0 = 5, c0 = 7) it takes 2 s (0.8 before, with F wrong by 7e-4).
 - **Breaking.** `opts.method` and `opts.engine` are removed from these functions (an error names them; with
@@ -67,7 +68,7 @@
   `'route'` operations.
 - **New in the MEX front end and the C API:** `ltratio('clear')`, `ltratio('handed', cas, c, opts)`,
   `dfl_det_par_handed` (the count of values a cached law handed on), the gateway's optional `[vtol phi]`.
-- **Tests:** `matlab/par_test.m` (741 checks), `c/dfl_test_par.c` (239 cases), `c/test/par_guard.c` (the hand-over,
+- **Tests:** `matlab/par_test.m` (741 checks), `c/dfl_test_par.c` (288 cases), `c/test/par_guard.c` (the hand-over,
   forced), `c/mex/par_mex_check.m` (shipped in the MEX zip with `par_ref.txt`); the suites of the old engines call the
   `_old` functions, with no tolerance changed. A held-out comparison with Julia is in `matlab/validation/held/`.
 - **The manual** (`matlab/doc/ltratio_manual.pdf`) describes the new interface: a section on the form along parabolas

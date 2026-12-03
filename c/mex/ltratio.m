@@ -82,7 +82,7 @@ function varargout = ltratio(what,varargin)
 %   of the MATLAB programs), with the arguments and options of LTRATIO_CDF, LTRATIO_PDF and LTRATIO_ICDF of the MATLAB
 %   programs: cas a case string (below; its start and detrending are in its code, so opts.start and opts.gls are refused,
 %   and g0 ~= 0 outside cases DK, DU, DT) or a design, c (0) at most 12 (beyond, the transform is not resolved in double
-%   precision: an error; with a fixed start, g0 ~= 0, at most 3: beyond, the table is not resolved for g0 of order one and
+%   precision: an error; with a fixed start, g0 ~= 0, at most 4: beyond, the table is not resolved for g0 of order one and
 %   the old engines are documented to 3e-6 only there) and at least -550, and opts with the
 %   fields c0 (0), g0 (0), start and gls (a design), vol, verified (false; true: every value a second time by the old
 %   checked engines, the classical engine with verified = 1 for a classical case without vol, the general engine's
@@ -506,10 +506,10 @@ else
     if st == 1 && g0 == 0, st = 0; end
     gls = getf(opts,'gls',NaN);
 end
-% (a fixed start, g0 ~= 0, above c = 3: the table is not resolved for g0 of order one and the old engines are not
+% (a fixed start, g0 ~= 0, above c = 4: the table is not resolved for g0 of order one and the old engines are not
 % reliable there; PAR_CMAX_FIXED of DFPar.jl, as DFDET_PAR and DFL_PAR_CMAX_FIXED of the C engine)
-if st == 1 && g0 ~= 0 && max(c(:)) > 3
-    error('ltratio:args',['%s: c = %s with a fixed start (g0 = %g): with a fixed start the distribution is computed for c <= 3 ' ...
+if st == 1 && g0 ~= 0 && max(c(:)) > 4
+    error('ltratio:args',['%s: c = %s with a fixed start (g0 = %g): with a fixed start the distribution is computed for c <= 4 ' ...
         '(beyond, the formula''s table is not resolved and the old engines are not reliable).'],fn,mat2str(c(:).'),g0);
 end
 % the options of the engine: [c0 start g0 gls verified method rule hfac n ntail], the volatility path after them, and

@@ -8,6 +8,7 @@
  * Prints one line per case, the times in ms.
  *
  *   ./par_timing <workers> open [k]   the paths of the four fixes after the turning side (see openbench).
+ *   ./par_timing <workers> nohand [k] the laws of the fixes so that nothing is handed to the old engines (see nohbench).
  *   ./par_timing <workers> turn [k]   the turning side (and six monotone cases as a guard): thirteen laws with c0 != 0, timed as
  * DFLimit.jl times them, on the law itself as there (par_law_build, par_values: P.parab2, P.pcdf): one value from
  * scratch (the 5% point + 0.1 for c0 > 0, the 97.5% point + 0.1 for c0 < 0; the caches emptied), a further value (the mean
@@ -172,12 +173,57 @@ static int openbench(int only)
     }
     return 0;
 }
+/* ---- the laws the fixes "nothing handed to the old engines" touch (DFLimit.jl, src/DFPar.jl), with four zero-start laws as a
+ * guard: one value from scratch at the p point, a further value (the mean of 50 at x (1 + 1e-3 k/50)), each after a warm-up,
+ * minima of 3; the guard as it is (main's build hands some of these on); one line per law: "NOH k ms us F handed name" ---- */
+static int nohbench(int only)
+{
+    bcase C[] = {
+        {"DU zero c=-5 c0=2", 0, 0, 0, 0, -5.0, 2.0, 0, 0, NAN, 0, 0.05},
+        {"DT zero c=0", 0, 1, 0, 0, 0.0, 0.0, 0, 0, NAN, 0, 0.5},
+        {"DK zero c=-80 c0=2", 0, -1, 0, 0, -80.0, 2.0, 0, 0, NAN, 0, 0.5},
+        {"DK zero c=0 c0=15", 0, -1, 0, 0, 0.0, 15.0, 0, 0, NAN, 0, 1e-4},
+        {"DU fixed 3 c=-60 c0=2", 0, 0, 0, 0, -60.0, 2.0, DFL_START_FIXED, 3.0, NAN, 0, 0.5},
+        {"cubic fixed 5 c=3 c0=2", 0, 3, 0, 0, 3.0, 2.0, DFL_START_FIXED, 5.0, NAN, 0, 0.5},
+        {"DU fixed 5 c=3 c0=2.75", 0, 0, 0, 0, 3.0, 2.75, DFL_START_FIXED, 5.0, NAN, 0, 0.5},
+        {"DT fixed 5 c=3 c0=0", 0, 1, 0, 0, 3.0, 0.0, DFL_START_FIXED, 5.0, NAN, 0, 0.5},
+        {"DU fixed 5 c=4 c0=0", 0, 0, 0, 0, 4.0, 0.0, DFL_START_FIXED, 5.0, NAN, 0, 0.5},
+        {"DK fixed 5 c=-300 c0=7", 0, -1, 0, 0, -300.0, 7.0, DFL_START_FIXED, 5.0, NAN, 0, 0.5},
+    };
+    int nc = sizeof C / sizeof C[0]; char err[1024];
+    for (int k = 0; k < nc; k++) {
+        if (only >= 0 && k != only) continue;
+        bcase *B = &C[k]; dfl_design D; par_law *Q;
+        dfl_design_trend(B->p, &D, err, sizeof err);
+        if (bbuild(B, &D, &Q, err)) { printf("NOH %d ERROR %s\n", k, err); continue; }
+        double x1, nb50[50], v = NAN, t1 = 1e9, tf = 1e9;
+        if (par_quantile1(Q, B->pfirst, -1.5, 1e-11, &x1, err, sizeof err)) { printf("NOH %d ERROR %s\n", k, err); par_law_free(Q); continue; }
+        par_law_free(Q);
+        for (int i = 0; i < 50; i++) nb50[i] = x1 * (1 + 1e-3 * (i + 1) / 50);
+        for (int r = 0; r <= 3; r++) {
+            scratch(); double t = dfl_wtime(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1, &x1, &v, err, sizeof err); t = dfl_wtime() - t;
+            par_law_free(Q); if (r > 0 && t < t1) t1 = t;
+        }
+        double F1 = v;
+        scratch(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1, &x1, &v, err, sizeof err);
+        for (int i = 0; i < 50; i++) par_values(Q, 2, 1, &nb50[i], &v, err, sizeof err);
+        for (int r = 0; r < 3; r++) {
+            double t = dfl_wtime(); for (int i = 0; i < 50; i++) par_values(Q, 2, 1, &nb50[i], &v, err, sizeof err); t = (dfl_wtime() - t) / 50;
+            if (t < tf) tf = t;
+        }
+        printf("NOH %d %.3f %.2f %.15g %d %s\n", k, 1e3 * t1, 1e6 * tf, F1, par_law_neng(Q), B->name);
+        fflush(stdout);
+        par_law_free(Q); dfl_design_free(&D);
+    }
+    return 0;
+}
 int main(int argc, char **argv)
 {
     int nw = argc > 1 ? atoi(argv[1]) : 1;
     dfl_set_nworkers(nw);
     if (argc > 2 && !strcmp(argv[2], "turn")) return turnbench(nw, argc > 3 ? atoi(argv[3]) : -1);
     if (argc > 2 && !strcmp(argv[2], "open")) return openbench(argc > 3 ? atoi(argv[3]) : -1);
+    if (argc > 2 && !strcmp(argv[2], "nohand")) return nohbench(argc > 3 ? atoi(argv[3]) : -1);
     for (int i = 0; i < 199; i++) vb200[i] = 0.005 + (0.995 - 0.005) * i / 198.0;
     for (int k = 1; k <= 200; k++) vo200[k - 1] = 1.0 + 0.5 * sin(6.0 * k / 200);
     FILE *pm = popen("pmset -g batt | head -1", "r"); char batt[256] = "";

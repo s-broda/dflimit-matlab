@@ -82,8 +82,8 @@ their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATL
 of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
 (the largest difference is in a law whose values come from the old engines).
 
-The tests: `matlab/par_test.m` (741 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (239 cases,
-8,041 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
+The tests: `matlab/par_test.m` (741 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (288 cases,
+12,249 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
 set that none of them contains in `matlab/validation/held/`.
 
 ## Two engines

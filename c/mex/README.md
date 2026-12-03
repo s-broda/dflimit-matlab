@@ -150,7 +150,7 @@ thread, as in the first table); the line integral uses the noncentral kernel, wr
 **The t-ratio's distribution (unreleased).** `ltratio('cdf' | 'pdf' | 'icdf', ...)`, with a case string or a design,
 computes by the form along parabolas (`c/dfl_par.c`; the repository README, "One method for the t-ratio's
 distribution"), with the interface of `ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf` of `matlab/`: `opts.method` and
-`opts.engine` are an error, c > 12 is refused, a fixed start (g0 not zero) above c = 3 is refused, `opts.verified` is a second evaluation by the old engines, and the
+`opts.engine` are an error, c > 12 is refused, a fixed start (g0 not zero) above c = 4 is refused, `opts.verified` is a second evaluation by the old engines, and the
 quantile search starts at `x0 = -1.5` and stops at `tol = 1e-11` (1e-10 before). The old computation is `'cdf_old'`,
 `'pdf_old'`, `'icdf_old'`, and it is what `opts.rho ~= 1` uses; `ltratio('clear')` empties the caches and
 `ltratio('handed', cas, c, opts)` returns how many values a cached law took from the old engines (warning
