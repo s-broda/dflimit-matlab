@@ -24,6 +24,15 @@
   0.3 ms. The laws with c0 > c > 0 are no longer handed to the old engines. The other side and every law with c0 = 0
   return the values of before bit for bit. The windowed split was off by 5e-9 at an intercept with c = 4, c0 = 6; it is
   removed from C and MATLAB.
+- **Laws that were handed to the old engines and no longer are** (December 3, 2026, as in DFLimit.jl). Above the
+  unit root with c0 just below c (c = 10 to 12, c0 = c - 1) the peak's root is taken out of the determinant's
+  coefficients before they are interpolated: a first value in 8 to 12 ms in C and 0.09 to 0.15 s in MATLAB, where the
+  hand-over took 0.3 to 0.5 s and 0.5 to 1.8 s a value. With a fixed start and |c g0| of 80 and more the Filon phase
+  rate is unaliased and the series near zero keeps within the start's scale. On the side on which the parabola turns
+  two rules are corrected: near x* far below the unit root (F off by 5e-9 at c = -80, c0 = 2 with no deterministic
+  terms), and the tail of the oscillating part with a fixed start far below the unit root (F off by 2e-5 at g0 = 2,
+  c = -60, c0 = 5). Other values move by at most 7e-11 (above the unit root with 0 <= c0 < c) or not at all. Timings
+  of this item on battery power (`c/test/par_timing_open.txt`, `matlab/validation/open_timing.txt`).
 - **Breaking.** `opts.method` and `opts.engine` are removed from these functions (an error names them; with
   `opts.rho ~= 1` they are still taken, by the old engines; in C the arguments stay in the signatures and only the
   automatic code is accepted when rho = 1). The rule options `phi`, `hfac`, `rule` are taken with `verified` only, and
@@ -40,14 +49,14 @@
   (1e-9) and an error where those engines refuse the case.
 - **What still comes from the old engines:** `opts.rho ~= 1`; the moments, the coefficient statistic, ADFmax, the
   linear form, the regions, the envelope, the point-optimal, LM, MZ_alpha, MSB and seasonal statistics; and the few
-  laws whose table is not resolved (some fixed starts with a large |c g0|; above the unit root with c0 just below
-  c at positive arguments, from c = 10), with the warning `dfdet:parabola`. The old functions remain: the six
+  laws whose table is not resolved (the kind known: a fixed start of g0 = 3 with c0 not zero from
+  |c g0| = 180), with the warning `dfdet:parabola`. The old functions remain: the six
   `*_old.m` in `matlab/`, `dfl_det_dist_old`, `dfl_det_quantile_old`, `dfl_engine_dist_old`, `dfl_engine_icdf_old` and
   the `_ext_old` forms in C, `'cdf_old'`, `'pdf_old'`, `'icdf_old'` in `ltratio.m` and in the gateway's `'det'` and
   `'route'` operations.
 - **New in the MEX front end and the C API:** `ltratio('clear')`, `ltratio('handed', cas, c, opts)`,
   `dfl_det_par_handed` (the count of values a cached law handed on), the gateway's optional `[vtol phi]`.
-- **Tests:** `matlab/par_test.m` (514 checks), `c/dfl_test_par.c` (199 cases), `c/test/par_guard.c` (the hand-over,
+- **Tests:** `matlab/par_test.m` (615 checks), `c/dfl_test_par.c` (239 cases), `c/test/par_guard.c` (the hand-over,
   forced), `c/mex/par_mex_check.m` (shipped in the MEX zip with `par_ref.txt`); the suites of the old engines call the
   `_old` functions, with no tolerance changed. A held-out comparison with Julia is in `matlab/validation/held/`.
 - **The manual** (`matlab/doc/ltratio_manual.pdf`) describes the new interface: a section on the form along parabolas

@@ -1,0 +1,16 @@
+2026-12-03 13:25; Now drawing from 'Battery Power'; MATLAB 26.2.0.3433840 (R2026b) Update 1, nrep = 3, the native MATLAB code (mex off); new = this dfdet_par, before = dfdet_par_main (the version before the fixes)
+case                                   | argument   | first value, ms       | further, us           | handed on     | max |dF|
+                                       |            |       new      before |       new      before |    new before |
+no det, c = 10, c0 = 9                 |      742.8 |      87.9       839.9 |     179.3    478107.1 |      0     50 | 5.6e-14
+intercept, c = 11, c0 = 10             |       1660 |     149.3      1336.4 |     179.9   1265842.0 |      0     50 | 5.2e-14
+intercept, c = 12, c0 = 11             |       4175 |      97.2      2186.2 |     152.3   1847314.4 |      0     50 | 6.3e-14
+intercept, c = -7, c0 = 2              |     -2.002 |       Inf         Inf |     266.3       376.9 |      0      0 | 1.3e-13
+no det, c = 0, c0 = 2                  |     -2.002 |       Inf         Inf |     239.9       235.6 |      0      0 | 1.9e-14
+no det, c = -80, c0 = 2                |     -2.002 |       Inf         Inf |     259.6       246.1 |      0      0 | 3.6e-09
+intercept, fixed 1, c = -80, c0 = 2    |     -10.41 |     738.3       748.3 |     239.9       233.3 |      0      0 | 2.3e-14
+trend, fixed 3, c = -40                |     -14.31 |     562.2       509.0 |     182.5       181.9 |      0      0 | 6.3e-12
+no det, fixed 1, c = -100, c0 = 2      |     -11.42 |     369.1       382.0 |     247.8       214.7 |      0      0 | 4.6e-10
+(Run of 3 Dec 2026, 13:25 to 13:44, on BATTERY (52 %, discharging), load average 2.5 at the start and 3.7 at the end, no
+other Julia or MATLAB job seen at the start; commit 00b15e1 of these programs against the version before the four fixes.
+Inf: not timed (near x* only a further value). "handed on": values given to the old engines among the timed calls, which
+for the version before at c0 = c - 1 are the classical engine's, hence its further values of 0.5 to 1.8 s.)

@@ -48,10 +48,20 @@ function nfail = par_test(quick,strict)
 %       the Julia testset "the turning
 %       side: the ray split against the windowed split", the two above the
 %       unit root with c0 > c (no longer handed on), eleven further laws,
-%       a fixed start with |c g0| = 80 whose table
-%       the guard hands on, each with x* (1 +- 1e-3) and x* (1 +- 3%) where
-%       c0 > 0, and the break of each law's table (exact); S and A of
-%       sixteen turning laws are in group 7.
+%       a fixed start with |c g0| = 80 (whose table the guard handed on
+%       before the fixes of group 13), each with x* (1 +- 1e-3) and
+%       x* (1 +- 3%) where c0 > 0, and the break of each law's table
+%       (exact); S and A of sixteen turning laws are in group 7;
+%   13. the four fixes that followed in DFLimit.jl (src/DFPar.jl): the
+%       monotone side above the unit root with c0 < c (the peak's root out
+%       of the interpolated coefficients; twelve laws, c = 8 to 12), a fixed
+%       start with |c g0| from 50 to 120 (the noncentral phase rate
+%       unwrapped, the extrapolation near z = 0 within the start's scale;
+%       twelve laws and d(r) = 1 + r at c = 0, g0 = 1), near x* far below
+%       the unit root (A integrated on the table's leaves; nine laws at
+%       x*(1 + e)), and A turning along its tail in y (a fixed start
+%       g0 = 2, c = -60 and -30; the rule with Euler's transformation),
+%       the laws of the Julia tests and further laws of each kind.
 %   And for every law: the guard hands values on to the old engines for the
 %   same laws as in Julia (info.nhanded > 0 where Julia's count is).
 %   Groups 7, 10 and 11 are left out with PAR_TEST(true).
@@ -317,7 +327,8 @@ switch func
         elseif id <= 36, g = '3. fixed start, |c g0| 24 to 91';
         elseif id <= 46, g = '4. a vector c, regimes';
         elseif id <= 87, g = '5. above the unit root';
-        else, g = '12. the turning side by the ray';
+        elseif id <= 131, g = '12. the turning side by the ray';
+        else, g = '13. the fixes after the turning side';
         end
     case {'lcdf','lpdf','licdf'}, g = '6. case strings';
     case 'psi', g = '7. Psi';
@@ -375,6 +386,7 @@ df = numel(tok) > 2 && strcmp(tok(end-1:end),'df');
 if df, tok = tok(1:end-2); end
 if tok(1) == 't', D = dfdet_trend(str2double(tok(2:end)));
 elseif tok(1) == 'p', D = dfdet_perron(tok(2),str2double(strsplit(tok(3:end),',')));
+elseif strcmp(tok,'d1r'), D = dfdet_determ([0 1],{[1; 1]},'1+r');     % (d(r) = 1 + r, one regressor)
 else, error('par_test: unknown design %s.',tok);
 end
 if df, D = dfdet_detrend_first(D); end

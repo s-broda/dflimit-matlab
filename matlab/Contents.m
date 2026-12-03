@@ -297,7 +297,8 @@
 %                   timings behind the choice of engine (engine_table_matlab.m, engine_table_matlab.txt); the
 %                   reference values of par_test (par_ref.jl, par_ref.txt) and the timings of the formula
 %                   along parabolas against the old route (par_timing.m, par_timing.txt) and of its turning side
-%                   against the windowed split of the first port (turn_timing.m, turn_timing.txt)
+%                   against the windowed split of the first port (turn_timing.m, turn_timing.txt), and of the laws
+%                   that were handed to the old engines before (open_timing.m, open_timing.txt)
 %
 % Reproduction of the companion paper: not part of this package.  Its replication
 % package has the scripts that recompute its tables, the numbers it quotes and

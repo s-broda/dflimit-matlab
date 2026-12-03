@@ -11,14 +11,17 @@
 #     brk <id> <sg> | <L_b>                 the break of the table on the turning side sg (turnbreak)
 #
 # <design> a token: t-1 .. t3 the polynomial trends (trend(p)), pA0.62, pC0.37, pC0.25,0.6 Perron's models
-# (perron(:A, 0.62), ...), and with the suffix df the statistic that detrends first (detrend_first); <c> one number or
+# (perron(:A, 0.62), ...), d1r the one regressor d(r) = 1 + r, and with the suffix df the statistic that detrends first (detrend_first); <c> one number or
 # numbers separated by commas (a vector c, with vol); <options> key=value pairs separated by commas, "-" for none, the
 # values in full precision, vol=b1;b2/w1;w2;w3 (volpath(breaks, omega), the omega before their scaling).  The cases
 # are those of dev/parabola_src/verify5.jl (2), dev/parabola/verify3.jl (both sections) and verify4.jl (the vector c,
 # above the unit root up to 12), the six classical case strings at c = 0, -5, -20, -80, a few Psi tables, and the
 # refusals; and (9) the turning side by the ray split (the cases of the testset "the turning side: the ray split against
 # the windowed split" of test/parabola.jl, the two "above the unit root with c0 > c", eleven further laws,
-# a law whose table the guard hands on), (10) S, A and the break of sixteen turning laws.  Run from
+# a law whose table the guard hands on), (10) S, A and the break of sixteen turning laws, (11) the four fixes that
+# followed (the monotone side above the unit root with c0 < c, a fixed start with a large |c g0|, near x* far below the
+# unit root, A turning along its tail in y with a fixed start far below the unit root: the laws of their tests in
+# test/parabola.jl and further laws of each kind).  Run from
 # the repository root as
 #
 #     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl matlab/validation/par_ref.jl
@@ -39,6 +42,8 @@ function design(tok::String)
     elseif startswith(t, "p")
         l = parse.(Float64, split(t[3:end], ","))
         perron(Symbol(t[2:2]), length(l) == 1 ? l[1] : l)
+    elseif t == "d1r"                                  # (d(r) = 1 + r, one regressor)
+        DFLimit.DFDet.Determ([0.0, 1.0], [reshape([1.0, 1.0], 2, 1)], "1+r")
     else
         error("design token $tok")
     end
@@ -299,6 +304,50 @@ for (tok, c, kw) in I16
     println(io, "psi $id $sg | ", fv(LT), " | ", fv(vals))
     println(io, "brk $id $sg | ", fm(lb))
     flush(io)
+end
+flush(io)
+# (11) the four fixes that followed the turning side (group 13 of par_test).  PS9 the nine probabilities of the checks
+const PS9 = [1e-3, 0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99, 0.999]
+function qvalues(tok, c, kw, ps)
+    Q = DP.parab2(design(tok), c; jkw(kw)...)
+    xs = [DP.pquantile(Q, p) for p in PS9]
+    values(law(tok, c, kw), tok, c, kw, xs; ps)
+end
+function xvalues(tok, c, kw, es; ps = Float64[])
+    Q = DP.parab2(design(tok), c; jkw(kw)...); xst = -2 * sqrt(Q.lam * kw.c0)
+    values(law(tok, c, kw), tok, c, kw, xst .* (1 .+ es); ps)
+end
+# (a) the monotone side above the unit root with c0 = c - 1 (the peak's root factored out of the interpolated
+# coefficients): the laws of the test, and nine more
+for (tok, c, c0) in (("t-1", 10.0, 9.0), ("t0", 12.0, 11.0), ("t1", 10.0, 9.0), ("t-1", 10.5, 9.6), ("t0", 11.3, 10.1), ("t1", 12.0, 11.2),
+                     ("t1", 9.5, 8.5), ("t2", 11.0, 10.0), ("pC0.4", 10.0, 9.2), ("t0", 12.0, 11.9), ("t0", 11.0, 0.0), ("t1", 8.0, 7.9))
+    qvalues(tok, c, c0 == 0 ? (;) : (; c0), [0.01, 0.05, 0.5])
+end
+# (b) a fixed start with |c g0| from 50 to 120 (the noncentral phase rate unwrapped; the extrapolation near z = 0 within
+# the start's scale): the laws of the test, d(r) = 1 + r at c = 0, g0 = 1, and eight more
+for (tok, c, kw) in (("t0", -80.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0)), ("t0", -80.0, (; start = :fixed, gamma0 = 1.0, c0 = -2.0)),
+                     ("t1", -40.0, (; start = :fixed, gamma0 = 3.0)), ("t-1", -100.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0)),
+                     ("t-1", -30.0, (; start = :fixed, gamma0 = 3.0)), ("t0", -45.0, (; start = :fixed, gamma0 = 2.0)),
+                     ("t1", -28.0, (; start = :fixed, gamma0 = 3.5)), ("t1", -40.0, (; start = :fixed, gamma0 = 2.5, c0 = -3.0)),
+                     ("t1", -40.0, (; start = :fixed, gamma0 = 2.5, c0 = 4.0)), ("t0", -25.0, (; start = :fixed, gamma0 = -4.0)),
+                     ("t0", -25.0, (; start = :fixed, gamma0 = 2.0)), ("t2", -35.0, (; start = :fixed, gamma0 = 3.0, c0 = 1.5)))
+    qvalues(tok, c, kw, [0.01, 0.5, 0.99])
+end
+let kw = (; start = :fixed, gamma0 = 1.0)
+    values(law("d1r", 0.0, kw), "d1r", 0.0, kw, [-2.0, -1.0, 0.5, 2.0]; ps = [0.05, 0.5])
+end
+# (c) near x* far below the unit root (A integrated on the table's leaves): the laws of the test at x* (1 + e), and seven
+# more at x* (1 +- 3e-2), (1 +- 1e-2), (1 +- 1e-4)
+E5 = [-1e-2, -1e-5, 0.0, 1e-5, 1e-2]; E6 = [3e-2, 1e-2, 1e-4, -1e-4, -1e-2, -3e-2]
+xvalues("t-1", -80.0, (; c0 = 2.0), E5); xvalues("t1", -100.0, (; c0 = 6.0), E5)
+for (tok, c, kw) in (("t-1", -70.0, (; c0 = 3.0)), ("t0", -90.0, (; c0 = 1.0)), ("t1", -50.0, (; c0 = 4.0)), ("t2", -60.0, (; c0 = 2.5)),
+                     ("t-1", -100.0, (; c0 = 5.5)), ("t0", -40.0, (; start = :stationary, c0 = 2.0)), ("t-1", -15.0, (; c0 = 1.3)))
+    xvalues(tok, c, kw, E6)
+end
+# (d) a fixed start far below the unit root on the turning side (A turning along the DE tail: the rule with Euler's
+# transformation there): no deterministic terms, g0 = 2, c = -60 with c0 = 5 and 2, c = -30 with c0 = 5
+for (c, c0) in ((-60.0, 5.0), (-60.0, 2.0), (-30.0, 5.0))
+    qvalues("t-1", c, (; start = :fixed, gamma0 = 2.0, c0), [1e-3, 0.5, 0.999])
 end
 close(io)
 println("wrote ", OUT)

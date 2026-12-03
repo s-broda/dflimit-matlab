@@ -69,8 +69,8 @@ functions (the moments, the coefficient statistic, the ADFmax statistic, the reg
 envelope, the point-optimal, LM and M statistics, the seasonal statistics) are computed as before, and the sections
 below still apply to them. `opts.verified = true` adds a second evaluation by the old checked engines and warns
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
-case. And where the table of a law is not resolved (some fixed starts with a large |c g0|, and above the unit root
-with c0 just below c at positive arguments, from c = 10), the value is taken from those engines with the warning
+case. And where the table of a law is not resolved (the kind known: a fixed start of g0 = 3 with c0 not zero
+from |c g0| = 180, on the side on which the parabola turns), the value is taken from those engines with the warning
 `dfdet:parabola`, which names the case. Above c = 12 the functions stop with an error: the transform is not resolved in
 double precision there. With a fixed start (g0 not zero) they stop above c = 3: there the
 table is left unresolved for a start of order one (at c = 4 from g0 = 1 with a linear trend, at c = 5 from g0 = 1 with
@@ -83,8 +83,8 @@ their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATL
 of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
 (the largest difference is in a law whose values come from the old engines).
 
-The tests: `matlab/par_test.m` (514 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (199 cases,
-7,417 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
+The tests: `matlab/par_test.m` (615 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (239 cases,
+8,041 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
 set that none of them contains in `matlab/validation/held/`.
 
 ## Two engines

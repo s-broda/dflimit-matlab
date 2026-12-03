@@ -393,7 +393,7 @@ K.AF = 10; K.DEXT = 7;
 K.XW = extweights(K,1,K.DEXT); K.XW2 = extweights(K,2,K.DEXT);
 K.BARYG = zeros(1,NG);
 for g = 1:NG, K.BARYG(g) = 1/prod(K.GX(g) - K.GX([1:g-1, g+1:NG])); end
-K.PKW = [1 6]; K.PKD = 16; K.RESMAX = 0.5; K.ZSF = 5e-3; K.FPF = 0.25; K.KG = 40; K.NTAU = 20;
+K.PKW = [1 6]; K.PKWM = 0.25; K.PKDOM = 0.25; K.PKD = 16; K.RESMAX = 0.5; K.ZSF = 5e-3; K.FPF = 0.25; K.KG = 40; K.NTAU = 20;
 K.CP2MAX = 12;
 K.TFP = true; K.TFPZ = 0.5; K.TFPH = 1;
 % (the turning side by the ray at the turn, psid_ray of DFPar.jl: the turn's step in z at most TZSTEP grid panels, its
@@ -414,7 +414,7 @@ K.TTOL = 2e-12; K.TTOLD = 3e-11;
 K.NHALF = 64; K.MUS = 0.05; K.LA1 = 24;
 % (the rules in y of the turning side: at most NHMAX half periods, NGC2 points on the chirp's half periods merged into S's
 % rule, YBPAR the (osub, nfh, ngyf) of the base rules YNS; the tails by the DE rule of Ooura and Mori, h = 1/8)
-K.NHMAX = 512; K.NGC2 = 12; K.YBPAR = [1 0 10; 2 2 16; 3 6 24; 4 10 40];
+K.NHMAX = 512; K.NGC2 = 12; K.ADEPH = 0.5; K.YBPAR = [1 0 10; 2 2 16; 3 6 24; 4 10 40];
 [K.DExc,K.DEwc,K.DExs,K.DEws] = derule(0.125);
 [K.GA8x,K.GA8w] = gauss(8);
 K.QG = 0.2; K.NGAP = 16; K.UNRESMAX = 5e-9;
@@ -598,7 +598,50 @@ Q.zm = sqrt(G.taum);
 Q.neng = 0;
 Q.cmin = min(c(:))*max(1,g02);
 Q.fixed = fixed;
+[Q.pkY,Q.pkR,Q.pkok] = peakroots(K,G.C,G.z,G.r,isempty(VM) && isscalar(c) && c > 0);
 Q.key = '';
+end
+
+function [Y,R,ok] = peakroots(K,C,zs,r,on)
+% the peak's root at every node of the grid (laws with the peak above the unit root, c > 0; otherwise empty): the root
+% s_1 = 1/mu_1 of P(s) of least modulus (Newton from -C_1/C_2 until |ds| <= 1e-12 |s|, then one step more), as z^2 mu_1
+% (Y), and the coefficients of R(s) = P(s)/(1 - mu_1 s) (deflated from the top, where the division by the large mu_1 is
+% stable); a panel is ok where Newton settles and mu_1 dominates the other roots at its 16 nodes (Fujiwara's bound on them,
+% 2 max_m |R_{m+1}|^(1/m) <= PKDOM |mu_1|; else the root found may change from node to node: a break at c = 2 has four
+% roots of one size).  P is near zero at the peak, 1e-4 of its terms at c = 10, and one root behaves like c/t (a double
+% pole of C_2 at z = 0), so P's coefficients interpolated in z (to 5e-11 relative) left P off by 1e-7; z^2 mu_1 and R's
+% coefficients interpolate to 1e-14 (peakroots of DFLimit.jl, src/DFPar.jl; BARYGATHER)
+NG = K.NG; n = numel(zs); np = floor(n/NG);
+if ~(on && r >= 1), Y = complex(zeros(1,0)); R = complex(zeros(0,0)); ok = false(1,0); return, end
+s = -C(1,:)./C(2,:); good = false(1,n); act = true(1,n);
+for it = 1:40                                        % (Newton at all nodes together, each to its own end)
+    k = find(act); if isempty(k), break, end
+    ds = nstep(C(:,k),r,s(k)); s(k) = s(k) - ds;
+    bad = ~isfinite(s(k)); act(k(bad)) = false;
+    cv = ~bad & abs(ds) <= 1e-12*abs(s(k));
+    kc = k(cv);
+    if ~isempty(kc)
+        s(kc) = s(kc) - nstep(C(:,kc),r,s(kc)); good(kc) = isfinite(s(kc)); act(kc) = false;
+    end
+end
+ok = true(1,np); pnode = floor((0:n-1)/NG) + 1;
+ok(pnode(~good)) = false;
+mu = 1./s; Y = zs.^2.*mu; Y(~good) = 0;
+R = complex(zeros(r,n));
+R(r,:) = -C(r+1,:)./mu;
+for m = r:-1:2, R(m-1,:) = (R(m,:) - C(m,:))./mu; end
+B = zeros(1,n);
+for m = 1:r-1, B = max(B,abs(R(m+1,:)).^(1/m)); end
+dom = 2*B <= K.PKDOM*abs(mu);
+ok(pnode(good & ~dom)) = false;
+R(:,~good) = 0;
+end
+
+function ds = nstep(C,r,s)
+% the Newton step P(s)/P'(s) for the polynomials of the columns of C
+Pv = C(r+1,:); Pd = complex(zeros(size(s)));
+for m = r:-1:1, Pd = Pd.*s + Pv; Pv = Pv.*s + C(m,:); end
+ds = Pv./Pd;
 end
 
 function G = grid2(K,Mo,cc,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub)
@@ -774,11 +817,12 @@ if a > 0, R = min(R,a/(2*sqrt(om))); end
 end
 
 
-function [V,Pd,iP,Nv,Nd,Rq] = vcore(Q,U,E,C,N,sig,st,prev0,der)
+function [V,Pd,iP,Nv,Nd,Rq,Xi] = vcore(Q,U,E,C,N,sig,st,prev0,der)
 % the integrand phi along a sequence of nodes (u = U, in column order): E P(s)^{-1/2} [exp(g0^2 s N(s)/P(s))],
 % s = i sigma u, P^{-1/2} continued along the nodes of a chain from the value prev0(j) at the start of chain j (st marks
 % the first node of each chain; Rq the branch chosen at each node); conjugated where sigma < 0 (the caller conjugates
-% its derivative terms); sig a scalar or one value a node
+% its derivative terms); sig a scalar or one value a node.  Xi (a fixed start) the noncentral phase sigma Im(g0^2 s N/P)
+% at each node, in the shape of U, for UNALIAS
 r = Q.r; sz = size(U); U = U(:).'; n = numel(U);
 if isscalar(sig), sig = repmat(sig,1,n); else, sig = sig(:).'; end
 s = 1i*sig.*U;
@@ -800,22 +844,37 @@ for k = 1:n
 end
 Rq = Rq.*sgn;
 V = E(:).'.*Rq;
-Nv = []; Nd = [];
+Nv = []; Nd = []; Xi = [];
 if Q.fixed
     Nv = N(r,:); Nd = complex(zeros(1,n));
     for m = r-1:-1:1
         if der, Nd = Nd.*s + Nv; end
         Nv = Nv.*s + N(m,:);
     end
-    V = V.*exp(Q.g02*s.*Nv.*iP);
+    X = Q.g02*s.*Nv.*iP;
+    V = V.*exp(X);
+    if nargout > 6, Xi = reshape(sig.*imag(X),sz); end
 end
 ng = sig < 0;
 V(ng) = conj(V(ng));
 V = reshape(V,sz);
 end
 
-function [E,C,N] = barygather(K,Q,z,p)
-% the data at the points z (a row) of the grid panels p (one a point): the degree-15 interpolation from the panel's nodes
+function a = unalias(v1,v2,x1,x2)
+% angle(v2./v1), moved by whole turns to the nearest of x2 - x1, the change of the fixed start's noncentral phase
+% Im(g0^2 s N/P) (sign as v), which is known without wrapping: between the two middle nodes of a panel it can exceed pi
+% (an intercept at c = -80, g0 = 1, c0 = 2 at log|om| = -8.2: 13 radians a unit of z at z = 27, a panel 2.6 wide), and
+% the phase rate taken from the wrapped angle then put the panel's Filon rule off (Psi by 1.3e-6).  Where the angle is
+% not wrapped it is returned as it is (unalias of DFLimit.jl, src/DFPar.jl)
+a = angle(v2./v1);
+a = a - 2*pi*round((a - (x2 - x1))/(2*pi));
+end
+
+function [E,C,N] = barygather(K,Q,z,p,pk)
+% the data at the points z (a row) of the grid panels p (one a point): the degree-15 interpolation from the panel's nodes;
+% with pk (about the peak above the unit root on the monotone side, in a panel where its root dominates: PEAKROOTS) the
+% coefficients of P through that root, P = (1 - mu_1 s) R(s), with z^2 mu_1 and R's coefficients interpolated in place of
+% P's (at a point that is a node of the panel, P's own)
 NG = K.NG; edges = Q.edges; r = Q.r;
 z = z(:); p = p(:); n = numel(z);
 lo = edges(p).'; hi = edges(p+1).';
@@ -829,6 +888,18 @@ le = sum(W.*Q.LE(J),2).';
 E = exp(le)./z.';
 C = complex(zeros(r+1,n));
 for m = 1:r+1, Cm = Q.C(m,:); C(m,:) = sum(W.*Cm(J),2).'; end
+if nargin > 4 && pk
+    k = true(n,1); k(hr) = false; k = find(k).';
+    if ~isempty(k)
+        Wk = W(k,:); Jk = J(k,:);
+        mu = (sum(Wk.*Q.pkY(Jk),2)./(z(k).*z(k))).';
+        Ck = complex(zeros(r+1,numel(k)));
+        for m = 1:r, Rm = Q.pkR(m,:); Ck(m,:) = sum(Wk.*Rm(Jk),2).'; end
+        Ck(r+1,:) = -mu.*Ck(r,:);
+        for m = r:-1:2, Ck(m,:) = Ck(m,:) - mu.*Ck(m-1,:); end
+        C(:,k) = Ck;
+    end
+end
 N = complex(zeros(size(Q.N,1),n));
 if Q.fixed
     for m = 1:r, Nm = Q.N(m,:); N(m,:) = sum(W.*Nm(J),2).'; end
@@ -861,7 +932,8 @@ end
 
 function [Z,E,C,N] = gatherp(K,Q,src,pid,lo,hi)
 % the nodes and the data of a list of panels: src 0 the grid panel pid, 1 the first-panel rule of slot pid ([0, e]), 2 a
-% sub-panel [lo, hi] of the grid panel pid, its data interpolated from the panel's nodes
+% sub-panel [lo, hi] of the grid panel pid, its data interpolated from the panel's nodes, 3 the same through the peak's
+% root (BARYGATHER)
 NG = K.NG; P = numel(src);
 Z = zeros(NG,P); E = complex(zeros(NG,P)); C = complex(zeros(Q.r+1,NG*P)); N = complex(zeros(size(Q.N,1),NG*P));
 cols = @(k) reshape((k(:).' - 1)*NG + (1:NG)',1,[]);
@@ -875,11 +947,13 @@ if ~isempty(k)
     j = cols(pid(k)); Z(:,k) = reshape(Q.fz(j),NG,[]); E(:,k) = reshape(Q.fE(j),NG,[]);
     C(:,cols(k)) = Q.fC(:,j); if Q.fixed, N(:,cols(k)) = Q.fN(:,j); end
 end
-k = find(src == 2);
-if ~isempty(k)
-    Zs = (lo(k) + hi(k))/2 + (hi(k) - lo(k))/2.*K.GX;
-    [Es,Cs,Ns] = barygather(K,Q,Zs(:).',repelem(pid(k),NG));
-    Z(:,k) = Zs; E(:,k) = reshape(Es,NG,[]); C(:,cols(k)) = Cs; if Q.fixed, N(:,cols(k)) = Ns; end
+for sk = [2 3]                                       % (3: through the peak's root, BARYGATHER)
+    k = find(src == sk);
+    if ~isempty(k)
+        Zs = (lo(k) + hi(k))/2 + (hi(k) - lo(k))/2.*K.GX;
+        [Es,Cs,Ns] = barygather(K,Q,Zs(:).',repelem(pid(k),NG),sk == 3);
+        Z(:,k) = Zs; E(:,k) = reshape(Es,NG,[]); C(:,cols(k)) = Cs; if Q.fixed, N(:,cols(k)) = Ns; end
+    end
 end
 E = reshape(E,1,[]);
 end
@@ -966,6 +1040,14 @@ ext = false;
 if pf > 0, pstart = pf + 1; else, pstart = 1; end
 if pf == 0                                           % (no such edge: the extrapolation from the octave below z_s)
     zs = K.ZSF*Rf;
+    % (a fixed start: also within the scale of its noncentral factor, exp(-i kappa g0^2 u) exp(g0^2 s N/P), about
+    % exp(i nu u) near u = 0 with nu <= kappa g0^2 + g0^2 |N_1| (lam - 1/2 = kappa g0^2), which the radius (from the roots
+    % mu_k) does not see: at |c g0| >= 80 nu is 60 to 250 times mumax, and the fit of the octave was off by up to 2.5e-7,
+    % jumping where z_s passed an octave)
+    if Q.g02 ~= 0
+        nu = (Q.lam - 0.5) + Q.g02*abs(Q.N(1,1));
+        if nu > Q.mumax, zs = min(zs,K.ZSF*sqrt(om/nu^2 + a/nu)); end
+    end
     pstart = 1;
     while pstart + 2*gs <= np && edges(pstart+2*gs) <= zs && edges(pstart+2*gs) < 1, pstart = pstart + gs; end
     ext = pstart >= 2;
@@ -986,7 +1068,11 @@ inref = ext & ps < pstart + gs;
 dist = zeros(size(ps)); dist(zc < plo) = plo(zc < plo) - zc; dist(zc > phi) = zc - phi(zc > phi);
 rt = sqrt(a*a + om*(plo + phi).^2);
 bigres = a > 0 & Q.lam*2*a*a./rt.^3.*hh.*hh/2 > K.RESMAX;
-peak = zc > 0 & dzc < (phi - plo)/K.PKW(1) & dist < K.PKW(2)*(phi - plo);
+% (in the panels where the peak's root dominates, PEAKROOTS, also a peak up to 1/PKWM panels wide: left to a panel's 16
+% points, a peak about one panel wide put Psi off by 3.5e-10 and dPsi/dL by 1e-8 at no deterministic terms, c = 10,
+% c0 = 9)
+pko = false(size(ps)); if ~isempty(Q.pkok), pko = Q.pkok(ps); end
+peak = zc > 0 & dist < K.PKW(2)*(phi - plo) & (dzc < (phi - plo)/K.PKW(1) | (pko & dzc < (phi - plo)/K.PKWM));
 spl = ~inref & (peak | bigres);
 % (the panels by a key: the first panel 0, grid panel p at p, its sub-panels at p + (k - 1)/m)
 keep = ~spl;
@@ -999,7 +1085,8 @@ for i = find(spl)
     if peak(i), zcp = zc; else, zcp = -1; end
     ee = splitedges(K,Q,edges(p),edges(p+1),zcp,dzc,0,a,om,a > 0);
     m = numel(ee) - 1;
-    src = [src 2*ones(1,m)]; pid = [pid p*ones(1,m)]; lo = [lo ee(1:m)]; hi = [hi ee(2:m+1)]; %#ok<AGROW>
+    sk = 2; if peak(i) && pko(i), sk = 3; end         % (about the peak in a panel where its root dominates: through the root)
+    src = [src sk*ones(1,m)]; pid = [pid p*ones(1,m)]; lo = [lo ee(1:m)]; hi = [hi ee(2:m+1)]; %#ok<AGROW>
     ir = [ir false(1,m)]; xo = [xo zeros(1,m)]; key = [key p + (0:m-1)/m]; %#ok<AGROW>
 end
 if any(spl), [~,o] = sort(key); src = src(o); pid = pid(o); lo = lo(o); hi = hi(o); ir = ir(o); xo = xo(o); end
@@ -1024,7 +1111,7 @@ else
 end
 upm = um.*gm./mid;
 sub = hi <= 1;
-[V,Pd,iP,Nv,Nd] = vcore(Q,U,E,C,N,sg,st(:).',ones(1,nnz(st)),true);
+[V,Pd,iP,Nv,Nd,~,Xi] = vcore(Q,U,E,C,N,sg,st(:).',ones(1,nnz(st)),true);
 s = 1i*sg*U(:).';
 dl = -0.5*Pd.*iP;
 if fixed
@@ -1036,7 +1123,7 @@ dlu = reshape(dlu,NG,np);
 F = V.*Gw;
 Dd = V.*(Gw.*(-1i*lam + dlu).*DU + DG);
 if fixed
-    dph = angle(V(h8+1,:)./V(h8,:))./(Z(h8+1,:) - Z(h8,:));
+    dph = unalias(V(h8,:),V(h8+1,:),Xi(h8,:),Xi(h8+1,:))./(Z(h8+1,:) - Z(h8,:));
 else
     dph = zeros(1,np);
 end
@@ -1155,20 +1242,22 @@ for g = 1:4
     if g == 4, sig(jj) = sg; else, sig(jj) = -sg; end
 end
 stn = false(NG,pos); stn(1,st) = true;
-[V,~,~,~,~,Rq] = vcore(Q,U,E,C,N,repelem(sig,NG),stn(:).',pv,false);
+[V,~,~,~,~,Rq,Xi] = vcore(Q,U,E,C,N,repelem(sig,NG),stn(:).',pv,false);
 Rq = reshape(Rq,NG,pos);
 S = [PP.S0]; A = complex(zeros(1,nL)); eref = [PP.eref];
 for g = [1 3 4]
     if isempty(G{g}.lo), continue, end
     jj = find(ord(1,:) == g); [~,o] = sort(ord(2,jj)); Vg = V(:,jj(o));
-    [pg,te] = sumR(K,Q,kinds(g),G{g},Vg,ct);
+    Xg = []; if Q.fixed, Xg = Xi(:,jj(o)); end
+    [pg,te] = sumR(K,Q,kinds(g),G{g},Vg,ct,Xg);
     w = accum(G{g}.lid,pg,nL) + eref/4.*accum(G{g}.lid,te,nL);
     if g == 1, S = S + w; else, A = A + w; end
 end
 Rh = complex(ones(1,nL));                            % (the branch at the turn's middle, from its S side)
 if ~isempty(G{2}.lo)
     jj = find(ord(1,:) == 2); [~,o] = sort(ord(2,jj)); jT = jj(o); Vg = V(:,jT);
-    pT = sumTR(K,Q,G{2},Vg,ct);
+    Xg = []; if Q.fixed, Xg = Xi(:,jT); end
+    pT = sumTR(K,Q,G{2},Vg,ct,Xg);
     S = S + accum(lidT(~toA),pT(~toA),nL); A = A + accum(lidT(toA),pT(toA),nL);
     toff = cumsum([0 nT(1:end-1)]); rhp = [PP.rhp];
     ih = find(rhp > 0); Rh(ih) = Rq(NG,jT(toff(ih) + rhp(ih)));
@@ -1358,7 +1447,7 @@ end
 T = T(:,1:n);
 end
 
-function [pv,te] = sumR(K,Q,kind,G,V,ct)
+function [pv,te] = sumR(K,Q,kind,G,V,ct,Xi)
 % the grid panels of a turning stretch (pansumR of DFPar.jl), om one value a panel: all to S (kind 1, with the -1 of the
 % regularisation) or all to A (kinds 2, 3, demodulated: the phase -lam (u - u*), no regularisation); te the extrapolation
 % sums of the reference panels
@@ -1370,7 +1459,7 @@ if kind == 2, upm = -um.*gm./mid; else, upm = um.*gm./mid; end
 toS = kind == 1;
 if ~toS, D2 = udiff(kind,Z,ct,om); dm = udiff(kind,mid,ct,om); end
 F = V.*GB;
-if Q.fixed, dph = angle(V(h8+1,:)./V(h8,:))./(Z(h8+1,:) - Z(h8,:)); dph(~isfinite(dph)) = 0; else, dph = zeros(1,nb); end
+if Q.fixed, dph = unalias(V(h8,:),V(h8+1,:),Xi(h8,:),Xi(h8+1,:))./(Z(h8+1,:) - Z(h8,:)); dph(~isfinite(dph)) = 0; else, dph = zeros(1,nb); end
 th = -lam*upm + dph;
 aa = th.*hh;
 comb = abs(aa) < K.AF | lo == 0 | G.ir;
@@ -1404,7 +1493,7 @@ if any(fl)
 end
 end
 
-function p = sumTR(K,Q,G,V,ct)
+function p = sumTR(K,Q,G,V,ct,Xi)
 % the panels of the turn (thetasum2 and thetasumR of DFPar.jl), om one value a panel: theta below pi/2 to S (with the
 % regularisation: the first panel at theta = 0 by the Gauss rule, (phi - 1) cot(th/2); else -2 log(sin(t1/2)/sin(t0/2))),
 % above to A (demodulated: the phase -lam (u - u*), u - u* = -u* cos^2(th/2)); du/u = cot(th/2) dth
@@ -1414,7 +1503,7 @@ um = ct./(2*om); us = ct./om;
 cth = cot(TH/2);
 F = V.*cth;
 dr = G.dir; if any(dr), F(:,dr) = V(:,dr).*G.Z(:,dr).*cth(:,dr); end      % (thetasumR: v z cot(th/2); thetasum2: (E z) ... cot)
-if Q.fixed, dph = angle(V(h8+1,:)./V(h8,:))./(hh*(GX(h8+1) - GX(h8))); dph(~isfinite(dph)) = 0; else, dph = zeros(1,np); end
+if Q.fixed, dph = unalias(V(h8,:),V(h8+1,:),Xi(h8,:),Xi(h8+1,:))./(hh*(GX(h8+1) - GX(h8))); dph(~isfinite(dph)) = 0; else, dph = zeros(1,np); end
 th_r = -lam*um.*sin(mid) + dph;
 aa = th_r.*hh;
 umid = um.*(1 - cos(mid)); dmid = -us.*sin((pi - mid)/2).^2;
@@ -2034,8 +2123,8 @@ end
 
 function J = yrawA_near2(K,T,lq,mu,der,Y)
 % J_A = 2 int_0^inf exp(i mu y^2) A(lq - 2 log y) dy near x* (|mu| < MUS), where A has no chirp and is zero below the
-% break's image y_b: the rule Y from y_b to its first edge Y_h >= max(y_b, sqrt pi), then Gauss in L (8 points, panels of
-% width <= 1) down to x = y^2 = X_1 = max(Y_h^2, pi/|mu|) (there mu x < pi: the kernel is slow), then the DE tail in
+% break's image y_b: the rule Y from y_b to its first edge Y_h >= max(y_b, sqrt pi), then Gauss in L on the table's leaves
+% (ALEAVES) down to x = y^2 = X_1 = max(Y_h^2, pi/|mu|) (there mu x < pi: the kernel is slow), then the DE tail in
 % x' = |mu| x (dropped for |mu| < 1e-14, where it is below 1e-20)
 yb = exp((lq - T.lb)/2);
 ph = min(max(ssfirst(Y.edges,max(yb*(1 + 1e-12),sqrt(pi)*(1 - 1e-12))) - 1,1),numel(Y.yend));
@@ -2050,16 +2139,42 @@ end
 J = 2*sum(c);
 Xh = Y.edges(ph+1)^2; amu = abs(mu); X1 = max(Xh,pi/max(amu,1e-14));
 Lhi = lq - log(Xh); Llo = lq - log(X1);
-if Llo < Lhi                                         % (2 int e^{i mu y^2} A dy = int y e^{i mu y^2} A dL, y = e^{(lq - L)/2})
-    npl = ceil(Lhi - Llo); h = (Lhi - Llo)/npl;
-    Lm = Llo + h*((1:npl) - 0.5 + K.GA8x/2);         % 8 x npl
-    y2 = exp(lq - Lm);
-    s = sum(sum(K.GA8w.*cisx(mu*y2).*sqrt(y2).*lookupA(K,T,Lm,der)));
-    J = J + h/2*s;
-end
+% (2 int e^{i mu y^2} A dy = int y e^{i mu y^2} A dL, y = e^{(lq - L)/2})
+if Llo < Lhi, J = J + aleaves(K,T,lq,mu,der,Llo,min(Lhi,T.lb)); end
 if amu >= 1e-14
     if mu >= 0, sm = 1; else, sm = -1; end
     J = J + ytail(K,T,lq + log(amu),sm,der,true,amu*X1)/sqrt(amu);
+end
+end
+
+function v = aleaves(K,T,lq,mu,der,La,Lb0)
+% int_{La}^{Lb0} y e^{i mu y^2} A(L) dL, y = e^{(lq - L)/2}, by Gauss on the turning table's leaves, A's scale in L at the
+% law: the table resolves A, and a leaf's fit of n points is a polynomial of degree n - 1.  Each leaf within [La, Lb0] is
+% cut into pieces no wider than 1 (the weight's scale) with (n + 1)/2 + 3 points (8, 12, 20); the unbuilt cells (A = 0)
+% are skipped; above the table (L >= LTOP) panels of width <= 1 with 8 points.  (Panels of width 1 with 8 points did not
+% resolve A where it rises steeply in L: no deterministic terms at c = -80, c0 = 2, by e^11 a unit of L just below the
+% break, F off by 5e-9 and f by 3e-7 near x*; aleaves of DFLimit.jl, src/DFPar.jl)
+L0 = max(La,K.LG0); Lb = min(Lb0,K.LTOP); v = complex(0);
+if Lb0 > K.LTOP
+    Lt = max(La,K.LTOP); npl = ceil(Lb0 - Lt); h = (Lb0 - Lt)/npl;
+    Lm = Lt + h*((1:npl) - 0.5 + K.GA8x/2); y2 = exp(lq - Lm);
+    v = v + h/2*sum(sum(K.GA8w.*cisx(mu*y2).*sqrt(y2).*lookupA(K,T,Lm,der)));
+end
+Ln = cell(1,0); Wn = cell(1,0);                      % (the nodes and weights of all leaves, then one look-up)
+while L0 < Lb
+    c = floor((L0 - K.LG0)/K.WF) + 1;
+    lf = T.map(c);
+    if lf == 0, L0 = K.LG0 + c*K.WF; continue, end   % (an unbuilt cell: A = 0, see YPLAN)
+    L1 = min(T.lo(lf) + T.w(lf),Lb);
+    if L1 <= L0, L0 = K.LG0 + c*K.WF; continue, end
+    n = (T.mt(lf) - 1)/K.MTF + 1; [gx,gw] = gauss((n + 1)/2 + 3);
+    npl = max(1,ceil((L1 - L0) - 1e-12)); h = (L1 - L0)/npl;
+    Ln{end+1} = reshape(L0 + h*((1:npl) - 0.5 + gx/2),[],1); Wn{end+1} = repmat(h/2*gw,npl,1); %#ok<AGROW>
+    L0 = L1;
+end
+if ~isempty(Ln)
+    Lm = vertcat(Ln{:}); y2 = exp(lq - Lm);
+    v = v + sum(vertcat(Wn{:}).*cisx(mu*y2).*sqrt(y2).*lookupA(K,T,Lm,der));
 end
 end
 
@@ -2096,6 +2211,18 @@ Y = yrule(Q); YS = Y; mode = 0; mu = 0; lqe = 0;
 lo = lq - Y.ylog(end) - 1e-9; hi = lq - 2*log(Y.eps);
 end
 
+function tf = aosc(K,T,lqe,Y,ybe)
+% does A turn along the DE tail of its rule in y (from x0 = Y_h^2, YHEADTAIL) by more than ADEPH a unit of x?  The rule of
+% Ooura and Mori for int f e^{i s x} dx assumes f smooth on the scale of the period; with a fixed start far below the unit
+% root A keeps a phase of about one radian a unit of x there (no deterministic terms, g0 = 2, c = -60, c0 = 5: F off by up
+% to 2.2e-5, the density right), and the rule with Euler's transformation is taken instead.  (A below 1e-14 there: no
+% matter.)  (aosc of DFLimit.jl, src/DFPar.jl)
+ph = min(max(ssfirst(Y.edges,max(ybe*(1 + 1e-12),sqrt(pi)*(1 - 1e-12))) - 1,1),numel(Y.yend));
+x0 = Y.edges(ph+1)^2;
+a0 = lookupA(K,T,lqe - log(x0),false); a1 = lookupA(K,T,lqe - log(x0 + 0.5),false);
+tf = abs(a0) > 1e-14 && abs(a1) > 0 && abs(angle(a1/a0)) > 0.5*K.ADEPH;
+end
+
 function [v,Q] = yint(Q,q,sg,der)
 % the integral over y, as Im(e^{-i sg pi/4} ...)/pi^1.5; on the turning side the chirp term with the kernel exp(i mu y^2),
 % mu = sg - 4 lam ct/q^2, by the same rule in y' = sqrt|mu| y, times |mu|^{-1/2}: the head by the rule (the panel that
@@ -2114,8 +2241,12 @@ switch mode
     otherwise
         yb = exp((lq - T.lb)/2); ybe = exp((lqe - T.lb)/2);
         if mu >= 0, se = 1; else, se = -1; end
+        % (A's tail by the DE rule unless A turns along it, AOSC: then the rule with Euler's transformation, which reads A
+        % further down in L)
+        ade = ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe);
+        if ~ade, T = ensure(Q,T,lqe - Y.ylog(end) - 1e-9,hi); Q = settab(Q,T); end
         if yb < 0.9*YS.edges(end), JS = yheadtail(K,T,lq,sg,der,false,YS,yb); else, JS = yraw(K,T,lq,sg,der,false,YS,yb); end
-        if ybe < 0.9*Y.edges(end), JA = yheadtail(K,T,lqe,se,der,true,Y,ybe); else, JA = yraw(K,T,lqe,se,der,true,Y,ybe); end
+        if ade, JA = yheadtail(K,T,lqe,se,der,true,Y,ybe); else, JA = yraw(K,T,lqe,se,der,true,Y,ybe); end
         J = JS + JA/sqrt(abs(mu));
 end
 v = imag(cisx(-sg*pi/4)*J)/pi^1.5;

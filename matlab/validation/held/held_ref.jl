@@ -1,6 +1,11 @@
+# NOTE (3 December 2026, later): held_ref.txt regenerated from DFLimit.jl (src/DFPar.jl after the four fixes that followed
+# the turning side), run as
+#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl matlab/validation/held/held_ref.jl
+# and held_output.txt is par_test on it with the native MATLAB code (LTRATIO_SWITCH('mex', false), the MEX folder off the
+# path): 134 of 135 checks pass, the one beyond 1e-9 as before (below).
 # NOTE (3 December 2026): held_ref.txt regenerated from DFLimit.jl (the side where the parabola
 # turns by the split closed by the ray from the turn; its psi lines of turning laws hold the new S and A), run as
-#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl-turn matlab/validation/held/held_ref.jl
+#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl matlab/validation/held/held_ref.jl
 # and held_output.txt is par_test on it with the native MATLAB code (LTRATIO_SWITCH('mex', false), the MEX folder off the
 # path; the C engine of the MEX file is ported separately): 134 of 135 checks pass; the one beyond 1e-9 is the quantile at
 # p = 1e-6 of an intercept, c = -0.01, stationary start (c0 = 0, the monotone side, where the port changed nothing: main's
@@ -15,7 +20,7 @@
 # The MATLAB side: par_test.m with this file's held_ref.txt in place of par_ref.txt (output: held_output.txt; the law L15,
 # intercept, c = 9, fixed start g0 = 0.5, where both programs hand on to their old engines, left out there: guard_sweep.out).
 # The reference values of the formula along parabolas for the MATLAB programs (par_test.m): the Julia package DFLimit.jl
-# on the branch parabola-src (src/DFPar.jl and the public functions dist_cdf, dist_pdf, dist_quantile, ltratio_cdf,
+# (src/DFPar.jl and the public functions dist_cdf, dist_pdf, dist_quantile, ltratio_cdf,
 # ltratio_pdf, ltratio_icdf that compute by it).  Writes par_ref.txt beside this file, one line per item:
 #
 #     law <id> <design> <c> <options>                      a law (a design with its c and options)
@@ -33,9 +38,9 @@
 # above the unit root up to 12), the six classical case strings at c = 0, -5, -20, -80, a few Psi tables, and the
 # refusals.  Run from the repository root as
 #
-#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl-parabola matlab/validation/par_ref.jl
+#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl matlab/validation/held/held_ref.jl
 #
-# (an environment with DFLimit.jl on the branch parabola-src, the worktree DFLimit.jl-parabola itself).
+# (an environment with DFLimit.jl).
 using DFLimit, Printf, Logging
 const DD = DFLimit.DFDet
 const DP = DD.DFPar
