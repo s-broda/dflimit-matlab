@@ -162,7 +162,7 @@
 %                   (c <= 3 with a fixed start)
 %   dfdet_par     - the formula along parabolas: the characteristic function of (U, V) integrated along the
 %                   parabolas w = omega u^2 - c0 u, tabulated once for a law in log|omega| (Filon panels in z,
-%                   lazy Chebyshev tables, the split on the side where the parabola turns), a value one integral
+%                   lazy Chebyshev tables, on the side where the parabola turns the split by a ray from the turn), a value one integral
 %                   of a fixed kernel in y; the checks, the cache of eight laws (dfdet_cache('clear')), verified
 %                   and the values handed to the old engines where its table is unresolved (a port of
 %                   src/DFPar.jl of DFLimit.jl)
@@ -296,7 +296,8 @@
 %                   values of dfx_test; the reference values of dfdet_test (det_ref.jl, det_ref.txt) and the
 %                   timings behind the choice of engine (engine_table_matlab.m, engine_table_matlab.txt); the
 %                   reference values of par_test (par_ref.jl, par_ref.txt) and the timings of the formula
-%                   along parabolas against the old route (par_timing.m, par_timing.txt)
+%                   along parabolas against the old route (par_timing.m, par_timing.txt) and of its turning side
+%                   against the windowed split of the first port (turn_timing.m, turn_timing.txt)
 %
 % Reproduction of the companion paper: not part of this package.  Its replication
 % package has the scripts that recompute its tables, the numbers it quotes and

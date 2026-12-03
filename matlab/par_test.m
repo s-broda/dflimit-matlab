@@ -43,7 +43,17 @@ function nfail = par_test(quick,strict)
 %       validation/step_ref.txt: the model by two sweeps at 18 and 55
 %       regimes), by the new functions at the tolerance of each line but at
 %       least 5e-10 (the old engines' values against the formula: 2.0e-10 in
-%       one density at 18 regimes, the same in Julia).
+%       one density at 18 regimes, the same in Julia);
+%   12. the side on which the parabola turns by the ray split: the cases of
+%       the Julia testset "the turning
+%       side: the ray split against the windowed split", the two above the
+%       unit root with c0 > c (no longer handed on), eleven further laws,
+%       a fixed start with |c g0| = 80 whose table
+%       the guard hands on, each with x* (1 +- 1e-3) and x* (1 +- 3%) where
+%       c0 > 0, and the break of each law's table (exact); S and A of
+%       sixteen turning laws are in group 7.
+%   And for every law: the guard hands values on to the old engines for the
+%   same laws as in Julia (info.nhanded > 0 where Julia's count is).
 %   Groups 7, 10 and 11 are left out with PAR_TEST(true).
 %   Tolerances: 1e-10 absolute for distribution functions, 1e-10 relative to
 %   max(1, |f|) for densities (2e-10 within |x| < 0.1, where the density is
@@ -69,6 +79,7 @@ wsv = warning; cl = onCleanup(@() warning(wsv));
 warning('off','dfdet:parabola'); warning('off','ltratio:brittle'); warning('off','dfdet:brittle');
 L = strsplit(strtrim(fileread(fullfile(here,'validation','par_ref.txt'))),newline);
 laws = containers.Map();
+nh = containers.Map(); ngd = 0; ngbad = 0;              % (the values each law handed on, from info.nhanded; the guard's check)
 cur = '';
 for i = 1:numel(L)
     l = strtrim(L{i}); if isempty(l) || l(1) == '#', continue, end
@@ -77,7 +88,20 @@ for i = 1:numel(L)
     if strcmp(func,'law')
         laws(h{2}) = struct('tok',h{3},'c',str2double(strsplit(h{4},',')),'opts',h{5}); continue
     end
-    if strcmp(func,'handed'), continue, end
+    if strcmp(func,'handed')
+        % (the guard: values handed on to the old engines for the same laws as in Julia; the counts themselves may differ,
+        % as the quantile searches take their own steps)
+        nj = str2double(p{2}); nm = 0; if isKey(nh,h{2}), nm = nh(h{2}); end
+        if isKey(nh,h{2})
+            ngd = ngd + 1;
+            if (nm > 0) ~= (nj > 0) || nj > 0
+                Lw = laws(h{2});
+                check(sprintf('the guard, %-4s %-10s c = %-14s %-34s: handed on %d (Julia %d)',h{2},Lw.tok,num2str(Lw.c),Lw.opts,nm,nj),double((nm > 0) ~= (nj > 0)),0);
+                ngbad = ngbad + ((nm > 0) ~= (nj > 0));
+            end
+        end
+        continue
+    end
     g = group_(func,h,laws);
     if quick && (strcmp(g,'7. Psi') || strcmp(g,'3. fixed start, |c g0| 24 to 91')), continue, end
     if ~strcmp(g,cur), cur = g; fprintf('\n=== %s ===\n',g); end
@@ -87,10 +111,12 @@ for i = 1:numel(L)
         case {'cdf','pdf','icdf'}
             Lw = laws(h{2}); D = design_(Lw.tok); o = opts_(Lw.opts); ref = num_(p{3});
             switch func
-                case 'cdf', v = dfdet_cdf(args,D,Lw.c,o); err = maxabs(v,ref,false); tol = 1e-10;
-                case 'pdf', v = dfdet_pdf(args,D,Lw.c,o); err = maxabs(v,ref,true,args,gapf_(o,Lw.c)); tol = 1e-10;
-                case 'icdf', v = dfdet_icdf(args,D,Lw.c,o); err = maxabs(v,ref,true); tol = 1e-9;
+                case 'cdf', [v,inf_] = dfdet_cdf(args,D,Lw.c,o); err = maxabs(v,ref,false); tol = 1e-10;
+                case 'pdf', [v,inf_] = dfdet_pdf(args,D,Lw.c,o); err = maxabs(v,ref,true,args,gapf_(o,Lw.c)); tol = 1e-10;
+                case 'icdf', [v,inf_] = dfdet_icdf(args,D,Lw.c,o); err = maxabs(v,ref,true); tol = 1e-9;
             end
+            if ~isKey(nh,h{2}), nh(h{2}) = 0; end
+            nh(h{2}) = nh(h{2}) + inf_.nhanded;
             lab = sprintf('%-5s %-4s %-10s c = %-14s %-34s',func,h{2},Lw.tok,num2str(Lw.c),Lw.opts);
         case {'lcdf','lpdf','licdf'}
             cas = h{2}; c = str2double(h{3}); o = opts_(h{4}); ref = num_(p{3});
@@ -112,6 +138,11 @@ for i = 1:numel(L)
             % elsewhere the two agree to 1e-13)
             tol = 1e-9; ref = [rp rd];
             lab = sprintf('psi   %-4s %-10s c = %-14s %-34s sg = %+d',h{2},Lw.tok,num2str(Lw.c),Lw.opts,sg);
+        case 'brk'
+            Lw = laws(h{2}); D = design_(Lw.tok); o = opts_(Lw.opts); sg = str2double(h{3}); ref = num_(p{2});
+            lb = dfdet_par('break',dfdet_par('law',D,Lw.c,o),sg);
+            err = abs(lb - ref); tol = 0;
+            lab = sprintf('break %-4s %-10s c = %-14s %-34s sg = %+d, L_b = %g',h{2},Lw.tok,num2str(Lw.c),Lw.opts,sg,ref);
         case 'err'
             fn = h{2}; dtok = h{3}; c = str2double(strsplit(h{4},',')); o = struct; if numel(h) > 4, o = opts_(h{5}); end
             err = errcheck(fn,dtok,c,o,args,p{3}); tol = 0; ref = 1;
@@ -163,6 +194,8 @@ if ~quick
     check(sprintf('the %d lines of ext_ref.txt and step_ref.txt (%d values; %.0f s): each within its tolerance',nl,nv,t),0,0);
     G('11. ext_ref.txt, step_ref.txt (regimes)') = [nv dev];
 end
+
+check(sprintf('the guard hands values on for the same laws as in Julia (%d laws; the mismatches above)',ngd),ngbad,0);
 
 fprintf('\n=== 9. the behaviour of the Julia tests (test/parabola.jl) ===\n');
 % verified = true where the old engines agree: no warning, the formula's values
@@ -283,11 +316,13 @@ switch func
         elseif id <= 27, g = '2. the turning side';
         elseif id <= 36, g = '3. fixed start, |c g0| 24 to 91';
         elseif id <= 46, g = '4. a vector c, regimes';
-        else, g = '5. above the unit root';
+        elseif id <= 87, g = '5. above the unit root';
+        else, g = '12. the turning side by the ray';
         end
     case {'lcdf','lpdf','licdf'}, g = '6. case strings';
     case 'psi', g = '7. Psi';
     case 'err', g = '8. refusals';
+    case 'brk', g = '12. the turning side by the ray';
     otherwise, g = 'other';
 end
 end

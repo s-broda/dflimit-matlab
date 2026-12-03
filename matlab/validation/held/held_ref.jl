@@ -1,3 +1,11 @@
+# NOTE (3 December 2026): held_ref.txt regenerated from DFLimit.jl (the side where the parabola
+# turns by the split closed by the ray from the turn; its psi lines of turning laws hold the new S and A), run as
+#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl-turn matlab/validation/held/held_ref.jl
+# and held_output.txt is par_test on it with the native MATLAB code (LTRATIO_SWITCH('mex', false), the MEX folder off the
+# path; the C engine of the MEX file is ported separately): 134 of 135 checks pass; the one beyond 1e-9 is the quantile at
+# p = 1e-6 of an intercept, c = -0.01, stationary start (c0 = 0, the monotone side, where the port changed nothing: main's
+# dfdet_par.m gives the same quantile bit for bit), 8.3e-9 relative, where the density is 5.4e-6 and F at Julia's quantile
+# is off p by 2.5e-13 (the same check failed before, at 1.8e-9 by the C engine).
 # NOTE (2 December 2026, later): since a fixed start above c = 3 is refused, the laws L15 (intercept, c = 9, g0 = 0.5) and L16
 # (no deterministic terms, c = 11.5, g0 = 0.3) and the case string DT, c = 4, g0 = 1.5 of this script are refused; their lines
 # were taken out of held_ref.txt.  held_output.txt is par_test on held_ref.txt with the MEX folder ahead on the path
@@ -68,7 +76,7 @@ cstr(c) = c isa Real ? fm(c) : join(map(fm, c), ",")
 
 io = open(OUT, "w")
 const GITREV = strip(read(`git -C $(pkgdir(DFLimit)) rev-parse --short HEAD`, String))
-println(io, "# reference values of the formula along parabolas, DFLimit.jl branch parabola-src (", GITREV, "), held-out cases (held_ref.jl)")
+println(io, "# reference values of the formula along parabolas, DFLimit.jl (", GITREV, "), held-out cases (held_ref.jl)")
 NL = Ref(0)
 function law(tok, c, kw)
     NL[] += 1; id = "L$(NL[])"

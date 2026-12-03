@@ -57,8 +57,10 @@ engine or method code other than the automatic one). The distribution function a
 from scratch in C on one thread and 4 to 14 ms on four (16 designs, `c/test/par_timing_c_t1.txt`, `_t4.txt`), a further
 value of the same law 6 to 10 microseconds; in MATLAB without the MEX file 62 to 131 ms and 0.2 to 1.3 ms
 (`matlab/validation/par_timing.txt`), against 17 to 57 seconds for the 1,000 values by the old route. On the side on
-which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the first value costs more than the old engines
-needed for a single value: about 115 ms in C on one thread, 230 to 550 ms in MATLAB. The last eight laws are kept
+which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the oscillating part of the transform is
+separated by a ray from the turn of the parabola: a first value takes 5 to 9 ms in C on one thread and 41 to 73 ms in
+MATLAB, a further value 6 to 9 microseconds and 0.2 to 0.3 ms, 1,000 values 14 to 27 ms and 0.16 to 0.31 s (thirteen
+laws, December 3, 2026, on mains power; `c/test/par_timing_turn.txt`, `matlab/validation/turn_timing.txt`). The last eight laws are kept
 (`dfdet_cache('clear')`, `dfl_det_empty_caches`, `ltratio('clear')` free them). The quantiles are found by a
 safeguarded Newton search from `x0 = -1.5` to `tol = 1e-11`.
 
@@ -67,8 +69,8 @@ functions (the moments, the coefficient statistic, the ADFmax statistic, the reg
 envelope, the point-optimal, LM and M statistics, the seasonal statistics) are computed as before, and the sections
 below still apply to them. `opts.verified = true` adds a second evaluation by the old checked engines and warns
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
-case. And where the table of a law is not resolved (some fixed starts with a large |c g0|, and no deterministic terms
-above the unit root with c0 near c), the value is taken from those engines with the warning
+case. And where the table of a law is not resolved (some fixed starts with a large |c g0|, and above the unit root
+with c0 just below c at positive arguments, from c = 10), the value is taken from those engines with the warning
 `dfdet:parabola`, which names the case. Above c = 12 the functions stop with an error: the transform is not resolved in
 double precision there. With a fixed start (g0 not zero) they stop above c = 3: there the
 table is left unresolved for a start of order one (at c = 4 from g0 = 1 with a linear trend, at c = 5 from g0 = 1 with
@@ -81,8 +83,8 @@ their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATL
 of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
 (the largest difference is in a law whose values come from the old engines).
 
-The tests: `matlab/par_test.m` (350 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (162 cases,
-6,432 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
+The tests: `matlab/par_test.m` (514 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (199 cases,
+7,417 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
 set that none of them contains in `matlab/validation/held/`.
 
 ## Two engines

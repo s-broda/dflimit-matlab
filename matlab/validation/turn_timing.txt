@@ -1,0 +1,20 @@
+2026-12-03 09:13; Now drawing from 'AC Power'; MATLAB 26.2.0.3433840 (R2026b) Update 1, nrep = 3, the native MATLAB code (mex off); new = this dfdet_par (the ray split), 0.6.0 = dfdet_par_main (the windowed split)
+case                                     | first value, ms     | further, us         | 181 values, ms      | 1,000 values, ms    | max |dF|, max |df|/max(1,|f|)
+                                         |      new      0.6.0 |      new      0.6.0 |      new      0.6.0 |      new      0.6.0 |
+intercept, c = 0, c0 = 1.2               |     55.0      541.5 |    321.7      858.8 |    212.9      749.0 |    292.5     1231.6 | 1.1e-13 1.1e-11
+linear trend, c = -11, c0 = 3.3          |     51.7      460.9 |    194.1      718.6 |    105.6      610.2 |    244.0     1166.4 | 2.2e-12 6.0e-11
+no det, c = -2, c0 = 8                   |     49.6      240.0 |    187.2      708.0 |     92.6      400.8 |    207.0      952.3 | 2.0e-13 5.2e-12
+intercept, c = -35, c0 = 6               |     67.5      481.2 |    214.0      723.4 |    108.2      633.0 |    260.6     1174.5 | 4.0e-12 6.6e-11
+cubic trend, c = -7, c0 = 0.8            |     65.7      546.9 |    199.8      857.9 |    119.9      733.7 |    291.7     1441.3 | 7.0e-13 1.6e-10
+level break 0.62, c = -3, c0 = 2.7       |     63.4      424.3 |    192.8      745.0 |    116.0      597.5 |    276.7     1195.4 | 9.9e-13 4.1e-11
+trend GLS -13.5, c = -13.5, c0 = 1.6     |     52.3      497.7 |    230.5      912.5 |    177.6      679.9 |    306.2     1309.6 | 8.7e-12 1.7e-09
+intercept, stat, c = -6, c0 = 4          |     43.8      319.2 |    186.4      808.9 |    100.0      482.5 |    209.8     1012.3 | 6.7e-13 1.3e-11
+intercept, fixed 0.6, c = -8, c0 = 2.4   |     55.9      340.0 |    189.6      716.0 |    102.6      500.0 |    219.3     1051.8 | 1.9e-12 5.1e-11
+trend, 3 regimes, c = -9, c0 = 1.1       |     72.5      495.5 |    199.3      831.1 |    157.5      689.6 |    260.2     1256.6 | 1.1e-12 2.4e-10
+intercept, c = c0 = -7 (upper)           |     41.3      310.1 |    188.3      738.0 |     98.4      416.8 |    162.4      651.8 | 7.9e-14 6.9e-13
+trend, c = -2, c0 = -15 (upper)          |     41.4      245.9 |    187.8      669.0 |     92.8      368.3 |    184.2      748.5 | 2.6e-13 1.4e-12
+DU, c = -7, c0 = 2                       |     42.0      431.9 |    188.5      741.3 |     89.2      601.8 |    238.6     1213.8 | 8.2e-13 6.1e-11
+(Run of 3 Dec 2026, 09:13 to 09:15, commit 23110ca, on MAINS. The run started after 60 s without
+another Julia, MATLAB or dfl_test process, but another job started during it (load average 3.1 at the start, 7.3
+at the end): upper bounds; new and 0.6.0 alternate within each repetition, so the ratios are fair. A second run waiting
+for a quiet machine never started and was stopped.)

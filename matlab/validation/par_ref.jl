@@ -1,5 +1,5 @@
 # The reference values of the formula along parabolas for the MATLAB programs (par_test.m): the Julia package DFLimit.jl
-# on the branch parabola-src (src/DFPar.jl and the public functions dist_cdf, dist_pdf, dist_quantile, ltratio_cdf,
+# (src/DFPar.jl, the side where the parabola turns by the ray split, 3 December 2026; and the public functions dist_cdf, dist_pdf, dist_quantile, ltratio_cdf,
 # ltratio_pdf, ltratio_icdf that compute by it).  Writes par_ref.txt beside this file, one line per item:
 #
 #     law <id> <design> <c> <options>                      a law (a design with its c and options)
@@ -8,6 +8,7 @@
 #     handed <id> | <n>                     values the law handed to the old engines (its guard)
 #     lcdf <case> <c> <options> | <x ...> | <F ...>      lpdf, licdf: the case strings of ltratio_*
 #     err <func> <id or case> <c> | <argument> | <text the message must contain>
+#     brk <id> <sg> | <L_b>                 the break of the table on the turning side sg (turnbreak)
 #
 # <design> a token: t-1 .. t3 the polynomial trends (trend(p)), pA0.62, pC0.37, pC0.25,0.6 Perron's models
 # (perron(:A, 0.62), ...), and with the suffix df the statistic that detrends first (detrend_first); <c> one number or
@@ -15,11 +16,14 @@
 # values in full precision, vol=b1;b2/w1;w2;w3 (volpath(breaks, omega), the omega before their scaling).  The cases
 # are those of dev/parabola_src/verify5.jl (2), dev/parabola/verify3.jl (both sections) and verify4.jl (the vector c,
 # above the unit root up to 12), the six classical case strings at c = 0, -5, -20, -80, a few Psi tables, and the
-# refusals.  Run from the repository root as
+# refusals; and (9) the turning side by the ray split (the cases of the testset "the turning side: the ray split against
+# the windowed split" of test/parabola.jl, the two "above the unit root with c0 > c", eleven further laws,
+# a law whose table the guard hands on), (10) S, A and the break of sixteen turning laws.  Run from
+# the repository root as
 #
-#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl-parabola matlab/validation/par_ref.jl
+#     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl matlab/validation/par_ref.jl
 #
-# (an environment with DFLimit.jl on the branch parabola-src, the worktree DFLimit.jl-parabola itself).
+# (an environment with DFLimit.jl).
 using DFLimit, Printf, Logging
 const DD = DFLimit.DFDet
 const DP = DD.DFPar
@@ -60,7 +64,7 @@ cstr(c) = c isa Real ? fm(c) : join(map(fm, c), ",")
 
 io = open(OUT, "w")
 const GITREV = strip(read(`git -C $(pkgdir(DFLimit)) rev-parse --short HEAD`, String))
-println(io, "# reference values of the formula along parabolas, DFLimit.jl branch parabola-src (", GITREV, "), written by matlab/validation/par_ref.jl")
+println(io, "# reference values of the formula along parabolas, DFLimit.jl (", GITREV, "), written by matlab/validation/par_ref.jl")
 NL = Ref(0)
 function law(tok, c, kw)
     NL[] += 1; id = "L$(NL[])"
@@ -215,5 +219,86 @@ F = quiet(() -> ltratio_cdf(XC, "DU", 3.0; g0 = 1.5)); f = quiet(() -> ltratio_p
 println(io, "lcdf DU 3 g0=1.5 | ", fv(XC), " | ", fv(F))
 println(io, "lpdf DU 3 g0=1.5 | ", fv(XC), " | ", fv(f))
 println(io, "licdf DU 3 g0=1.5 | ", fv([0.05, 0.5]), " | ", fv(q))
+flush(io)
+# (9) the turning side by the ray split (group 12 of par_test): the fourteen cases of the testset "the turning side: the
+# ray split against the windowed split" of test/parabola.jl with its arguments (x* (1 +- 1e-3) and x* (1 +- 3%) where
+# c0 > 0), the two cases "above the unit root with c0 > c" (no longer handed on), the held-out cases of
+# further laws (arguments from the 1e-3 point to -0.12, or 0.12 to the 1 - 1e-3 point, and x* as above), a fixed
+# start with |c g0| = 80 whose table the guard hands on (the old engines' values); after each law the break of its table
+function brk(id, tok, c, kw)
+    Q = DD.LAWS[first(keys(DD.LAWS))]; sg = kw.c0 > 0 ? 1 : -1
+    T = Q.tabs[sg > 0 ? 1 : 2]
+    T === nothing && (T = DP.tabof(Q, sg))
+    println(io, "brk $id $sg | ", fm(T.lb))
+end
+VT = ([0.2, 0.7], [1.0, 0.4, 2.5])
+T14 = Any[("t-1", 0.0, (; c0 = 2.0)), ("t0", -7.0, (; c0 = 2.0)), ("t1", -11.0, (; c0 = 3.3)), ("t-1", -2.0, (; c0 = 8.0)),
+          ("t0", -6.0, (; start = :stationary, c0 = 4.0)), ("t0", -8.0, (; start = :fixed, gamma0 = 0.6, c0 = 2.4)),
+          ("t-1", 0.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0)), ("pA0.62", -3.0, (; c0 = 2.7)), ("t1", -9.0, (; vol = VT, c0 = 1.1)),
+          ("t0", 2.0, (; c0 = 2.0)), ("t0", -7.0, (; c0 = -7.0)), ("t1", -2.0, (; c0 = -15.0)), ("t1", -13.5, (; gls = -13.5, c0 = 1.6)),
+          ("t0", -30.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0))]
+for (tok, c, kw) in T14
+    Q = DP.parab2(design(tok), c; jkw(kw)...)
+    if Q.c0 > 0
+        xst = -2 * sqrt(Q.lam * Q.c0)
+        xs = [-7.0, -5.0, -3.5, -2.6, -1.8, -1.1, -0.6, -0.15, xst * (1 - 1e-3), xst * (1 + 1e-3), xst * 0.97, xst * 1.03]; ps = [0.001, 0.01, 0.05, 0.2]
+    else
+        xs = [0.15, 0.6, 1.1, 1.8, 2.6, 3.5, 5.0, 7.0]; ps = [0.8, 0.95, 0.99, 0.999]
+    end
+    id = law(tok, c, kw); values(id, tok, c, kw, xs; ps); brk(id, tok, c, kw)
+end
+# above the unit root with c0 > c: no deterministic terms, c = 7, c0 = 8 (12 points from the 1e-4 point to -0.15, x* (1 +-
+# 1%)) and c = 11, c0 = 12 at the 1e-6, 1e-4 and 0.05 points (the 1e-4 point is -1.1e4)
+let Q = DP.parab2(trend(-1), 7.0; c0 = 8.0)
+    xs = collect(range(DP.pquantile(Q, 1e-4), -0.15, length = 12)); xst = -2 * sqrt(Q.lam * 8.0); push!(xs, xst * 0.99, xst * 1.01)
+    id = law("t-1", 7.0, (; c0 = 8.0)); values(id, "t-1", 7.0, (; c0 = 8.0), xs; ps = [1e-4, 0.05]); brk(id, "t-1", 7.0, (; c0 = 8.0))
+end
+let Q = DP.parab2(trend(-1), 11.0; c0 = 12.0)
+    xs = [DP.pquantile(Q, p) for p in (1e-6, 1e-4, 0.05)]
+    id = law("t-1", 11.0, (; c0 = 12.0)); values(id, "t-1", 11.0, (; c0 = 12.0), xs; ps = [1e-4, 0.05]); brk(id, "t-1", 11.0, (; c0 = 12.0))
+end
+HT = Any[("t-1", -3.0, (; c0 = 1.5)), ("t0", -12.0, (; c0 = 5.0)), ("t1", 0.0, (; c0 = 0.4)), ("t2", -5.0, (; c0 = 2.2)),
+         ("t0", 1.5, (; c0 = -3.0)), ("t0", -4.0, (; start = :stationary, c0 = 1.2)), ("t-1", -10.0, (; start = :fixed, gamma0 = 1.5, c0 = 3.0)),
+         ("pC0.4", -5.0, (; c0 = 1.7)), ("t1", -6.0, (; vol = ([0.5], [1.0, 3.0]), c0 = -2.5)), ("t0", 4.0, (; c0 = 6.0)),
+         ("t-1", 9.0, (; c0 = 10.5))]
+for (tok, c, kw) in HT
+    Q = DP.parab2(design(tok), c; jkw(kw)...)
+    if Q.c0 > 0
+        xst = -2 * sqrt(Q.lam * Q.c0)
+        xs = sort!(vcat(collect(range(DP.pquantile(Q, 1e-3), -0.12, length = 9)), xst .* [1 - 1e-3, 1 + 1e-3, 0.97, 1.03])); ps = [0.001, 0.05]
+    else
+        xs = collect(range(0.12, DP.pquantile(Q, 1 - 1e-3), length = 9)); ps = [0.95, 0.999]
+    end
+    id = law(tok, c, kw); values(id, tok, c, kw, xs; ps); brk(id, tok, c, kw)
+end
+# (the guard: a fixed start with |c g0| = 80 on the turning side leaves the table unresolved near q = 0, 1.9e-7 against 5e-9,
+# and its values there are taken from the old engines, the classical one for case DU.  Only q = -0.15: the flag is the
+# table's, so that once it is set the values elsewhere go to the old engines as well, and at the median, -9.2, the
+# classical engine's density, 0.8001300, is 8.4e-5 below the formula's, 0.8002142 (the derivative of F, of either
+# engine), and the old engines of Julia and MATLAB differ there by 4.4e-9: a check of the old engines, not of the port)
+let kw = (; start = :fixed, gamma0 = 1.0, c0 = 2.0)
+    id = law("t0", -80.0, kw); values(id, "t0", -80.0, kw, [-0.15]); brk(id, "t0", -80.0, kw)
+end
+flush(io)
+# (10) S and A (psi lines: S at L < L_b by the ray split, Psi at and above with A = 0) and the break of sixteen laws on
+# their turning side, at 45 values of L from -30 to 14 and at L_b +- 0.05, L_b - 1.3, L_b - 3.1
+I16 = Any[("t0", -7.0, (; c0 = 2.0)), ("t-1", 0.0, (; c0 = 2.0)), ("t1", -11.0, (; c0 = 3.3)), ("t-1", -2.0, (; c0 = 8.0)),
+          ("t0", -6.0, (; start = :stationary, c0 = 4.0)), ("t0", -8.0, (; start = :fixed, gamma0 = 0.6, c0 = 2.4)),
+          ("t-1", 0.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0)), ("pA0.62", -3.0, (; c0 = 2.7)), ("t1", -9.0, (; vol = VT, c0 = 1.1)),
+          ("t0", 2.0, (; c0 = 2.0)), ("t0", -7.0, (; c0 = -7.0)), ("t1", -2.0, (; c0 = -15.0)), ("t1", -13.5, (; gls = -13.5, c0 = 1.6)),
+          ("t0", -30.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0)), ("t-1", 7.0, (; c0 = 8.0)), ("t0", 4.0, (; c0 = 6.0))]
+for (tok, c, kw) in I16
+    id = law(tok, c, kw)
+    Q = DP.parab2(design(tok), c; jkw(kw)...); W = DP.PWork(Q.r)
+    sg = Q.c0 > 0 ? 1 : -1; lb = DP.tabof(Q, sg).lb
+    LT = vcat(collect(range(-30.0, 14.0; length = 45)) .+ 0.0123, [lb - 0.05, lb + 0.05, lb - 1.3, lb - 3.1])
+    vals = Float64[]
+    for L in LT
+        a, b = DP.psid(Q, L, sg, W); append!(vals, [real(a), imag(a), real(b), imag(b)])
+    end
+    println(io, "psi $id $sg | ", fv(LT), " | ", fv(vals))
+    println(io, "brk $id $sg | ", fm(lb))
+    flush(io)
+end
 close(io)
 println("wrote ", OUT)

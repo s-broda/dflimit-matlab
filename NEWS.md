@@ -14,8 +14,16 @@
   variance paths with one c or one for each regime. Agreement with DFLimit.jl: 1e-10, quantiles 1e-9 relative.
 - **Speed.** 1,000 values from scratch: C 10 to 20 ms on one thread and 4 to 14 ms on four (Julia 12 to 21 and 6 to 15),
   MATLAB without the MEX file 62 to 131 ms against 17 to 57 s by the old route; a further value 6 to 10 microseconds in
-  C, 0.2 to 1.3 ms in MATLAB. On the side on which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the
-  first value is slower than the old engines' single value (about 115 ms in C, 230 to 550 ms in MATLAB).
+  C, 0.2 to 1.3 ms in MATLAB. On the side on which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) a
+  first value takes 5 to 9 ms in C and 41 to 73 ms in MATLAB, a further value 6 to 9 microseconds and 0.2 to 0.3 ms
+  (see the next item).
+- **The side on which the parabola turns** (December 3, 2026, as in DFLimit.jl). The oscillating part of the
+  transform is separated by a ray from the turn of the parabola, on which the integrand decays, in place of the smooth
+  window of the first port: in C a first value fell from 62 to 138 ms to 5 to 9 ms on one thread and a further value
+  from 69 to 105 to 6 to 9 microseconds; in MATLAB from 240 to 547 ms to 41 to 73 ms and from 0.7 to 0.9 ms to 0.2 to
+  0.3 ms. The laws with c0 > c > 0 are no longer handed to the old engines. The other side and every law with c0 = 0
+  return the values of before bit for bit. The windowed split was off by 5e-9 at an intercept with c = 4, c0 = 6; it is
+  removed from C and MATLAB.
 - **Breaking.** `opts.method` and `opts.engine` are removed from these functions (an error names them; with
   `opts.rho ~= 1` they are still taken, by the old engines; in C the arguments stay in the signatures and only the
   automatic code is accepted when rho = 1). The rule options `phi`, `hfac`, `rule` are taken with `verified` only, and
@@ -32,14 +40,14 @@
   (1e-9) and an error where those engines refuse the case.
 - **What still comes from the old engines:** `opts.rho ~= 1`; the moments, the coefficient statistic, ADFmax, the
   linear form, the regions, the envelope, the point-optimal, LM, MZ_alpha, MSB and seasonal statistics; and the few
-  laws whose table is not resolved (some fixed starts with a large |c g0|; no deterministic terms above the unit root
-  with c0 near c), with the warning `dfdet:parabola`. The old functions remain: the six
+  laws whose table is not resolved (some fixed starts with a large |c g0|; above the unit root with c0 just below
+  c at positive arguments, from c = 10), with the warning `dfdet:parabola`. The old functions remain: the six
   `*_old.m` in `matlab/`, `dfl_det_dist_old`, `dfl_det_quantile_old`, `dfl_engine_dist_old`, `dfl_engine_icdf_old` and
   the `_ext_old` forms in C, `'cdf_old'`, `'pdf_old'`, `'icdf_old'` in `ltratio.m` and in the gateway's `'det'` and
   `'route'` operations.
 - **New in the MEX front end and the C API:** `ltratio('clear')`, `ltratio('handed', cas, c, opts)`,
   `dfl_det_par_handed` (the count of values a cached law handed on), the gateway's optional `[vtol phi]`.
-- **Tests:** `matlab/par_test.m` (350 checks), `c/dfl_test_par.c` (162 cases), `c/test/par_guard.c` (the hand-over,
+- **Tests:** `matlab/par_test.m` (514 checks), `c/dfl_test_par.c` (199 cases), `c/test/par_guard.c` (the hand-over,
   forced), `c/mex/par_mex_check.m` (shipped in the MEX zip with `par_ref.txt`); the suites of the old engines call the
   `_old` functions, with no tolerance changed. A held-out comparison with Julia is in `matlab/validation/held/`.
 - **The manual** (`matlab/doc/ltratio_manual.pdf`) describes the new interface: a section on the form along parabolas
