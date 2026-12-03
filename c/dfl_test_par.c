@@ -31,6 +31,14 @@ static int parse_design(char *tok, dfl_design *D, char *err, size_t errlen)
         int rc = dfl_design_detrend_first(&B, D, err, errlen); dfl_design_free(&B); return rc;
     }
     if (!strncmp(tok, "trend:", 6)) return dfl_design_trend(atoi(tok + 6), D, err, errlen);
+    if (!strncmp(tok, "poly:", 5)) {                 /* (one polynomial piece on [0, 1]: K, deg, the coefficients column by column) */
+        char *p = tok + 5; int K = (int) strtol(p, &p, 10); p++; int deg = (int) strtol(p, &p, 10);
+        memset(D, 0, sizeof *D); D->K = K; D->np = 1; D->deg = deg;
+        D->br = malloc(2 * sizeof(double)); D->br[0] = 0; D->br[1] = 1;
+        D->C = malloc((size_t) (deg + 1) * K * sizeof(double));
+        for (int i = 0; i < (deg + 1) * K; i++) { p++; D->C[i] = strtod(p, &p); }
+        return 0;
+    }
     if (!strncmp(tok, "perron", 6)) {
         char m = tok[6]; char *p = tok + 8; int q = (int) strtol(p, &p, 10); double lam[16];
         for (int i = 0; i < q; i++) { p++; lam[i] = strtod(p, &p); }

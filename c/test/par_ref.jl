@@ -9,7 +9,8 @@
 #
 # The file: one record per line, fields separated by single spaces.
 #   C <id> <design> <c> <c0> <start> <gamma0> <gls> <nreg> [breaks (nreg-1)] [omega (nreg)] <hasc> [c (nreg)]
-#        a case: design a token (trend:p, perronA:q:l1:..:lq, first:<design>), start 0 zero, 1 fixed, 2 stationary, gls NaN
+#        a case: design a token (trend:p, perronA:q:l1:..:lq, first:<design>, poly:K:deg:c_00:..:c_degK one polynomial piece
+#        on [0, 1], the coefficients of r^0..r^deg of each regressor), start 0 zero, 1 fixed, 2 stationary, gls NaN
 #        for least squares; nreg 0 without a volatility path
 #   K <id> <case string> <c> <c0> <g0>                     a case string (the router: ltratio_*)
 #   F <id> <x> <value> / f <id> <x> <value> / Q <id> <p> <value>
@@ -23,9 +24,12 @@ const DP = DFLimit.DFDet.DFPar
 quiet(f) = Base.CoreLogging.with_logger(f, Base.CoreLogging.NullLogger())
 out = open(ARGS[1], "w")
 fmt(x) = isnan(x) ? "NaN" : isinf(x) ? (x > 0 ? "Inf" : "-Inf") : repr(Float64(x))
-dtok(D) = D isa Tuple ? (D[1] == :first ? "first:" * dtok(D[2]) : D[1] == :trend ? "trend:$(D[2])" : "perron$(D[2]):$(length(D[3])):" * join(fmt.(D[3]), ":")) : error()
-mkD(D) = D[1] == :first ? detrend_first(mkD(D[2])) : D[1] == :trend ? trend(D[2]) : (length(D[3]) == 1 ? perron(D[2], D[3][1]) : perron(D[2], D[3]))
-T(p) = (:trend, p); PA(l...) = (:perron, :A, collect(l)); PB(l...) = (:perron, :B, collect(l)); PC(l...) = (:perron, :C, collect(l)); FI(d) = (:first, d)
+dtok(D) = D isa Tuple ? (D[1] == :first ? "first:" * dtok(D[2]) : D[1] == :trend ? "trend:$(D[2])" :
+                         D[1] == :poly ? "poly:$(D[2]):$(D[3]):" * join(fmt.(D[4]), ":") : "perron$(D[2]):$(length(D[3])):" * join(fmt.(D[3]), ":")) : error()
+mkD(D) = D[1] == :first ? detrend_first(mkD(D[2])) : D[1] == :trend ? trend(D[2]) :
+         D[1] == :poly ? Determ([0.0, 1.0], [reshape(Float64.(D[4]), D[3] + 1, D[2])], "poly") :
+         (length(D[3]) == 1 ? perron(D[2], D[3][1]) : perron(D[2], D[3]))
+POLY(K, deg, cf) = (:poly, K, deg, cf); T(p) = (:trend, p); PA(l...) = (:perron, :A, collect(l)); PB(l...) = (:perron, :B, collect(l)); PC(l...) = (:perron, :C, collect(l)); FI(d) = (:first, d)
 const ID = Ref(0)
 # a design case: returns the id after writing its C line; kw as dist_cdf's (c0, start, gamma0, gls, vol)
 function defcase(Dt, c, kw; vb = nothing, vo = nothing)
@@ -340,4 +344,65 @@ xs = [quiet(() -> DP.pquantile(Q, p)) for p in (1e-6, 1e-4, 0.05)]
 id = defcase(T(-1), 11.0, (; c0 = 12.0)); vals(id, T(-1), 11.0, (; c0 = 12.0), xs; ps = [1e-4, 0.05]); handed(id, T(-1), 11.0, (; c0 = 12.0))
 for sg in (1, -1); println(out, "B $id $sg $(fmt(DP.tabof(Q, sg).lb))"); end
 println("turning side done ", round(time() - t0; digits = 1)); flush(stdout)
+
+# ---- (11) four fixes after the turning side (DFLimit.jl, src/DFPar.jl): the monotone side above the unit root with c0 < c
+# (the peak's root factored out of the interpolated coefficients), a fixed start with large |c g0| (the noncentral phase rate
+# unwrapped, the extrapolation near z = 0 within the start's scale), near x* (A integrated in L on the table's leaves), and A
+# turning along the tail of its rule in y (the rule with Euler's transformation there).  The laws of the new testsets of
+# test/parabola.jl, eighteen held-out laws at their nine quantiles, the counterexample of the last fix, seven laws near x*;
+# per law F and f, quantiles, the guard's count, the breaks ----
+PS9 = [1e-3, 0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99, 0.999]
+qpts(D, c, kw, ps) = (Q = quiet(() -> DP.parab2(mkD(D), c; kw...)); [quiet(() -> DP.pquantile(Q, p)) for p in ps])
+function xspts(D, c, kw, es)
+    Q = quiet(() -> DP.parab2(mkD(D), c; kw...)); xst = -2 * sqrt(Q.lam * kw.c0); [xst * (1 + e) for e in es]
+end
+function law11(Dt, c, kw, xs; ps = Float64[], brk = true)
+    id = defcase(Dt, c, kw); vals(id, Dt, c, kw, xs; ps); handed(id, Dt, c, kw)
+    if brk
+        Q = quiet(() -> DP.parab2(mkD(Dt), c; kw...))
+        for sg in (1, -1); println(out, "B $id $sg $(fmt(DP.tabof(Q, sg).lb))"); end
+    end
+    flush(out)
+end
+# (a) the new testsets: the monotone side above the unit root with c0 = c - 1; a fixed start with |c g0| >= 80, and d(r) = 1 + r
+# with a fixed start at c = 0; near x* far below the unit root; a fixed start far below the unit root on the turning side
+for (Dt, c) in ((T(-1), 10.0), (T(0), 12.0), (T(1), 10.0))
+    kw = (; c0 = c - 1); law11(Dt, c, kw, qpts(Dt, c, kw, [1e-3, 0.01, 0.05, 0.5, 0.95, 0.99]); ps = [0.05, 0.5])
+end
+for (Dt, c, g0, c0) in ((T(0), -80.0, 1.0, 2.0), (T(0), -80.0, 1.0, -2.0), (T(1), -40.0, 3.0, 0.0), (T(-1), -100.0, 1.0, 2.0))
+    kw = (; c0, start = :fixed, gamma0 = g0); law11(Dt, c, kw, qpts(Dt, c, kw, PS9); ps = [0.05, 0.5])
+end
+law11(POLY(1, 1, [1.0, 1.0]), 0.0, (; start = :fixed, gamma0 = 1.0), [-2.0, -1.0, 0.5, 2.0])
+for (Dt, c, c0) in ((T(-1), -80.0, 2.0), (T(1), -100.0, 6.0))
+    kw = (; c0); law11(Dt, c, kw, xspts(Dt, c, kw, [-1e-2, -1e-5, 0.0, 1e-5, 1e-2]))
+end
+law11(T(-1), -60.0, (; c0 = 5.0, start = :fixed, gamma0 = 2.0), qpts(T(-1), -60.0, (; c0 = 5.0, start = :fixed, gamma0 = 2.0), [1e-3, 0.5, 0.999]))
+println("(11a) done ", round(time() - t0; digits = 1)); flush(stdout)
+# (b) eighteen held-out laws (both fixes of the first two kinds) at their nine quantiles
+HM = Any[
+ (T(-1), 10.5, (; c0 = 9.6)), (T(0), 11.3, (; c0 = 10.1)), (T(1), 12.0, (; c0 = 11.2)), (T(1), 9.5, (; c0 = 8.5)),
+ (T(2), 11.0, (; c0 = 10.0)), (PC(0.4), 10.0, (; c0 = 9.2)), (T(0), 12.0, (; c0 = 11.9)), (T(0), 11.0, (; c0 = 0.0)),
+ (T(1), 8.0, (; c0 = 7.9)),
+ (T(-1), -30.0, (; start = :fixed, gamma0 = 3.0)), (T(0), -45.0, (; start = :fixed, gamma0 = 2.0)),
+ (T(1), -28.0, (; start = :fixed, gamma0 = 3.5)), (T(1), -40.0, (; start = :fixed, gamma0 = 2.5, c0 = -3.0)),
+ (T(1), -40.0, (; start = :fixed, gamma0 = 2.5, c0 = 4.0)), (T(-1), -60.0, (; start = :fixed, gamma0 = 2.0, c0 = 5.0)),
+ (T(0), -25.0, (; start = :fixed, gamma0 = -4.0)), (T(0), -25.0, (; start = :fixed, gamma0 = 2.0)),
+ (T(2), -35.0, (; start = :fixed, gamma0 = 3.0, c0 = 1.5)),
+]
+for (Dt, c, kw) in HM; law11(Dt, c, kw, qpts(Dt, c, kw, PS9)); end
+println("(11b) done ", round(time() - t0; digits = 1)); flush(stdout)
+# (c) the counterexample of the last fix, and the same with c0 = 2, at their nine quantiles
+for c0 in (5.0, 2.0)
+    kw = (; start = :fixed, gamma0 = 2.0, c0); law11(T(-1), -60.0, kw, qpts(T(-1), -60.0, kw, PS9); ps = [0.05, 0.5])
+end
+# (d) seven laws near x*: x* (1 +- 3e-2), (1 +- 1e-2), (1 +- 1e-4)
+XS7 = Any[(T(-1), -70.0, (; c0 = 3.0)), (T(0), -90.0, (; c0 = 1.0)), (T(1), -50.0, (; c0 = 4.0)), (T(2), -60.0, (; c0 = 2.5)),
+          (T(-1), -100.0, (; c0 = 5.5)), (T(0), -40.0, (; start = :stationary, c0 = 2.0)), (T(-1), -15.0, (; c0 = 1.3))]
+for (Dt, c, kw) in XS7; law11(Dt, c, kw, xspts(Dt, c, kw, [3e-2, 1e-2, 1e-4, -1e-4, -1e-2, -3e-2])); end
+# (e) two laws whose tables stay unresolved (a fixed start with gamma0 = 3, |c g0| >= 180, c0 != 0): the guard's count and the
+# values it hands on (to the general engine's inversion on paths)
+for (Dt, c, c0) in ((T(1), -100.0, 5.0), (T(0), -60.0, 2.0))
+    kw = (; c0, start = :fixed, gamma0 = 3.0); law11(Dt, c, kw, qpts(Dt, c, kw, [0.01, 0.2, 0.5, 0.8, 0.99]))
+end
+println("(11) done ", round(time() - t0; digits = 1)); flush(stdout)
 close(out)

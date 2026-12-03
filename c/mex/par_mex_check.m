@@ -156,10 +156,20 @@ ltratio('icdf', 0.05, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~, wi
 ok(strcmp(wid, 'dfdet:verified'), ['icdf, verified with vtol = 1e-30: the warning dfdet:verified (' wid ')']);
 msg = ''; try, ltratio('cdf', -2, 'DK', 0, struct('g0', 2.5, 'verified', true)); catch e, msg = e.message; end
 ok(contains(msg, 'no second evaluation'), ['verified where the old engines refuse: ' msg]);
-% the guard: values handed to the old engines with the warning dfdet:parabola
+% the guard: values handed to the old engines with the warning dfdet:parabola (case DT with a fixed start g0 = 3 at c = -100,
+% c0 = 5, whose table stays unresolved; case DK at c = 10, c0 = 9 no longer hands on: the peak's root factored out)
 ltratio('clear'); lastwarn(''); ws = warning('on', 'dfdet:parabola');   % (a warning turned off does not reach lastwarn)
-[~, info] = ltratio('cdf', [-3 -1 0.5 1 2 3e3], 'DK', 10, struct('c0', 9)); [~, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:parabola') && info.nhanded > 0, sprintf('the guard at DK c = 10, c0 = 9: warning %s, %d values handed on', wid, info.nhanded));
+[~, info] = ltratio('cdf', [-23.9 -22.7 -21.6], 'DT', -100, struct('c0', 5, 'g0', 3)); [~, wid] = lastwarn; warning(ws);
+ok(strcmp(wid, 'dfdet:parabola') && info.nhanded > 0, sprintf('the guard at DT c = -100, g0 = 3, c0 = 5: warning %s, %d values handed on', wid, info.nhanded));
+ltratio('clear'); x6 = [-3 -1 0.5 1 2 3e3];
+[F6, info] = ltratio('cdf', x6, 'DK', 10, struct('c0', 9)); f6 = ltratio('pdf', x6, 'DK', 10, struct('c0', 9));
+ok(info.nhanded == 0 && ltratio('handed', 'DK', 10, struct('c0', 9)) == 0 && all(isfinite([F6 f6])), sprintf('DK c = 10, c0 = 9: %d values handed on', info.nhanded));
+% near x* far below the unit root (A in L on the table's leaves): DK c = -80, c0 = 2 against the classical engine's double
+% integral (F was 1 + 5e-9 there before), the density about 1e-12
+xs8 = -2 * (1 + [-1e-2 -1e-5 1e-5 1e-2]);
+Fx = ltratio('cdf', xs8, 'DK', -80, struct('c0', 2)); fx = ltratio('pdf', xs8, 'DK', -80, struct('c0', 2));
+Fxc = ltratio('cdf_old', xs8, 'DK', -80, struct('c0', 2, 'engine', 'classical', 'method', 'double'));
+ok(max(abs(Fx - Fxc)) < 1e-11 && max(abs(fx)) < 1e-10, sprintf('near x*, DK c = -80, c0 = 2: F within %.3g of the classical engine, f %.3g', max(abs(Fx - Fxc)), max(abs(fx))));
 % the old functions under their names
 x3 = [-3 -2.2 -1.5];
 ok(isequal(ltratio('cdf_old', x3, 'DU', -5), ltratio_mex('route', 'cdf_old', 0, [2 0 0], x3, -5, 0)), 'cdf_old: the router''s old function');
@@ -190,7 +200,8 @@ if exist('dfdet_par', 'file') == 2 && ltratio_croute('on')
     ok(strcmp(im.engine, 'MATLAB') && max(abs(Fm - F)) < 1e-12, 'LTRATIO_SWITCH(''mex'', false): LTRATIO_CDF in MATLAB (info.engine ''MATLAB'')');
     dm = [0 0 0]; wm = {'', '', ''}; nm = 0; t1 = tic; ws = warning('off', 'dfdet:parabola');
     for k = 1:numel(ids)
-        id = ids{k}; [fnm, args] = matcase(cases(id));
+        id = ids{k}; s = cases(id); if strncmp(s{3}, 'poly:', 5), continue, end   % (a design token of this file only)
+        [fnm, args] = matcase(s);
         for kind = 'FfQ'
             key = [id ':' kind]; if ~isKey(vals, key), continue, end
             V = vals(key); x = V(:,1).';
@@ -238,6 +249,10 @@ end
 
 function D = mkdesign(tok)
 if strncmp(tok, 'first:', 6), D = ltratio('design', 'first', mkdesign(tok(7:end))); return, end
+if strncmp(tok, 'poly:', 5)                            % poly:K:deg:coefficients (one polynomial piece on [0, 1])
+    p = str2double(strsplit(tok(6:end), ':'));
+    D = struct('br', [0 1], 'C', reshape(p(3:end), p(2) + 1, p(1)), 'loc', 0, 'first', 0); return
+end
 if strncmp(tok, 'trend:', 6), D = ltratio('design', 'trend', str2double(tok(7:end))); return, end
 p = strsplit(tok, ':');                                % perronX:k:lam1:...
 D = ltratio('design', 'perron', p{1}(7), str2double(p(3:end)));

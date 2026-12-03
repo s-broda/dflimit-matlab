@@ -7,6 +7,7 @@
  *   cc -std=c11 -O2 -I. test/par_timing.c <the engine's objects> -lm -lpthread -o par_timing && ./par_timing <workers>
  * Prints one line per case, the times in ms.
  *
+ *   ./par_timing <workers> open [k]   the paths of the four fixes after the turning side (see openbench).
  *   ./par_timing <workers> turn [k]   the turning side (and six monotone cases as a guard): thirteen laws with c0 != 0, timed as
  * DFLimit.jl times them, on the law itself as there (par_law_build, par_values: P.parab2, P.pcdf): one value from
  * scratch (the 5% point + 0.1 for c0 > 0, the 97.5% point + 0.1 for c0 < 0; the caches emptied), a further value (the mean
@@ -118,11 +119,65 @@ static int turnbench(int nw, int only)
     (void) nw;
     return 0;
 }
+/* ---- the paths of the four fixes after the turning side (DFLimit.jl, src/DFPar.jl): the monotone side above the unit root with
+ * c0 = c - 1 (first value at the 50% point, a further value near it), near x* (first value and a further value at
+ * x*(1 + 1e-3)), a fixed start with |c g0| >= 80 (first value at the 1% point, a further value near the 50% point); each after
+ * a warm-up, minima of 3; one line per law: "OPEN k ms us F name" ---- */
+static int openbench(int only)
+{
+    bcase C[] = {
+        {"no det, c = 10, c0 = 9 (q > 0)", 0, -1, 0, 0, 10.0, 9.0, 0, 0, NAN, 0, 0.5},
+        {"intercept, c = 12, c0 = 11 (q > 0)", 0, 0, 0, 0, 12.0, 11.0, 0, 0, NAN, 0, 0.5},
+        {"linear trend, c = 10, c0 = 9 (q > 0)", 0, 1, 0, 0, 10.0, 9.0, 0, 0, NAN, 0, 0.5},
+        {"no det, c = 0, c0 = 2, x*(1 + 1e-3)", 0, -1, 0, 0, 0.0, 2.0, 0, 0, NAN, 0, -1},
+        {"intercept, c = -7, c0 = 2, x*(1 + 1e-3)", 0, 0, 0, 0, -7.0, 2.0, 0, 0, NAN, 0, -1},
+        {"linear trend, c = -11, c0 = 3.3, x*(1 + 1e-3)", 0, 1, 0, 0, -11.0, 3.3, 0, 0, NAN, 0, -1},
+        {"no det, c = -80, c0 = 2, x*(1 + 1e-3)", 0, -1, 0, 0, -80.0, 2.0, 0, 0, NAN, 0, -1},
+        {"intercept, fixed 1, c = -80, c0 = 2", 0, 0, 0, 0, -80.0, 2.0, DFL_START_FIXED, 1.0, NAN, 0, 0.01},
+        {"linear trend, fixed 3, c = -40", 0, 1, 0, 0, -40.0, 0.0, DFL_START_FIXED, 3.0, NAN, 0, 0.01},
+        {"no det, fixed 1, c = -100, c0 = 2", 0, -1, 0, 0, -100.0, 2.0, DFL_START_FIXED, 1.0, NAN, 0, 0.01},
+    };
+    int nc = sizeof C / sizeof C[0]; char err[1024];
+    for (int k = 0; k < nc; k++) {
+        if (only >= 0 && k != only) continue;
+        bcase *B = &C[k]; dfl_design D; par_law *Q;
+        dfl_design_trend(B->p, &D, err, sizeof err);
+        if (bbuild(B, &D, &Q, err)) { printf("OPEN %d ERROR %s\n", k, err); continue; }
+        double x1, xf, nb50[50], v = NAN, t1 = 1e9, tf = 1e9;
+        if (B->pfirst < 0) {                         /* (near x*) */
+            int nz, r, nd; double lam, Rt, taum; par_law_info(Q, &nz, &r, &lam, &Rt, &taum, &nd);
+            double xst = -2 * sqrt(lam * B->c0); x1 = xst * (1 + 1e-3);
+            for (int i = 0; i < 50; i++) nb50[i] = xst * (1 + 1e-3 + 1e-5 * (i + 1));
+        } else {
+            if (par_quantile1(Q, B->pfirst, -1.5, 1e-11, &x1, err, sizeof err)) { printf("OPEN %d ERROR %s\n", k, err); par_law_free(Q); continue; }
+            xf = x1;
+            if (B->pfirst != 0.5 && par_quantile1(Q, 0.5, -1.5, 1e-11, &xf, err, sizeof err)) { printf("OPEN %d ERROR %s\n", k, err); par_law_free(Q); continue; }
+            for (int i = 0; i < 50; i++) nb50[i] = xf * (1 + 0.002 * (i + 1));
+        }
+        par_law_free(Q);
+        for (int r = 0; r <= 3; r++) {
+            scratch(); double t = dfl_wtime(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1, &x1, &v, err, sizeof err); t = dfl_wtime() - t;
+            par_law_free(Q); if (r > 0 && t < t1) t1 = t;
+        }
+        double F1 = v;
+        scratch(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1, &x1, &v, err, sizeof err);
+        for (int i = 0; i < 50; i++) par_values(Q, 2, 1, &nb50[i], &v, err, sizeof err);
+        for (int r = 0; r < 3; r++) {
+            double t = dfl_wtime(); for (int i = 0; i < 50; i++) par_values(Q, 2, 1, &nb50[i], &v, err, sizeof err); t = (dfl_wtime() - t) / 50;
+            if (t < tf) tf = t;
+        }
+        printf("OPEN %d %.3f %.2f %.15g %d %s\n", k, 1e3 * t1, 1e6 * tf, F1, par_law_neng(Q), B->name);
+        fflush(stdout);
+        par_law_free(Q); dfl_design_free(&D);
+    }
+    return 0;
+}
 int main(int argc, char **argv)
 {
     int nw = argc > 1 ? atoi(argv[1]) : 1;
     dfl_set_nworkers(nw);
     if (argc > 2 && !strcmp(argv[2], "turn")) return turnbench(nw, argc > 3 ? atoi(argv[3]) : -1);
+    if (argc > 2 && !strcmp(argv[2], "open")) return openbench(argc > 3 ? atoi(argv[3]) : -1);
     for (int i = 0; i < 199; i++) vb200[i] = 0.005 + (0.995 - 0.005) * i / 198.0;
     for (int k = 1; k <= 200; k++) vo200[k - 1] = 1.0 + 0.5 * sin(6.0 * k / 200);
     FILE *pm = popen("pmset -g batt | head -1", "r"); char batt[256] = "";
