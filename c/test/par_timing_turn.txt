@@ -1,0 +1,136 @@
+# c/test/par_timing.c, mode turn: the turning side (and six monotone cases), thirteen laws with c0 != 0;
+# the engine of 0.6.0 (8738a6c, the windowed split, "old") against the ray at the turn ("new"; notes
+# commits since), alternately case by case in one run, Apple M4, Apple clang 21, built -O2 as c/build.sh; times: one value from
+# scratch ms, a further value us, 181 values ms, 1,000 values ms (each after a warm-up, minima of 3); the last column the sum
+# of the 1,182 values (the grids from each engine's own quantiles, so a few 1e-9 apart).  Raw lines, then the summary.
+# 03 Dec 2026 10:30; Now drawing from 'AC Power'; load: 2.76 3.01 3.25
+# running at the start: 
+old 1 TURN 0 113.606 102.92 140.83 197.70 621.067697586323 intercept, c = 0, c0 = 1.2
+new 1 TURN 0 5.658 5.94 14.80 19.16 621.067697588365 intercept, c = 0, c0 = 1.2
+old 1 TURN 1 113.545 82.58 136.04 201.82 529.443088936392 linear trend, c = -11, c0 = 3.3
+new 1 TURN 1 6.105 5.76 10.60 17.07 529.443088918434 linear trend, c = -11, c0 = 3.3
+old 1 TURN 2 61.930 80.68 84.09 151.28 377.137399049528 no det, c = -2, c0 = 8
+new 1 TURN 2 5.587 6.06 9.07 14.01 377.137399050078 no det, c = -2, c0 = 8
+old 1 TURN 3 127.759 83.00 145.02 215.97 492.513346676136 intercept, c = -35, c0 = 6
+new 1 TURN 3 8.383 8.48 11.34 19.94 492.513346696029 intercept, c = -35, c0 = 6
+old 1 TURN 4 138.173 104.06 168.26 252.70 563.412589033353 cubic trend, c = -7, c0 = 0.8
+new 1 TURN 4 8.043 6.52 13.13 26.71 563.412589037264 cubic trend, c = -7, c0 = 0.8
+old 1 TURN 5 111.373 82.52 134.71 206.36 610.82752684451 level break 0.62, c = -3, c0 = 2.7
+new 1 TURN 5 8.603 5.76 14.01 24.77 610.827526850034 level break 0.62, c = -3, c0 = 2.7
+old 1 TURN 6 124.194 104.66 148.45 222.99 475.650770129568 trend GLS -13.5, c = -13.5, c0 = 1.6
+new 1 TURN 6 6.152 8.18 19.39 25.79 475.650770370817 trend GLS -13.5, c = -13.5, c0 = 1.6
+old 1 TURN 7 80.831 79.06 100.69 163.58 563.027279212878 intercept, stat, c = -6, c0 = 4
+new 1 TURN 7 5.416 5.62 10.57 13.90 563.027279192578 intercept, stat, c = -6, c0 = 4
+old 1 TURN 8 96.199 82.32 121.21 189.67 554.565504306486 intercept, fixed 0.6, c = -8, c0 = 2.4
+new 1 TURN 8 7.162 5.70 12.64 17.25 554.56550431432 intercept, fixed 0.6, c = -8, c0 = 2.4
+old 1 TURN 9 132.692 105.30 165.48 234.85 611.758037007597 trend, 3 regimes, c = -9, c0 = 1.1
+new 1 TURN 9 9.430 5.84 22.89 27.20 611.758037014512 trend, 3 regimes, c = -9, c0 = 1.1
+old 1 TURN 10 82.436 82.70 96.65 123.93 597.185502360025 intercept, c = c0 = -7 (upper)
+new 1 TURN 10 6.194 5.50 13.34 17.74 597.185502357987 intercept, c = c0 = -7 (upper)
+old 1 TURN 11 62.420 68.58 77.89 121.63 688.346209603496 trend, c = -2, c0 = -15 (upper)
+new 1 TURN 11 5.758 5.60 10.39 14.78 688.346209611335 trend, c = -2, c0 = -15 (upper)
+old 1 TURN 12 115.165 82.98 137.82 211.24 542.851884852435 DU, c = -7, c0 = 2
+new 1 TURN 12 5.543 5.56 10.11 20.55 542.851884847258 DU, c = -7, c0 = 2
+old 1 TURN 13 1.931 6.32 5.51 10.62 623.602609833356 (mono) no det, c = 0
+new 1 TURN 13 1.978 5.62 5.40 9.83 623.602609833356 (mono) no det, c = 0
+old 1 TURN 14 3.263 6.50 7.11 12.20 625.151857308743 (mono) intercept, c = 0
+new 1 TURN 14 3.302 5.50 6.93 11.17 625.151857308743 (mono) intercept, c = 0
+old 1 TURN 15 4.089 6.42 5.43 13.02 539.960685565521 (mono) linear trend, c = -10
+new 1 TURN 15 4.112 5.48 5.29 12.02 539.960685565521 (mono) linear trend, c = -10
+old 1 TURN 16 7.471 11.18 9.52 18.66 532.030682499128 (mono) linear trend, c = -80
+new 1 TURN 16 7.504 8.86 9.12 16.35 532.030682499128 (mono) linear trend, c = -80
+old 1 TURN 17 4.877 6.76 6.32 12.17 544.562671381185 (mono) intercept, fixed 1, c = -10
+new 1 TURN 17 4.783 5.70 6.11 11.06 544.562671381185 (mono) intercept, fixed 1, c = -10
+old 1 TURN 18 3.354 6.46 110.29 141.27 644.731899451826 (mono) intercept, c = 0, c0 = -2
+new 1 TURN 18 3.319 5.48 14.40 18.81 644.731899452675 (mono) intercept, c = 0, c0 = -2
+old 4 TURN 0 33.539 104.42 42.27 57.57 621.067697586323 intercept, c = 0, c0 = 1.2
+new 4 TURN 0 2.728 5.32 6.52 7.66 621.067697588365 intercept, c = 0, c0 = 1.2
+old 4 TURN 1 33.092 84.02 39.06 56.44 529.443088936392 linear trend, c = -11, c0 = 3.3
+new 4 TURN 1 3.739 5.74 5.43 7.31 529.443088918434 linear trend, c = -11, c0 = 3.3
+old 4 TURN 2 17.689 82.06 23.92 41.45 377.137399049528 no det, c = -2, c0 = 8
+new 4 TURN 2 2.409 6.04 3.59 4.94 377.137399050078 no det, c = -2, c0 = 8
+old 4 TURN 3 36.291 83.08 41.17 60.09 492.513346676136 intercept, c = -35, c0 = 6
+new 4 TURN 3 4.392 8.46 5.43 7.85 492.513346696029 intercept, c = -35, c0 = 6
+old 4 TURN 4 40.926 104.50 49.52 73.09 563.412589033353 cubic trend, c = -7, c0 = 0.8
+new 4 TURN 4 5.549 6.52 7.47 11.72 563.412589037264 cubic trend, c = -7, c0 = 0.8
+old 4 TURN 5 33.503 82.40 40.36 60.40 610.82752684451 level break 0.62, c = -3, c0 = 2.7
+new 4 TURN 5 5.983 5.76 7.94 11.49 610.827526850034 level break 0.62, c = -3, c0 = 2.7
+old 4 TURN 6 35.462 105.32 42.17 61.47 475.650770129568 trend GLS -13.5, c = -13.5, c0 = 1.6
+new 4 TURN 6 3.411 8.14 8.22 9.85 475.650770370817 trend GLS -13.5, c = -13.5, c0 = 1.6
+old 4 TURN 7 23.530 79.22 28.65 45.19 563.027279212878 intercept, stat, c = -6, c0 = 4
+new 4 TURN 7 3.101 5.60 5.03 5.77 563.027279192578 intercept, stat, c = -6, c0 = 4
+old 4 TURN 8 27.734 82.24 35.04 52.71 554.565504306486 intercept, fixed 0.6, c = -8, c0 = 2.4
+new 4 TURN 8 4.266 5.72 5.59 6.87 554.56550431432 intercept, fixed 0.6, c = -8, c0 = 2.4
+old 4 TURN 9 40.614 104.24 51.54 70.31 611.758037007597 trend, 3 regimes, c = -9, c0 = 1.1
+new 4 TURN 9 7.023 5.84 11.74 12.95 611.758037014512 trend, 3 regimes, c = -9, c0 = 1.1
+old 4 TURN 10 23.834 83.98 29.34 36.73 597.185502360025 intercept, c = c0 = -7 (upper)
+new 4 TURN 10 3.319 5.52 5.85 7.02 597.185502357987 intercept, c = c0 = -7 (upper)
+old 4 TURN 11 18.787 69.38 24.57 35.83 688.346209603496 trend, c = -2, c0 = -15 (upper)
+new 4 TURN 11 3.447 5.56 5.23 6.39 688.346209611335 trend, c = -2, c0 = -15 (upper)
+old 4 TURN 12 32.672 83.00 39.32 59.95 542.851884852435 DU, c = -7, c0 = 2
+new 4 TURN 12 3.201 5.54 4.87 8.16 542.851884847258 DU, c = -7, c0 = 2
+old 4 TURN 13 0.986 6.58 2.48 3.82 623.602609833356 (mono) no det, c = 0
+new 4 TURN 13 0.988 5.50 2.47 3.61 623.602609833356 (mono) no det, c = 0
+old 4 TURN 14 2.267 6.60 3.82 5.15 625.151857308743 (mono) intercept, c = 0
+new 4 TURN 14 2.274 5.60 3.78 4.96 625.151857308743 (mono) intercept, c = 0
+old 4 TURN 15 3.019 6.66 3.46 5.88 539.960685565521 (mono) linear trend, c = -10
+new 4 TURN 15 3.026 5.62 3.43 5.66 539.960685565521 (mono) linear trend, c = -10
+old 4 TURN 16 4.867 11.40 5.38 7.78 532.030682499128 (mono) linear trend, c = -80
+new 4 TURN 16 4.870 8.94 5.31 7.18 532.030682499128 (mono) linear trend, c = -80
+old 4 TURN 17 2.566 6.78 3.07 4.65 544.562671381185 (mono) intercept, fixed 1, c = -10
+new 4 TURN 17 2.568 5.70 3.01 4.41 544.562671381185 (mono) intercept, fixed 1, c = -10
+old 4 TURN 18 2.192 6.48 32.91 40.85 644.731899451826 (mono) intercept, c = 0, c0 = -2
+new 4 TURN 18 2.201 5.52 6.08 7.22 644.731899452675 (mono) intercept, c = 0, c0 = -2
+# other jobs seen during the run: 0 kinds,  samples of 5 s:  .. 
+# end 10:31; Now drawing from 'AC Power'; load: 2.66 2.93 3.21
+# running at the end: 
+
+# summary (scratch timesum.py)
+# 
+# 1 worker(s): old (main 8738a6c) / new; first value ms, further us, 181 values ms, 1,000 values ms; |checksum diff|
+# case                                       |             first |         further |             181 |            1000 | dck
+# intercept, c = 0, c0 = 1.2                 |  113.61 /   5.66 |  102.9 /   5.9 |  140.8 /  14.8 |  197.7 /  19.2 | 2.0e-09
+# linear trend, c = -11, c0 = 3.3            |  113.55 /   6.11 |   82.6 /   5.8 |  136.0 /  10.6 |  201.8 /  17.1 | 1.8e-08
+# no det, c = -2, c0 = 8                     |   61.93 /   5.59 |   80.7 /   6.1 |   84.1 /   9.1 |  151.3 /  14.0 | 5.5e-10
+# intercept, c = -35, c0 = 6                 |  127.76 /   8.38 |   83.0 /   8.5 |  145.0 /  11.3 |  216.0 /  19.9 | 2.0e-08
+# cubic trend, c = -7, c0 = 0.8              |  138.17 /   8.04 |  104.1 /   6.5 |  168.3 /  13.1 |  252.7 /  26.7 | 3.9e-09
+# level break 0.62, c = -3, c0 = 2.7         |  111.37 /   8.60 |   82.5 /   5.8 |  134.7 /  14.0 |  206.4 /  24.8 | 5.5e-09
+# trend GLS -13.5, c = -13.5, c0 = 1.6       |  124.19 /   6.15 |  104.7 /   8.2 |  148.4 /  19.4 |  223.0 /  25.8 | 2.4e-07
+# intercept, stat, c = -6, c0 = 4            |   80.83 /   5.42 |   79.1 /   5.6 |  100.7 /  10.6 |  163.6 /  13.9 | 2.0e-08
+# intercept, fixed 0.6, c = -8, c0 = 2.4     |   96.20 /   7.16 |   82.3 /   5.7 |  121.2 /  12.6 |  189.7 /  17.2 | 7.8e-09
+# trend, 3 regimes, c = -9, c0 = 1.1         |  132.69 /   9.43 |  105.3 /   5.8 |  165.5 /  22.9 |  234.8 /  27.2 | 6.9e-09
+# intercept, c = c0 = -7 (upper)             |   82.44 /   6.19 |   82.7 /   5.5 |   96.7 /  13.3 |  123.9 /  17.7 | 2.0e-09
+# trend, c = -2, c0 = -15 (upper)            |   62.42 /   5.76 |   68.6 /   5.6 |   77.9 /  10.4 |  121.6 /  14.8 | 7.8e-09
+# DU, c = -7, c0 = 2                         |  115.17 /   5.54 |   83.0 /   5.6 |  137.8 /  10.1 |  211.2 /  20.6 | 5.2e-09
+# (mono) no det, c = 0                       |    1.93 /   1.98 |    6.3 /   5.6 |    5.5 /   5.4 |   10.6 /   9.8 | 0.0e+00
+# (mono) intercept, c = 0                    |    3.26 /   3.30 |    6.5 /   5.5 |    7.1 /   6.9 |   12.2 /  11.2 | 0.0e+00
+# (mono) linear trend, c = -10               |    4.09 /   4.11 |    6.4 /   5.5 |    5.4 /   5.3 |   13.0 /  12.0 | 0.0e+00
+# (mono) linear trend, c = -80               |    7.47 /   7.50 |   11.2 /   8.9 |    9.5 /   9.1 |   18.7 /  16.4 | 0.0e+00
+# (mono) intercept, fixed 1, c = -10         |    4.88 /   4.78 |    6.8 /   5.7 |    6.3 /   6.1 |   12.2 /  11.1 | 0.0e+00
+# (mono) intercept, c = 0, c0 = -2           |    3.35 /   3.32 |    6.5 /   5.5 |  110.3 /  14.4 |  141.3 /  18.8 | 8.5e-10
+#   turning (13): first old 61.9-138 new 5.42-9.43 (x10.8-20.8); further old 68.6-105 new 5.5-8.48 (x9.8-18.0); 181 old 77.9-168 new 9.07-22.9 (x7.2-13.6); 1000 old 122-253 new 13.9-27.2 (x7.0-11.8)
+#   monotone (6): first old 1.93-7.47 new 1.98-7.5 (x1.0-1.0); further old 6.32-11.2 new 5.48-8.86 (x1.1-1.3); 181 old 5.43-110 new 5.29-14.4 (x1.0-7.7); 1000 old 10.6-141 new 9.83-18.8 (x1.1-7.5)
+# 
+# 4 worker(s): old (main 8738a6c) / new; first value ms, further us, 181 values ms, 1,000 values ms; |checksum diff|
+# case                                       |             first |         further |             181 |            1000 | dck
+# intercept, c = 0, c0 = 1.2                 |   33.54 /   2.73 |  104.4 /   5.3 |   42.3 /   6.5 |   57.6 /   7.7 | 2.0e-09
+# linear trend, c = -11, c0 = 3.3            |   33.09 /   3.74 |   84.0 /   5.7 |   39.1 /   5.4 |   56.4 /   7.3 | 1.8e-08
+# no det, c = -2, c0 = 8                     |   17.69 /   2.41 |   82.1 /   6.0 |   23.9 /   3.6 |   41.5 /   4.9 | 5.5e-10
+# intercept, c = -35, c0 = 6                 |   36.29 /   4.39 |   83.1 /   8.5 |   41.2 /   5.4 |   60.1 /   7.8 | 2.0e-08
+# cubic trend, c = -7, c0 = 0.8              |   40.93 /   5.55 |  104.5 /   6.5 |   49.5 /   7.5 |   73.1 /  11.7 | 3.9e-09
+# level break 0.62, c = -3, c0 = 2.7         |   33.50 /   5.98 |   82.4 /   5.8 |   40.4 /   7.9 |   60.4 /  11.5 | 5.5e-09
+# trend GLS -13.5, c = -13.5, c0 = 1.6       |   35.46 /   3.41 |  105.3 /   8.1 |   42.2 /   8.2 |   61.5 /   9.8 | 2.4e-07
+# intercept, stat, c = -6, c0 = 4            |   23.53 /   3.10 |   79.2 /   5.6 |   28.6 /   5.0 |   45.2 /   5.8 | 2.0e-08
+# intercept, fixed 0.6, c = -8, c0 = 2.4     |   27.73 /   4.27 |   82.2 /   5.7 |   35.0 /   5.6 |   52.7 /   6.9 | 7.8e-09
+# trend, 3 regimes, c = -9, c0 = 1.1         |   40.61 /   7.02 |  104.2 /   5.8 |   51.5 /  11.7 |   70.3 /  12.9 | 6.9e-09
+# intercept, c = c0 = -7 (upper)             |   23.83 /   3.32 |   84.0 /   5.5 |   29.3 /   5.8 |   36.7 /   7.0 | 2.0e-09
+# trend, c = -2, c0 = -15 (upper)            |   18.79 /   3.45 |   69.4 /   5.6 |   24.6 /   5.2 |   35.8 /   6.4 | 7.8e-09
+# DU, c = -7, c0 = 2                         |   32.67 /   3.20 |   83.0 /   5.5 |   39.3 /   4.9 |   60.0 /   8.2 | 5.2e-09
+# (mono) no det, c = 0                       |    0.99 /   0.99 |    6.6 /   5.5 |    2.5 /   2.5 |    3.8 /   3.6 | 0.0e+00
+# (mono) intercept, c = 0                    |    2.27 /   2.27 |    6.6 /   5.6 |    3.8 /   3.8 |    5.2 /   5.0 | 0.0e+00
+# (mono) linear trend, c = -10               |    3.02 /   3.03 |    6.7 /   5.6 |    3.5 /   3.4 |    5.9 /   5.7 | 0.0e+00
+# (mono) linear trend, c = -80               |    4.87 /   4.87 |   11.4 /   8.9 |    5.4 /   5.3 |    7.8 /   7.2 | 0.0e+00
+# (mono) intercept, fixed 1, c = -10         |    2.57 /   2.57 |    6.8 /   5.7 |    3.1 /   3.0 |    4.7 /   4.4 | 0.0e+00
+# (mono) intercept, c = 0, c0 = -2           |    2.19 /   2.20 |    6.5 /   5.5 |   32.9 /   6.1 |   40.9 /   7.2 | 8.5e-10
+#   turning (13): first old 17.7-40.9 new 2.41-7.02 (x5.5-12.3); further old 69.4-105 new 5.32-8.46 (x9.8-19.6); 181 old 23.9-51.5 new 3.59-11.7 (x4.4-8.1); 1000 old 35.8-73.1 new 4.94-12.9 (x5.2-8.4)
+#   monotone (6): first old 0.986-4.87 new 0.988-4.87 (x1.0-1.0); further old 6.48-11.4 new 5.5-8.94 (x1.2-1.3); 181 old 2.48-32.9 new 2.47-6.08 (x1.0-5.4); 1000 old 3.82-40.9 new 3.61-7.22 (x1.0-5.7)

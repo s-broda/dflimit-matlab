@@ -5,8 +5,16 @@
  * probability 1e-6), and a loop of 1,000 scalar calls with the law cached; the public function of a design (the router,
  * dfl_engine_dist_ext).  Minima of 3 (one value) and of 2 (the others), after a warm-up of each case.
  *   cc -std=c11 -O2 -I. test/par_timing.c <the engine's objects> -lm -lpthread -o par_timing && ./par_timing <workers>
- * Prints one line per case, the times in ms. */
+ * Prints one line per case, the times in ms.
+ *
+ *   ./par_timing <workers> turn [k]   the turning side (and six monotone cases as a guard): thirteen laws with c0 != 0, timed as
+ * DFLimit.jl times them, on the law itself as there (par_law_build, par_values: P.parab2, P.pcdf): one value from
+ * scratch (the 5% point + 0.1 for c0 > 0, the 97.5% point + 0.1 for c0 < 0; the caches emptied), a further value (the mean
+ * of 50 values x1 (1 + 0.002 k) on the filled table), 181 values from scratch (the 1e-4 to 1 - 1e-4 points) and 1,000 values
+ * from scratch (the grid of thousand2.jl); each after a warm-up, minima of 3.  Case k alone (from 0), or all; one line per
+ * case: "TURN k ms us ms ms checksum name", so that a script can run the builds of two engines case by case. */
 #include "../dflimit.h"
+#include "../dfl_par_int.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,10 +34,95 @@ static int icdf(const tcase *T, const dfl_design *D, int n, const double *p, dou
     dfl_vol v1 = {2, vb1, vo1, NULL}, v200 = {200, vb200, vo200, NULL};
     return dfl_engine_icdf_ext(n, p, &S, T->c, T->c0, 0, 0, NAN, T->vol == 1 ? &v1 : T->vol == 2 ? &v200 : NULL, 1.0, q, err, 1024);
 }
+/* ---- the turning side ---- */
+typedef struct { const char *name; int dkind, p; char pm; double lam; double c, c0; int start; double g0, gls; int vol; double pfirst; } bcase;
+static double vb3[2] = {0.2, 0.7}, vo3[3] = {1.0, 0.4, 2.5};
+static int bbuild(const bcase *B, const dfl_design *D, par_law **Q, char *err)
+{
+    dfl_vol v3 = {3, vb3, vo3, NULL};
+    par_args_t a = {B->c0, B->start, B->g0, B->gls, B->vol ? &v3 : NULL};
+    return par_law_build(D, B->c, &a, Q, err, 1024);
+}
+static int turnbench(int nw, int only)
+{
+    bcase C[] = {
+        {"intercept, c = 0, c0 = 1.2", 0, 0, 0, 0, 0.0, 1.2, 0, 0, NAN, 0, 0.05},
+        {"linear trend, c = -11, c0 = 3.3", 0, 1, 0, 0, -11.0, 3.3, 0, 0, NAN, 0, 0.05},
+        {"no det, c = -2, c0 = 8", 0, -1, 0, 0, -2.0, 8.0, 0, 0, NAN, 0, 0.05},
+        {"intercept, c = -35, c0 = 6", 0, 0, 0, 0, -35.0, 6.0, 0, 0, NAN, 0, 0.05},
+        {"cubic trend, c = -7, c0 = 0.8", 0, 3, 0, 0, -7.0, 0.8, 0, 0, NAN, 0, 0.05},
+        {"level break 0.62, c = -3, c0 = 2.7", 1, 0, 'A', 0.62, -3.0, 2.7, 0, 0, NAN, 0, 0.05},
+        {"trend GLS -13.5, c = -13.5, c0 = 1.6", 0, 1, 0, 0, -13.5, 1.6, 0, 0, -13.5, 0, 0.05},
+        {"intercept, stat, c = -6, c0 = 4", 0, 0, 0, 0, -6.0, 4.0, DFL_START_STAT, 0, NAN, 0, 0.05},
+        {"intercept, fixed 0.6, c = -8, c0 = 2.4", 0, 0, 0, 0, -8.0, 2.4, DFL_START_FIXED, 0.6, NAN, 0, 0.05},
+        {"trend, 3 regimes, c = -9, c0 = 1.1", 0, 1, 0, 0, -9.0, 1.1, 0, 0, NAN, 1, 0.05},
+        {"intercept, c = c0 = -7 (upper)", 0, 0, 0, 0, -7.0, -7.0, 0, 0, NAN, 0, 0.975},
+        {"trend, c = -2, c0 = -15 (upper)", 0, 1, 0, 0, -2.0, -15.0, 0, 0, NAN, 0, 0.975},
+        {"DU, c = -7, c0 = 2", 0, 0, 0, 0, -7.0, 2.0, 0, 0, NAN, 0, 0.05},
+        {"(mono) no det, c = 0", 0, -1, 0, 0, 0.0, 0.0, 0, 0, NAN, 0, 0.05},
+        {"(mono) intercept, c = 0", 0, 0, 0, 0, 0.0, 0.0, 0, 0, NAN, 0, 0.05},
+        {"(mono) linear trend, c = -10", 0, 1, 0, 0, -10.0, 0.0, 0, 0, NAN, 0, 0.05},
+        {"(mono) linear trend, c = -80", 0, 1, 0, 0, -80.0, 0.0, 0, 0, NAN, 0, 0.05},
+        {"(mono) intercept, fixed 1, c = -10", 0, 0, 0, 0, -10.0, 0.0, DFL_START_FIXED, 1.0, NAN, 0, 0.05},
+        {"(mono) intercept, c = 0, c0 = -2", 0, 0, 0, 0, 0.0, -2.0, 0, 0, NAN, 0, 0.05},
+    };
+    int nc = sizeof C / sizeof C[0]; char err[1024];
+    double *xs = malloc(181 * sizeof(double)), *g = malloc(1000 * sizeof(double)), *out = malloc(1000 * sizeof(double));
+    for (int k = 0; k < nc; k++) {
+        if (only >= 0 && k != only) continue;
+        bcase *B = &C[k]; dfl_design D; par_law *Q;
+        if (B->dkind == 0) dfl_design_trend(B->p, &D, err, sizeof err); else dfl_design_perron(B->pm, 1, &B->lam, &D, err, sizeof err);
+        /* the arguments (from this engine's quantiles) */
+        if (bbuild(B, &D, &Q, err)) { printf("TURN %d ERROR %s\n", k, err); continue; }
+        double qq[7], ps[7] = {B->pfirst, 1e-4, 1 - 1e-4, 1e-6, 5e-4, 1 - 5e-4, 1 - 1e-6};
+        for (int i = 0; i < 7; i++) if (par_quantile1(Q, ps[i], -1.5, 1e-11, &qq[i], err, sizeof err)) { printf("TURN %d ERROR %s\n", k, err); break; }
+        par_law_free(Q);
+        double x1 = qq[0] + 0.1, nb50[50];
+        for (int i = 0; i < 181; i++) xs[i] = qq[1] + (qq[2] - qq[1]) * i / 180.0;
+        int m = 0;
+        for (int i = 0; i < 50; i++) g[m++] = qq[3] + (qq[4] - qq[3]) * i / 50.0;
+        for (int i = 0; i < 900; i++) g[m++] = qq[4] + (qq[5] - qq[4]) * i / 899.0;
+        for (int i = 1; i <= 50; i++) g[m++] = qq[5] + (qq[6] - qq[5]) * i / 50.0;
+        for (int i = 0; i < 50; i++) nb50[i] = x1 * (1 + 0.002 * (i + 1));
+        double t1 = 1e9, tf = 1e9, t181 = 1e9, t1000 = 1e9, v, ck = 0;
+        /* one value from scratch */
+        for (int r = 0; r <= 3; r++) {
+            scratch(); double t = dfl_wtime(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1, &x1, &v, err, sizeof err); t = dfl_wtime() - t;
+            par_law_free(Q); if (r > 0 && t < t1) t1 = t;
+        }
+        ck += v;
+        /* a further value: the mean of 50 on the filled table */
+        scratch(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1, &x1, &v, err, sizeof err);
+        for (int i = 0; i < 50; i++) par_values(Q, 2, 1, &nb50[i], &v, err, sizeof err);
+        for (int r = 0; r < 3; r++) {
+            double t = dfl_wtime(); for (int i = 0; i < 50; i++) par_values(Q, 2, 1, &nb50[i], &v, err, sizeof err); t = (dfl_wtime() - t) / 50;
+            if (t < tf) tf = t;
+        }
+        par_law_free(Q); ck += v;
+        /* 181 and 1,000 values from scratch */
+        for (int r = 0; r <= 3; r++) {
+            scratch(); double t = dfl_wtime(); bbuild(B, &D, &Q, err); par_values(Q, 2, 181, xs, out, err, sizeof err); t = dfl_wtime() - t;
+            par_law_free(Q); if (r > 0 && t < t181) t181 = t;
+        }
+        for (int i = 0; i < 181; i++) ck += out[i];
+        for (int r = 0; r <= 3; r++) {
+            scratch(); double t = dfl_wtime(); bbuild(B, &D, &Q, err); par_values(Q, 2, 1000, g, out, err, sizeof err); t = dfl_wtime() - t;
+            par_law_free(Q); if (r > 0 && t < t1000) t1000 = t;
+        }
+        for (int i = 0; i < 1000; i++) ck += out[i];
+        printf("TURN %d %.3f %.2f %.2f %.2f %.15g %s\n", k, 1e3 * t1, 1e6 * tf, 1e3 * t181, 1e3 * t1000, ck, B->name);
+        fflush(stdout);
+        dfl_design_free(&D);
+    }
+    free(xs); free(g); free(out);
+    (void) nw;
+    return 0;
+}
 int main(int argc, char **argv)
 {
     int nw = argc > 1 ? atoi(argv[1]) : 1;
     dfl_set_nworkers(nw);
+    if (argc > 2 && !strcmp(argv[2], "turn")) return turnbench(nw, argc > 3 ? atoi(argv[3]) : -1);
     for (int i = 0; i < 199; i++) vb200[i] = 0.005 + (0.995 - 0.005) * i / 198.0;
     for (int k = 1; k <= 200; k++) vo200[k - 1] = 1.0 + 0.5 * sin(6.0 * k / 200);
     FILE *pm = popen("pmset -g batt | head -1", "r"); char batt[256] = "";

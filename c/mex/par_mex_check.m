@@ -11,7 +11,8 @@ function nfail = par_mex_check(ref)
 %   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 3, a case string with
 %   opts.start), verified (agreement, the warning dfdet:verified beyond vtol, the error where the old engines refuse), the
 %   warning dfdet:parabola of the guard, the info outputs, opts.rho ~= 1 as the old functions, the old functions under
-%   'cdf_old', 'pdf_old', 'icdf_old'; and, with the MATLAB programs on the path behind this folder, their functions
+%   'cdf_old', 'pdf_old', 'icdf_old'; the turning side (c0 x < 0) against the classical engine in five classical cases,
+%   among them c0 > c > 0 with no value handed on; and, with the MATLAB programs on the path behind this folder, their functions
 %   (LTRATIO_CDF, ..., DFDET_ICDF) on the C engine (info.engine 'C') against their own route in MATLAB
 %   (LTRATIO_SWITCH('mex', false), DFDET_PAR) on every case of the file (F, f within 1e-10, quantiles 1e-9 relative).  The reference file is
 %   par_ref.txt beside this file (the zip of the MEX file) or c/test/par_ref.txt of the repository; PAR_MEX_CHECK(ref)
@@ -164,6 +165,21 @@ x3 = [-3 -2.2 -1.5];
 ok(isequal(ltratio('cdf_old', x3, 'DU', -5), ltratio_mex('route', 'cdf_old', 0, [2 0 0], x3, -5, 0)), 'cdf_old: the router''s old function');
 ok(isequal(ltratio('cdf_old', x3, 'DU', -5, struct('method', 'double')), ltratio_mex('dist', 2, x3, 2, -5, 0, 0, 0, 2, 0)), 'cdf_old with a method: the classical engine');
 ok(max(abs(ltratio('cdf_old', x3, 'DU', -5) - ltratio('cdf', x3, 'DU', -5))) < 1e-9, 'cdf_old and cdf within 1e-9');
+% the turning side (c0 x < 0: the side on which the parabola turns) by the split at the turn closed by the ray (as in
+% DFLimit.jl), against the classical engine (the old functions with opts.engine 'classical'): below the unit root
+% on both sides of x* = -2 sqrt(c0/2), the upper side (c0 < 0), and above the unit root with c0 > c > 0, where 0.6.0 handed
+% every value to the classical engine (now none is handed on)
+TC = {{'DU', -7, 2, [-4 -3 -2.5 -2*(1-1e-3) -2*(1+1e-3) -1.6 -1]}, {'DK', 0, 2, [-3.5 -2.02 -1.98 -1.2 -0.4]}, ...
+      {'DT', -2, -15, [0.4 1.5 2.5 4 6]}, {'DU', -7, -7, [0.3 1 2 3.5]}, {'DK', 7, 8, [-15 -8 -4.2 -3.8 -2 -0.5]}};
+for k = 1:numel(TC)
+    [cas, c, c0, x] = TC{k}{:}; o = struct('c0', c0);
+    ltratio('clear'); [Fn, info] = ltratio('cdf', x, cas, c, o); fn = ltratio('pdf', x, cas, c, o);
+    oc = struct('c0', c0, 'engine', 'classical');
+    dF = max(abs(Fn - ltratio('cdf_old', x, cas, c, oc))); fc = ltratio('pdf_old', x, cas, c, oc); df = max(abs(fn - fc)./max(1, abs(fc)));
+    nh = ltratio('handed', cas, c, o);
+    ok(dF < 1e-10 && df < 1e-9 && info.nhanded == 0 && nh == 0, sprintf('the turning side, case %s, c = %g, c0 = %g: F %.3g, f %.3g from the classical engine, %d values handed on', cas, c, c0, dF, df, nh));
+    fprintf('the turning side, case %s, c = %g, c0 = %g: F within %.3g, f within %.3g (relative to max(1, f)) of the classical engine; %d values handed on\n', cas, c, c0, dF, df, nh);
+end
 % ---- the MATLAB programs, where they are on the path behind this folder: their functions hand the calls to the C engine
 % (info.engine 'C'); with LTRATIO_SWITCH('mex', false) they compute in MATLAB (DFDET_PAR); the two routes on every case
 % of the reference file

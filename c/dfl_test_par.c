@@ -48,6 +48,8 @@ typedef struct { int id, neng; } rneng;
 static rneng RN[400]; static int NRN = 0;
 typedef struct { int id, nz, r, ndirect, ne; double lam, Rt, taum; } rgrid;
 static rgrid RG[64]; static int NRG = 0;
+typedef struct { int id, sg; double lb; } rbrk;
+static rbrk RB[256]; static int NRB = 0;
 
 static int read_ref(const char *path)
 {
@@ -96,6 +98,9 @@ static int read_ref(const char *path)
             snprintf(r->msg, sizeof r->msg, "%s", p + 2 + off); r->msg[strcspn(r->msg, "\n")] = 0;
         } else if (t == 'N') {
             sscanf(p + 2, "%d %d", &RN[NRN].id, &RN[NRN].neng); NRN++;
+        } else if (t == 'B') {
+            char lb[32]; sscanf(p + 2, "%d %d %31s", &RB[NRB].id, &RB[NRB].sg, lb);
+            RB[NRB].lb = !strcmp(lb, "Inf") ? INFINITY : strtod(lb, NULL); NRB++;
         } else if (t == 'G') {
             rgrid *g = &RG[NRG++];
             sscanf(p + 2, "%d %d %d %lf %lf %lf %d %d", &g->id, &g->nz, &g->r, &g->lam, &g->Rt, &g->taum, &g->ndirect, &g->ne);
@@ -177,6 +182,25 @@ static void refusals(void)
         else if (needs3 && !strstr(err, "with a fixed start the distribution is computed for c <= 3")) fail("refusal %d: C refuses with another message: %s", r->id, err);
         else printf("  refused (%s, c = %g): C: %s\n                          Julia: %.160s\n", C->name, C->c, err, r->msg);
     }
+}
+/* the break L_b of each side's table (the turning side; Inf on the monotone side): on the grid of the map, so equal */
+static void break_check(void)
+{
+    char err[512]; int n = 0, nbad = 0;
+    for (int ci = 0; ci < NC; ci++) {
+        rcase *C = &CS[ci]; int any = 0;
+        for (int i = 0; i < NRB; i++) if (RB[i].id == C->id) { any = 1; break; }
+        if (!any) continue;
+        par_args_t a = {C->c0, C->start, C->gamma0, C->gls, C->nreg > 0 ? &C->vol : NULL};
+        par_law *Q;
+        if (par_law_build(&C->D, C->c, &a, &Q, err, sizeof err)) { fail("break case %d: %s", C->id, err); continue; }
+        for (int i = 0; i < NRB; i++) if (RB[i].id == C->id) {
+            double lb = par_break(Q, RB[i].sg); n++;
+            if (!(lb == RB[i].lb)) { nbad++; fail("break case %d (%s, c = %g, c0 = %g), sg = %d: C %.17g, Julia %.17g", C->id, C->name, C->c, C->c0, RB[i].sg, lb, RB[i].lb); }
+        }
+        par_law_free(Q);
+    }
+    printf("the break of the turning side's table: %d sides, %d as in Julia\n", n, n - nbad);
 }
 static void psi_check(void)
 {
@@ -369,10 +393,11 @@ int main(int argc, char **argv)
     if (argc > 2) dfl_set_nworkers(atoi(argv[2]));
     printf("dfl_test_par: %d workers\n", dfl_nworkers());
     if (read_ref(path)) return 2;
-    printf("%d cases, %d values, %d values of Psi, %d refusals\n", NC, NRV, NRP, NRR);
+    printf("%d cases, %d values, %d values of Psi, %d breaks, %d refusals\n", NC, NRV, NRP, NRB, NRR);
     double t0 = dfl_wtime();
     psi_check();
     printf("(Psi: %.1f s)\n", dfl_wtime() - t0); t0 = dfl_wtime();
+    break_check();
     reference();
     printf("(reference values: %.1f s)\n", dfl_wtime() - t0);
     /* (the guard's count of values handed on: every reference law again, its F, f and quantiles in Julia's order) */

@@ -1,4 +1,5 @@
-# Reference values of the formula along parabolas from the Julia branch (DFLimit.jl, branch parabola-src, src/DFPar.jl)
+# Reference values of the formula along parabolas from the Julia package (DFLimit.jl, src/DFPar.jl: the
+# turning side by the ray at the turn)
 # for the C test dfl_test_par.c (c/test/par_ref.txt): the public functions dist_cdf, dist_pdf, dist_quantile (designs) and ltratio_cdf,
 # ltratio_pdf, ltratio_icdf (case strings), at full precision, for the cases of dev/parabola_src/verify5.jl (2),
 # dev/parabola/verify3.jl (both sections), dev/parabola/verify4.jl (vector c; above the unit root up to 12), the six classical
@@ -13,6 +14,7 @@
 #   K <id> <case string> <c> <c0> <g0>                     a case string (the router: ltratio_*)
 #   F <id> <x> <value> / f <id> <x> <value> / Q <id> <p> <value>
 #   P <id> <L> <sg> <Re Psi> <Im Psi> <Re dPsi> <Im dPsi>  (Psi and dPsi/dL; on the turning side S and A)
+#   B <id> <sg> <L_b>                                       the break of the turning side's table (DFPar.turnbreak; Inf: none)
 #   R <fn> <id> <arg> <message>                            a refusal (fn: cdf, pdf, quantile; arg x or p)
 #   N <id> <neng>                                           values handed on by the guard over the case's calls (law cache)
 using DFLimit, Printf
@@ -285,4 +287,57 @@ for p in (0.05, 0.5); println(out, "Q $(ID[]) $(fmt(p)) $(fmt(quiet(() -> ltrati
 id = defcase(T(0), 9.0, (; start = :fixed, gamma0 = 0.0)); vals(id, T(0), 9.0, (; start = :fixed, gamma0 = 0.0), XF; ps = [0.05, 0.5]); handed(id, T(0), 9.0, (; start = :fixed, gamma0 = 0.0))
 id = defcase(T(1), 3.0, (; start = :fixed, gamma0 = 1.0)); vals(id, T(1), 3.0, (; start = :fixed, gamma0 = 1.0), XF; ps = [0.05, 0.5]); handed(id, T(1), 3.0, (; start = :fixed, gamma0 = 1.0))
 println("fixed-start limit done ", round(time() - t0; digits = 1)); flush(stdout)
+
+# ---- (10) the turning side by the ray at the turn: the fourteen cases of the testset "the turning
+# side: the ray split against the windowed split" of test/parabola.jl and eleven more designs, starts and c; on the turning
+# side ten points from the 1e-4 point to -0.15 (c0 > 0, with x* (1 +- 1e-3) and x* (1 +- 3%)) or from 0.15 to the 1 - 1e-4
+# point (c0 < 0), three in the gap and on the other side; quantiles; the break of each side's table (B lines); S and A
+# (DFPar.psid) at L about the break for twelve of them; the guard's count ----
+TURNR = Any[
+ (T(-1), 0.0, (; c0 = 2.0), nothing, nothing), (T(0), -7.0, (; c0 = 2.0), nothing, nothing), (T(1), -11.0, (; c0 = 3.3), nothing, nothing),
+ (T(-1), -2.0, (; c0 = 8.0), nothing, nothing), (T(0), -6.0, (; start = :stationary, c0 = 4.0), nothing, nothing),
+ (T(0), -8.0, (; start = :fixed, gamma0 = 0.6, c0 = 2.4), nothing, nothing), (T(-1), 0.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0), nothing, nothing),
+ (PA(0.62), -3.0, (; c0 = 2.7), nothing, nothing), (T(1), -9.0, (; c0 = 1.1), [0.2, 0.7], [1.0, 0.4, 2.5]),
+ (T(0), 2.0, (; c0 = 2.0), nothing, nothing), (T(0), -7.0, (; c0 = -7.0), nothing, nothing), (T(1), -2.0, (; c0 = -15.0), nothing, nothing),
+ (T(1), -13.5, (; gls = -13.5, c0 = 1.6), nothing, nothing), (T(0), -30.0, (; start = :fixed, gamma0 = 1.0, c0 = 2.0), nothing, nothing),
+ (T(-1), -3.0, (; c0 = 1.5), nothing, nothing), (T(0), -12.0, (; c0 = 5.0), nothing, nothing), (T(1), 0.0, (; c0 = 0.4), nothing, nothing),
+ (T(2), -5.0, (; c0 = 2.2), nothing, nothing), (T(0), 1.5, (; c0 = -3.0), nothing, nothing), (T(0), -4.0, (; start = :stationary, c0 = 1.2), nothing, nothing),
+ (T(-1), -10.0, (; start = :fixed, gamma0 = 1.5, c0 = 3.0), nothing, nothing), (PC(0.4), -5.0, (; c0 = 1.7), nothing, nothing),
+ (T(1), -6.0, (; c0 = -2.5), [0.5], [1.0, 3.0]), (T(0), 4.0, (; c0 = 6.0), nothing, nothing), (T(-1), 9.0, (; c0 = 10.5), nothing, nothing),
+]
+PSIT = Set([1, 2, 3, 5, 6, 9, 11, 12, 14, 17, 21, 24])     # (the laws with S and A on P lines)
+for (k, (Dt, c, kw, vb, vo)) in enumerate(TURNR)
+    kw2 = vb === nothing ? kw : (; kw..., vol = volpath(vb, vo))
+    Q = quiet(() -> DP.parab2(mkD(Dt), c; kw2...)); c0 = kw.c0
+    if c0 > 0
+        xst = -2 * sqrt(c0 * Q.lam); a = quiet(() -> DP.pquantile(Q, 1e-4))
+        xs = vcat(collect(range(a, -0.15, length = 10)), xst .* [1 - 1e-3, 1 + 1e-3, 0.97, 1.03], [-0.05, 0.05, 0.6]); ps = [0.01, 0.05, 0.5]
+    else
+        b = quiet(() -> DP.pquantile(Q, 1 - 1e-4))
+        xs = vcat(collect(range(0.15, b, length = 10)), [-1.0, -0.05, 0.05]); ps = [0.5, 0.95, 0.99]
+    end
+    id = defcase(Dt, c, kw; vb, vo)
+    vals(id, Dt, c, kw2, xs; ps); handed(id, Dt, c, kw2)
+    for sg in (1, -1); println(out, "B $id $sg $(fmt(DP.tabof(Q, sg).lb))"); end
+    if k in PSIT
+        sg = c0 > 0 ? 1 : -1; lb = DP.tabof(Q, sg).lb; W = DP.PWork(Q.r)
+        for L in sort(vcat([-9.0, -6.5, -4.0, -2.5, -1.2, 0.0, 1.3, 2.5, 4.0, 7.0], lb .+ [-0.3, -0.02, 0.02, 0.3]))
+            for s in (sg, -sg)
+                v, d = DP.psid(Q, L, s, W)
+                println(out, "P $id $(fmt(L)) $s $(fmt(real(v))) $(fmt(imag(v))) $(fmt(real(d))) $(fmt(imag(d)))")
+            end
+        end
+    end
+    flush(out)
+end
+# (above the unit root with c0 > c: no longer handed on; c = 11, c0 = 12 at the far points, the 1e-4 point near -1.1e4)
+Q = quiet(() -> DP.parab2(trend(-1), 7.0; c0 = 8.0)); xst = -2 * sqrt(Q.lam * 8.0)
+xs = vcat(collect(range(quiet(() -> DP.pquantile(Q, 1e-4)), -0.15, length = 12)), xst * 0.99, xst * 1.01)
+id = defcase(T(-1), 7.0, (; c0 = 8.0)); vals(id, T(-1), 7.0, (; c0 = 8.0), xs; ps = [0.05, 0.5]); handed(id, T(-1), 7.0, (; c0 = 8.0))
+for sg in (1, -1); println(out, "B $id $sg $(fmt(DP.tabof(Q, sg).lb))"); end
+Q = quiet(() -> DP.parab2(trend(-1), 11.0; c0 = 12.0))
+xs = [quiet(() -> DP.pquantile(Q, p)) for p in (1e-6, 1e-4, 0.05)]
+id = defcase(T(-1), 11.0, (; c0 = 12.0)); vals(id, T(-1), 11.0, (; c0 = 12.0), xs; ps = [1e-4, 0.05]); handed(id, T(-1), 11.0, (; c0 = 12.0))
+for sg in (1, -1); println(out, "B $id $sg $(fmt(DP.tabof(Q, sg).lb))"); end
+println("turning side done ", round(time() - t0; digits = 1)); flush(stdout)
 close(out)
