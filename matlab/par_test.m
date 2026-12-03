@@ -24,7 +24,7 @@ function nfail = par_test(quick,strict)
 %       log|omega| from -40 to 50 on both sides, for fifteen laws;
 %    8. the refusals (c > 12, the removed options method and engine, a rule
 %       of the old evaluation without verified, a vector c without vol, no
-%       second evaluation for verified, a fixed start g0 ~= 0 above c = 3);
+%       second evaluation for verified, a fixed start g0 ~= 0 above c = 4);
 %    9. the behaviour of the Julia tests (test/parabola.jl): verified = true
 %       (no warning where the old engines agree, the formula's values; the
 %       warning dfdet:verified with vtol = 1e-17; a variance path), a vector of
@@ -61,7 +61,15 @@ function nfail = par_test(quick,strict)
 %       the unit root (A integrated on the table's leaves; nine laws at
 %       x*(1 + e)), and A turning along its tail in y (a fixed start
 %       g0 = 2, c = -60 and -30; the rule with Euler's transformation),
-%       the laws of the Julia tests and further laws of each kind.
+%       the laws of the Julia tests and further laws of each kind;
+%   14. the fixes that hand nothing to the old engines (DFLimit.jl,
+%       src/DFPar.jl): the laws of their Julia tests (fixed starts far
+%       below the unit root and at c = 3 to 4, GLS above the unit root,
+%       c0 = 2c exactly), held-out laws at three quantiles, the turning side
+%       of twelve laws on 201 points, and no deterministic terms at c = 0,
+%       c0 = 15 on 401 points across x = -36 to -33 (where S's and A's rules
+%       in y disagreed on the break: F off by 1.5e-5 before; group 9 checks
+%       that F does not fall there).
 %   And for every law: the guard hands values on to the old engines for the
 %   same laws as in Julia (info.nhanded > 0 where Julia's count is).
 %   Groups 7, 10 and 11 are left out with PAR_TEST(true).
@@ -220,9 +228,10 @@ check('dfdet_cdf, a break, verified = true: no warning, the formula''s values',d
 q = dfdet_icdf(0.05,dfdet_trend(1),-5,struct('verified',true));
 check('dfdet_icdf, verified: the old engine''s F at the quantile',abs(dfdet_cdf_old(q,dfdet_trend(1),-5) - 0.05),1e-9);
 check('verified = true without a second evaluation (case DK, g0 = 2.5): one evaluation computes',double(~isfinite(ltratio_cdf(-2,'DK',0,struct('g0',2.5)))),0);
-% a fixed start (g0 ~= 0) above c = 3 is refused (the err lines of group 8); c = 3, and g0 = 0 above it, are computed;
-% the old functions keep their range
+% a fixed start (g0 ~= 0) above c = 4 is refused (the err lines of group 8); c = 3 and 4, and g0 = 0 above it, are
+% computed; the old functions keep their range
 check('ltratio_cdf case DU, c = 3, g0 = 1.5: computed',double(~isfinite(ltratio_cdf(0.5,'DU',3,struct('g0',1.5)))),0);
+check('dfdet_cdf, an intercept at c = 4 (the limit), g0 = 2: computed',double(~isfinite(dfdet_cdf(30,dfdet_trend(0),4,struct('start','fixed','g0',2)))),0);
 check('dfdet_cdf, start fixed with g0 = 0 at c = 9: the zero start',max(abs(dfdet_cdf(x,dfdet_trend(0),9,struct('start','fixed','g0',0)) - dfdet_cdf(x,dfdet_trend(0),9))),0);
 check('dfdet_cdf_old at c = 5 with g0 = 1 (the old range): computed',double(~isfinite(dfdet_cdf_old(-2,dfdet_trend(0),5,struct('g0',1)))),0);
 % verified with vtol below the agreement: the warning dfdet:verified; with a variance path (the general engine's check)
@@ -292,6 +301,17 @@ if ltratio_croute('on')
         max([abs(F1 - F2), abs(f1 - f2)./max(1,abs(f2)), abs(q1 - q2)./max(1,abs(q2)), abs(k1.F - k2.F)]),1e-12);
     check('the C engine: info.nhanded, info.conv as the MATLAB route',abs(i1.nhanded - i2.nhanded) + any(k1.conv ~= k2.conv),0);
 end
+% the turning side's rules in y agree on the break: no deterministic terms, c = 0, c0 = 15, where S's rule ended before the
+% break's image and A's did not (F jumped by 1.5e-5 at x = -34.9 and fell beyond): F does not fall across x = -36 to -33;
+% and A dying out past its break (no deterministic terms, g0 = 5, c = -150 and -300, c0 = 7): F in [0, 1] and not falling
+% from the 1e-4 point less 2 to 0 (to 1e-9, as the Julia test)
+xs = linspace(-36,-33,401); F = dfdet_cdf(xs,dfdet_trend(-1),0,struct('c0',15));
+check('no det, c = 0, c0 = 15: F does not fall across x = -36 to -33 (401 points)',max([0, -diff(F)]),1e-13);
+for c = [-150 -300]
+    o = struct('start','fixed','g0',5,'c0',7); q = dfdet_icdf(1e-4,dfdet_trend(-1),c,o);
+    F = dfdet_cdf(linspace(q - 2,0,200),dfdet_trend(-1),c,o);
+    check(sprintf('no det, g0 = 5, c = %d, c0 = 7: F in [0, 1] and not falling (200 points)',c),max([0, -min(F), max(F) - 1, -diff(F)]),1e-9);
+end
 % the old functions are callable
 check('the old functions: ltratio_cdf_old, dfdet_pdf_old, ltratio_icdf_old, dfdet_icdf_old', ...
     double(~all(isfinite([ltratio_cdf_old(-2,'DU',-5), dfdet_pdf_old(-2,dfdet_trend(1),-5), ltratio_icdf_old(0.05,'DU'), dfdet_icdf_old(0.05,dfdet_trend(0))]))),0);
@@ -328,7 +348,8 @@ switch func
         elseif id <= 46, g = '4. a vector c, regimes';
         elseif id <= 87, g = '5. above the unit root';
         elseif id <= 131, g = '12. the turning side by the ray';
-        else, g = '13. the fixes after the turning side';
+        elseif id <= 168, g = '13. the fixes after the turning side';
+        else, g = '14. nothing handed to the old engines';
         end
     case {'lcdf','lpdf','licdf'}, g = '6. case strings';
     case 'psi', g = '7. Psi';

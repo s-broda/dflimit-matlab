@@ -1,3 +1,6 @@
+# NOTE (3 December 2026, evening): held_ref.txt regenerated from DFLimit.jl (src/DFPar.jl after the fixes that hand nothing
+# to the old engines; a fixed start up to c = 4, so that the case string DT, c = 4, g0 = 1.5 is computed now) and
+# held_output.txt is par_test on it with the native MATLAB code: 141 of 142 checks pass, the one beyond 1e-9 as before.
 # NOTE (3 December 2026, later): held_ref.txt regenerated from DFLimit.jl (src/DFPar.jl after the four fixes that followed
 # the turning side), run as
 #     JLCAP_GB=3 jlcap --project=/path/to/DFLimit.jl matlab/validation/held/held_ref.jl

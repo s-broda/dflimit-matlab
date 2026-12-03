@@ -38,7 +38,7 @@ function varargout = dfdet_par(op,varargin)
 %   DFDET_PAR('check',fn,c,opts,quantile,errid): the checks of the options and
 %   of c (par_check and par_args of DFDet.jl): the options method and engine
 %   were removed (an error that names them), c <= 12, c >= -550 (and, in the
-%   law's arguments, c <= 3 with a fixed start g0 ~= 0).
+%   law's arguments, c <= 4 with a fixed start g0 ~= 0).
 %   Q = DFDET_PAR('law',D,c,opts): the law (cached; DFDET_CACHE('clear')
 %   empties the cache of eight laws).
 %   [psi,dpsi,lb] = DFDET_PAR('psi',Q,L,sg): Psi and dPsi/dL at om = sg e^L
@@ -168,10 +168,12 @@ if ~(ischar(start) || isstring(start)), error(errid,'%s: start must be ''zero'',
 start = lower(char(start));
 if ~any(strcmp(start,{'zero','fixed','stationary'})), error(errid,'%s: start must be ''zero'', ''fixed'' or ''stationary''.',fn); end
 if strcmp(start,'stationary') && g0 ~= 0, error(errid,'%s: g0 (a fixed start) and start = ''stationary'' exclude each other.',fn); end
-% (a fixed start, g0 ~= 0, above c = 3: the table is not resolved for g0 of order one and the old engines are not
-% reliable there; PAR_CMAX_FIXED of DFPar.jl)
-if strcmp(start,'fixed') && g0 ~= 0 && max(c(:)) > 3
-    error(errid,['%s: c = %s with a fixed start (g0 = %g): with a fixed start the distribution is computed for c <= 3 ' ...
+% (a fixed start, g0 ~= 0, above c = 4: up to there every law tried resolves, with the peak scaled by the start's
+% essential singularity, the turn's step capped by its scale and the panels summed to the grid's first edge above the
+% unit root; beyond, some designs' tables are not resolved, and the old engines are not reliable there; PAR_CMAX_FIXED of
+% DFPar.jl)
+if strcmp(start,'fixed') && g0 ~= 0 && max(c(:)) > 4
+    error(errid,['%s: c = %s with a fixed start (g0 = %g): with a fixed start the distribution is computed for c <= 4 ' ...
         '(beyond, the formula''s table is not resolved and the old engines are not reliable).'],fn,mat2str(c(:).'),g0);
 end
 if strcmp(start,'stationary') && min(c(:)) > -1e-4
@@ -189,7 +191,7 @@ end
 if strcmp(D.detrend,'first') && ~strcmp(start,'zero'), error(errid,'%s: %s.',fn,dfdet_msg('first_start')); end
 if isempty(vol)
     % (the range of the model: with deterministic terms and a fixed start c <= 10, DFDET_CMAX; startmodel of DFDet.jl; no
-    % longer reached, as c <= 12, and c <= 3 with a fixed start, are checked before)
+    % longer reached, as c <= 12, and c <= 4 with a fixed start, are checked before)
     b = dfdet_cmax(D,start,g0);
     if c > b
         error(errid,['%s: c = %g: with deterministic terms and a fixed start the transform is computed up to c = %g ' ...
@@ -401,6 +403,11 @@ K.TFP = true; K.TFPZ = 0.5; K.TFPH = 1;
 % max(1, |sc|^r |P_r|), the break BRK_DELTA below the first such L; the ray by Gauss-Laguerre (32 points) where lam u_m >=
 % LAGMIN and that ratio stays above RAYTAU)
 K.TZSTEP = 2; K.THMAX = 0.5; K.THB = 1.5; K.BRK_TAU = 0.3; K.BRK_DELTA = 0.15; K.RAYTAU = 0.35; K.LAGMIN = 6;
+% (the ray: the Laguerre rule only where the integrand falls by less than RAYFALL a unit of lam s, and with a fixed start
+% where lam |P/P'|/(1 + |g0^2 s N/P|) >= RAYLAGM, its panels then at most RAYHF/lam wide; a fixed start's break where the
+% integrand rises by RAYGROW along the ray; the turn's step with a fixed start at most TURNF times the scale of
+% exp(g0^2 s N/P), at least TURNHMIN; A's part by panels in y to APANF times its rule's end where A dies out)
+K.RAYFALL = 0.2; K.RAYLAGM = 4; K.RAYHF = 4; K.RAYGROW = 3; K.TURNF = 3; K.TURNHMIN = 1e-5; K.APANF = 4;
 J = diag(2*(1:32) - 1) + diag(1:31,1) + diag(1:31,-1);
 [V,E] = eig(J); [K.LGx,ix] = sort(diag(E)); V = V(:,ix); K.LGw = V(1,:)'.^2;
 K.LG0 = -45; K.LTOP = 54; K.WB = 1;
@@ -959,12 +966,17 @@ E = reshape(E,1,[]);
 end
 
 function e = splitedges(K,Q,lo,hi,zc,dz,kind,a,om,curv)
-% the sub-panels of a grid panel: about the peak zc (geometric, ratio 2, down to dz/PKD) and where the map's curvature
-% leaves a quadratic phase above RESMAX (curv)
+% the sub-panels of a grid panel: about the peak zc (geometric, ratio 2, down to dz/PKD, at least 1e-9 of the panel: at
+% c0 = 2c the peak sits at the turn, its width there 0, and the closing-in never ended) and where the map's curvature
+% leaves a quadratic phase above RESMAX (curv).  The closing-in reaches the panel's width; with a fixed start its far edge,
+% so that no sub-panel is wider than its distance from zc (the start's factor exp(g0^2 s N/P) has an essential
+% singularity at the zero of P that makes the peak, which a panel at a distance of up to its own width did not see; pkfar
+% of DFLimit.jl, src/DFPar.jl)
 e = [lo hi];
 if zc > 0
-    d = dz/K.PKD;
-    while d < hi - lo
+    d = max(dz/K.PKD,1e-9*(hi - lo));
+    if Q.g02 ~= 0, reach = max(hi - zc,zc - lo); else, reach = hi - lo; end
+    while d < reach
         if zc - d > lo && zc - d < hi, e(end+1) = zc - d; end %#ok<AGROW>
         if zc + d > lo && zc + d < hi, e(end+1) = zc + d; end %#ok<AGROW>
         d = d*2;
@@ -1027,11 +1039,14 @@ Rf = radius(Q,om,a); gs = Q.gsub;
 % the first panel [0, e]: e the largest edge below Rf/4, below 1 and z_m, with the phase of exp(-i lam u) below 8 there
 % (the loop of DFPar.jl: it stops at the first edge that fails the first three conditions or, among the edges with a
 % first-panel rule, the phase)
+% (a fixed start above the unit root: neither the first panel nor the extrapolation near z = 0, the grid's panels summed
+% to its first edge: the start's factor carries scales of order g0^2 e^{2c} there, which neither resolves)
 pf = 0;
+nofp = Q.g02 ~= 0 && Q.cpk > 0;
 pp = 2:np; e = edges(pp+1);
 k1 = find(~(e < 1 & e <= Q.zm & e <= K.FPF*Rf),1); if isempty(k1), k1 = numel(pp) + 1; end
 cand = pp(1:k1-1); cand = cand(Q.fslot(cand) > 0);
-if ~isempty(cand)
+if ~isempty(cand) && ~nofp
     ec = edges(cand+1); [um,gm] = umap0(ec/2,a,om);
     k2 = find(~(Q.lam*um.*gm./(ec/2).*ec/2 <= 8),1);
     if isempty(k2), pf = cand(end); elseif k2 > 1, pf = cand(k2-1); end
@@ -1039,7 +1054,7 @@ end
 ext = false;
 if pf > 0, pstart = pf + 1; else, pstart = 1; end
 if pf == 0                                           % (no such edge: the extrapolation from the octave below z_s)
-    zs = K.ZSF*Rf;
+    zs = K.ZSF*Rf; if nofp, zs = 0; end
     % (a fixed start: also within the scale of its noncentral factor, exp(-i kappa g0^2 u) exp(g0^2 s N/P), about
     % exp(i nu u) near u = 0 with nu <= kappa g0^2 + g0^2 |N_1| (lam - 1/2 = kappa g0^2), which the radius (from the roots
     % mu_k) does not see: at |c g0| >= 80 nu is 60 to 250 times mumax, and the fit of the octave was off by up to 2.5e-7,
@@ -1053,13 +1068,15 @@ if pf == 0                                           % (no such edge: the extrap
     ext = pstart >= 2;
 end
 eref = edges(pstart+gs);
-% the peak above the unit root: u_c = (c0 - c)/(sg om) > 0, of width 2 t*/|c - c0| in u
+% the peak above the unit root: u_c = (c0 - K)/(sg om) > 0, of width 2 t*/|K - c0| in u (K = c, or from the data under
+% GLS, PEAKK; with a fixed start narrower by PKSCALE)
 zc = -1; dzc = 0;
 if Q.cpk > 0
-    uc = (Q.c0 - Q.cpk)/(sg*om);
+    Kc = peakK(K,Q,om,sg,a);
+    uc = (Q.c0 - Kc)/(sg*om);
     if uc > 0
         zc = sqrt(om*uc*uc + a*uc);
-        dzc = 2*Q.Rt/abs(Q.cpk - Q.c0)*(2*om*uc + a)/(2*zc);
+        dzc = 2*Q.Rt/abs(Kc - Q.c0)*(2*om*uc + a)/(2*zc)/pkscale(K,Q,zc,uc,sg);
     end
 end
 ps = pstart:np;
@@ -1072,7 +1089,8 @@ bigres = a > 0 & Q.lam*2*a*a./rt.^3.*hh.*hh/2 > K.RESMAX;
 % points, a peak about one panel wide put Psi off by 3.5e-10 and dPsi/dL by 1e-8 at no deterministic terms, c = 10,
 % c0 = 9)
 pko = false(size(ps)); if ~isempty(Q.pkok), pko = Q.pkok(ps); end
-peak = zc > 0 & dist < K.PKW(2)*(phi - plo) & (dzc < (phi - plo)/K.PKW(1) | (pko & dzc < (phi - plo)/K.PKWM));
+% (a fixed start: the peak split whatever its width)
+peak = zc > 0 & dist < K.PKW(2)*(phi - plo) & (dzc < (phi - plo)/K.PKW(1) | Q.g02 ~= 0 | (pko & dzc < (phi - plo)/K.PKWM));
 spl = ~inref & (peak | bigres);
 % (the panels by a key: the first panel 0, grid panel p at p, its sub-panels at p + (k - 1)/m)
 keep = ~spl;
@@ -1091,6 +1109,45 @@ for i = find(spl)
 end
 if any(spl), [~,o] = sort(key); src = src(o); pid = pid(o); lo = lo(o); hi = hi(o); ir = ir(o); xo = xo(o); end
 P = struct('src',src,'pid',pid,'lo',lo,'hi',hi,'ir',ir,'xo',xo,'eref',eref*ext);
+end
+
+function Kc = peakK(K,Q,om,sg,a)
+% the constant K of the peak above the unit root on the monotone side (and stretch (iii) of the turning side, a = -ct),
+% u_c = (c0 - K)/(sg om): K = c for least squares detrending, where the peak's root behaves like mu_1 = i c/z^2; with GLS
+% detrending it is not c (cbar = -13.5, c = 5: about 3.33) and is read from the data, K = Re(i sg z^2 mu_1(z_c)) at the
+% peak itself (PEAKROOTS), by at most six steps of the fixed point from K = c, to 1e-12 (the peak was refined at the wrong
+% place: Psi off by 3e-3; peakK of DFLimit.jl, src/DFPar.jl)
+Kc = Q.cpk;
+if isempty(Q.gls) || isempty(Q.pkok), return, end
+edges = Q.edges; np = numel(edges) - 1; NG = K.NG;
+for it = 1:6
+    uc = (Q.c0 - Kc)/(sg*om); z2 = om*uc*uc + a*uc;
+    if ~(uc > 0 && z2 > 0), return, end
+    z = sqrt(z2); if ~(z < edges(end)), return, end
+    p = min(max(sslast(edges,z),1),np); if ~Q.pkok(p), return, end
+    j0 = NG*(p - 1); lo = edges(p); hi = edges(p+1); x = (z - (lo + hi)/2)/((hi - lo)/2);
+    hit = find(x == K.GX,1);
+    if ~isempty(hit), y = Q.pkY(j0+hit); den = 1;
+    else, w = K.BARYG(:).'./(x - K.GX(:).'); den = sum(w); y = sum(w.*Q.pkY(j0+(1:NG)));
+    end
+    Kn = real(1i*sg*y/den); if ~(Kn > 0), return, end
+    if abs(Kn - Kc) <= 1e-12*Kc, Kc = Kn; return, end
+    Kc = Kn;
+end
+end
+
+function f = pkscale(K,Q,z,uc,sg)
+% the scale of the peak above the unit root with a fixed start: its noncentral factor exp(g0^2 s N/P) has an essential
+% singularity at the zero of P that makes the peak 1 + |g0^2 s N/P| at its centre times narrower than its width from Rt and
+% c (no deterministic terms, c = 3, g0 = 5: Psi off by 1e-5 with the peak split down to dzc/16 only); 1 without a fixed
+% start; s = i sg u_c (the monotone side and stretch (iii); pkscale of DFLimit.jl, src/DFPar.jl)
+f = 1;
+if Q.g02 == 0, return, end
+[E,C,N] = interpz(K,Q,z); if E == 0, return, end
+r = Q.r; s = sg*1i*uc;
+Pv = C(r+1); for m = r:-1:1, Pv = Pv*s + C(m); end
+Nv = N(r); for m = r-1:-1:1, Nv = Nv*s + N(m); end
+f = 1 + abs(Q.g02*s*Nv/Pv);
 end
 
 function [psv,pdv,tev,tedv] = pansum(K,Q,Z,E,C,N,lo,hi,inref,xoff,a,om,sg,st)
@@ -1318,12 +1375,13 @@ if Q.cpk > 0
         thp = acos(min(max(1 - upk/um,-1),1)); dthp = dup/(um*max(sin(thp),1e-300));
     end
 end
-zcp = -1; dzc = 0;                                   % ((iii): the peak beyond u*, c0 < 0)
+zcp = -1; dzc = 0;                                   % ((iii): the peak beyond u*, c0 < 0; K as on the monotone side)
 if Q.cpk > 0
-    uc = (Q.c0 - Q.cpk)/(sg*om);
+    Kc = peakK(K,Q,om,sg,-ct);
+    uc = (Q.c0 - Kc)/(sg*om);
     if uc > us
         zcp = sqrt(om*uc*uc - ct*uc); R = 2*om*uc - ct;
-        dzc = 2*Q.Rt/abs(Q.cpk - Q.c0)*R/(2*zcp);
+        dzc = 2*Q.Rt/abs(Kc - Q.c0)*R/(2*zcp)/pkscale(K,Q,zcp,uc,sg);
     end
 end
 B = cell(1,4);
@@ -1339,7 +1397,7 @@ if Q.gsub >= 6, fz = 0.125; elseif Q.gsub >= 4, fz = 0.5; else, fz = 1; end
 Sx = 0; doray = zm <= edges(end); rhp = 0;
 if doray
     dc = pi/2 - thc; dp = -1; if thp > 0, dp = abs(thp - pi/2); end
-    ed = dpanels(K,Q,zm,umt,dc,dp,dthp,dsc,fz);
+    ed = dpanels(K,Q,zm,umt,dc,dp,dthp,dsc,fz,-sg);
     npn = numel(ed) - 1;
     hk = (ed(2:end) - ed(1:end-1))/2; mk = (ed(1:end-1) + ed(2:end))/2;
     Zd = zm*cos(mk + hk.*GX);                         % (the data's z, NG x npn)
@@ -1352,7 +1410,7 @@ if doray
     rhp = npn;
 else
     thz = asin(edges(end)/zm);
-    TS = thpanels(K,Q,zm,umt,thc,thz,thp,dthp,dsc,fz); TA = thpanels(K,Q,zm,umt,pi - thz,pi - thc,thp,dthp,dsc,fz);
+    TS = thpanels(K,Q,zm,umt,thc,thz,thp,dthp,dsc,fz,-sg); TA = thpanels(K,Q,zm,umt,pi - thz,pi - thc,thp,dthp,dsc,fz,-sg);
     Sx = -2*log(sin(pi/4)/sin(thz/2));
     t0 = [TS(1,:) TA(1,:)]; t1 = [TS(2,:) TA(2,:)];
     hh = (t1 - t0)/2; mid = (t0 + t1)/2;
@@ -1381,7 +1439,8 @@ if ~isempty(ps)
     pk = false(size(ps));
     if zc > 0
         dist = zeros(size(ps)); dist(zc < plo) = plo(zc < plo) - zc; dist(zc > phi) = zc - phi(zc > phi);
-        pk = dzc < (phi - plo)/K.PKW(1) & dist < K.PKW(2)*(phi - plo);
+        % (a fixed start: the peak split whatever its width, as on the monotone side)
+        pk = (dzc < (phi - plo)/K.PKW(1) | Q.g02 ~= 0) & dist < K.PKW(2)*(phi - plo);
     end
     spl = ~inref & (spl | pk);
     keep = ~spl;
@@ -1400,11 +1459,12 @@ end
 B = struct('src',src,'pid',pid,'lo',lo,'hi',hi,'ir',ir,'xo',xo);
 end
 
-function ed = dpanels(K,Q,zm,umt,dc,dp,dthp,dsc,fz)
+function ed = dpanels(K,Q,zm,umt,dc,dp,dthp,dsc,fz,sigma)
 % the edges in delta = |theta - pi/2| of the turn's mirrored panels (`thetasum2`), outward from delta = 0 to dc: the width
 % keeps the quadratic residual lam u_m max|cos th| (h/2)^2/2 below RESMAX and the step in z, z_m max|cos th| h, below TZSTEP
 % grid panels (fz of one with a fixed start from |c g0| = 25, gsub 4, and a quarter from 80, gsub 6), with max |cos th| <=
-% |cos t0| + h on the panel; h <= THMAX; panels close in on the peak above the unit root at dp (width dthp)
+% |cos t0| + h on the panel; h <= THMAX; panels close in on the peak above the unit root at dp (width dthp); with a fixed
+% start at most TURNCAP at the panel's start and middle on both halves
 edges = Q.edges; np = numel(edges) - 1;
 b1 = 8*K.RESMAX/(Q.lam*umt); cb = nthroot(b1/2,3);
 ed = zeros(1,64); n = 1; d0 = 0;
@@ -1416,6 +1476,11 @@ while d0 < dc - 1e-15
     if dp > 0
         if d0 < dp, h = min(h,max(dthp/K.PKD,(dp - d0)/2)); else, h = min(h,max(dthp/K.PKD,d0 - dp)); end
     end
+    if Q.g02 ~= 0
+        for dd = [d0, min(d0 + h/2,dc)]
+            for th = [pi/2 - dd, pi/2 + dd], h = min(h,max(turncap(K,Q,umt,zm,sigma,th),K.TURNHMIN)); end
+        end
+    end
     h = max(h,1e-12); d1 = min(dc,d0 + h);
     n = n + 1; if n > numel(ed), ed(2*n) = 0; end
     ed(n) = d1; d0 = d1;
@@ -1423,9 +1488,9 @@ end
 ed = ed(1:n);
 end
 
-function T = thpanels(K,Q,zm,umt,ta,tb,thp,dthp,dsc,fz)
+function T = thpanels(K,Q,zm,umt,ta,tb,thp,dthp,dsc,fz,sigma)
 % the panels [t0; t1] of the turn, theta in [ta, tb] (`thetasumR`; the rule of DPANELS with |cos t0| at the panel's start,
-% panels closing in on the peak at thp)
+% panels closing in on the peak at thp; with a fixed start at most TURNCAP at the panel's start and middle)
 T = zeros(2,0);
 if tb <= ta, return, end
 edges = Q.edges; np = numel(edges) - 1;
@@ -1439,12 +1504,32 @@ while t0 < tb - 1e-15
     if thp > 0
         if t0 < thp, h = min(h,max(dthp/K.PKD,(thp - t0)/2)); else, h = min(h,max(dthp/K.PKD,t0 - thp)); end
     end
+    if Q.g02 ~= 0
+        h = min(h,max(turncap(K,Q,umt,zm,sigma,t0),K.TURNHMIN));
+        h = min(h,max(turncap(K,Q,umt,zm,sigma,min(t0 + h/2,tb)),K.TURNHMIN));
+    end
     h = max(h,1e-12); t1 = min(tb,t0 + h);
     n = n + 1; if n > size(T,2), T(:,2*n) = 0; end
     T(:,n) = [t0; t1];
     t0 = t1;
 end
 T = T(:,1:n);
+end
+
+function h = turncap(K,Q,um,zm,sigma,th)
+% a fixed start's cap on the turn's step in theta at th: TURNF |P/P'|/|g0^2 s N/P| (the scale on which exp(g0^2 s N/P)
+% changes near a zero of P, as on the ray) in u, over |du/dth| = u_m |sin th|, s = sigma i u, the data at z = z_m sin th
+% (an intercept at c = 3, g0 = 5, c0 = 2.75: the turn's panels of up to THMAX left S off by 2.6e-5; turncap of DFLimit.jl,
+% src/DFPar.jl)
+h = Inf;
+u = um*(1 - cos(th)); z = zm*sin(th);
+[E,C,N] = interpz(K,Q,z); if E == 0, return, end
+r = Q.r; s = sigma*1i*u;
+Pv = C(r+1); for m = r:-1:1, Pv = Pv*s + C(m); end
+Pd = r*C(r+1); for m = r-1:-1:1, Pd = Pd*s + m*C(m+1); end
+Nv = N(r); for m = r-1:-1:1, Nv = Nv*s + N(m); end
+d = abs(Pv)/max(abs(Pd),1e-300)/max(abs(Q.g02*s*Nv/Pv),1e-300);
+h = K.TURNF*d/max(um*abs(sin(th)),1e-300);
 end
 
 function [pv,te] = sumR(K,Q,kind,G,V,ct,Xi)
@@ -1532,18 +1617,24 @@ end
 function Et = rayEv(K,Q,om,ct,sigma,R0)
 % the ray for the values om (a row) at once (rayE of DFPar.jl): Et with E = e^{-i lam u_m} Et, Et = -i int_0^inf e^{-lam s}
 % psi(u_m - i s) ds/(u_m - i s); sigma the sign of w on the ray (-sg), R0 the branch of P^{-1/2} at the turn.  Gauss-Laguerre
-% (32 points) where lam u_m >= LAGMIN and no zero of P comes near (the ratio of RAYVALS above RAYTAU); else panels of 16
-% Gauss-Legendre points from width min(u_m/4, 2/lam), doubling but at most 3 |P/P'| (three times the distance of the
-% nearest zero of P), to where the integrand is below 1e-17 of its largest (the values of om panel by panel together)
+% (32 points) where lam u_m >= LAGMIN, no zero of P comes near (the ratio of RAYVALS above RAYTAU), the integrand falls by
+% less than RAYFALL a unit of lam s from the first node to the fourth (the rule assumes it smooth on the scale 1/lam: a
+% fixed start far below the unit root falls by 1.5e-4 over the first unit), and with a fixed start lam |P/P'|/(1 + |g0^2 s
+% N/P|) >= RAYLAGM at the nodes x_k <= 40; else panels of 16 Gauss-Legendre points from width min(u_m/4, 2/lam), doubling
+% but at most 3 |P/P'| (three times the distance of the nearest zero of P; with a fixed start divided by 1 + |g0^2 s N/P|,
+% and at most RAYHF/lam), to where the integrand is below 1e-17 of its largest (the values of om panel by panel together)
 lam = Q.lam; n = numel(om); NG = K.NG; GX = K.GX; GW = K.GW;
 um = ct./(2*om); zm2 = ct*ct./(4*om);
 Et = complex(zeros(1,n)); pan = true(1,n);
 ig = find(lam*um >= K.LAGMIN);
 if ~isempty(ig)
     nx = numel(K.LGx); m = numel(ig);
-    [v,~,out,rel] = rayvals(K,Q,repmat(K.LGx/lam,1,m),um(ig),zm2(ig),om(ig),sigma,R0(ig));
+    [v,~,out,rel,dz] = rayvals(K,Q,repmat(K.LGx/lam,1,m),um(ig),zm2(ig),om(ig),sigma,R0(ig));
+    av = abs(v); fall = false(nx,m); fall(4,:) = av(4,:) < K.RAYFALL^(K.LGx(4) - K.LGx(1))*av(1,:);
+    nr = rel < K.RAYTAU | fall;
+    if Q.g02 ~= 0, nr = nr | (K.LGx <= 40 & lam*dz < K.RAYLAGM); end
     for j = 1:m
-        k = find(out(:,j) | rel(:,j) < K.RAYTAU,1);
+        k = find(out(:,j) | nr(:,j),1);
         if ~isempty(k) && ~out(k,j), continue, end   % (a zero of P near the ray: the panels)
         if isempty(k), k = nx + 1; end
         acc = complex(0);
@@ -1554,6 +1645,7 @@ end
 ip = find(pan);
 if isempty(ip), return, end
 m = numel(ip); a = zeros(1,m); h = min(um(ip)/4,2/lam); gmax = zeros(1,m); smax = 40/lam;
+hmax = Inf; if Q.g02 ~= 0, hmax = K.RAYHF/lam; end
 acc = complex(zeros(1,m)); prev = R0(ip); act = true(1,m);
 while any(act)
     ja = find(act);
@@ -1570,7 +1662,7 @@ while any(act)
         acc(j) = acc(j) + h(j)/2*pn; gmax(j) = max(gmax(j),pm);
         if ~isempty(ko) || pm < 1e-17*gmax(j), act(j) = false; continue, end
         prev(j) = Rq(NG,jj);
-        a(j) = a(j) + h(j); h(j) = min(2*h(j),max(3*dmin,0.05));
+        a(j) = a(j) + h(j); h(j) = min([2*h(j),max(3*dmin,0.05),hmax]);
         if ~(a(j) < smax), act(j) = false; end
     end
 end
@@ -1595,12 +1687,15 @@ iP = 1./Pv; Rq = sqrt(iP);
 st = false(ns,m); st(1,:) = true;
 Rq = Rq.*chainsign(Rq,st(:).',reshape(R0,1,m));
 vv = E.*z(:).'.*Rq;
+rel = reshape(abs(Pv)./max(1,abs(sc).^r.*abs(C(r+1,:))),ns,m);
+dz = abs(Pv)./max(abs(Pd),1e-300);
 if Q.fixed
     Nv = N(r,:); for k = r-1:-1:1, Nv = Nv.*sc + N(k,:); end
-    vv = vv.*exp(Q.g02*sc.*Nv.*iP);
+    X = Q.g02*sc.*Nv.*iP;
+    vv = vv.*exp(X);
+    dz = dz./(1 + abs(X));                       % (exp(X) changes on the scale |P/P'|/(1 + |X|) near a zero of P)
 end
-rel = reshape(abs(Pv)./max(1,abs(sc).^r.*abs(C(r+1,:))),ns,m);
-dz = reshape(abs(Pv)./max(abs(Pd),1e-300),ns,m);
+dz = reshape(dz,ns,m);
 if sigma < 0, vv = conj(vv); end
 v = reshape(vv,ns,m)./complex(repmat(um,ns,1),-s);
 Rq = reshape(Rq,ns,m);
@@ -1625,6 +1720,11 @@ function lb = turnbreak(K,Q,sg)
 % log(lam ct/THB), and BRK_DELTA below the first L, in steps of 0.1 upward from lam u* = 400, at which a zero of P comes
 % near the ray (|P(sc)| < BRK_TAU max(1, |sc|^r |P_r|) at a depth where the integrand is above 1e-17); on the grid of the
 % map.  (For c0 > 0 a zero of D(iu, iw(u)) lies below the real axis and crosses the ray as om grows: there S and A jump.)
+% With a fixed start exp(g0^2 s N/P) has an essential singularity at a zero of P, which revives the integrand far beyond
+% where |E z| e^{-lam s} is negligible and as far as the Laguerre rule reaches: the whole reach, s to 120/lam at 181
+% points, is scanned without that cut for a zero of P near the ray and for the log of the integrand's modulus, |E z
+% P^{-1/2} exp(g0^2 s N/P)| e^{-lam s}, rising more than RAYGROW above its value at s = 0 (raynear of DFLimit.jl,
+% src/DFPar.jl)
 ct = sg*Q.c0; lc = Q.lam*ct; r = Q.r; lam = Q.lam;
 Lhi = log(lc/K.THB); L = log(lc/400); Lb = Lhi;
 Lv = zeros(1,0); while L < Lhi, Lv(end+1) = L; L = L + 0.1; end %#ok<AGROW>
@@ -1632,7 +1732,22 @@ if ~isempty(Lv)
     om = exp(Lv); um = ct./(2*om); zm2 = ct*ct./(4*om);
     io = find(sqrt(zm2) <= Q.edges(end)); m = numel(io);
     near = false(size(Lv));
-    if m > 0
+    if m > 0 && Q.g02 ~= 0 && r > 0
+        S = repmat(120/lam*(0:180)'/180,1,m);
+        z = sqrt(zm2(io) + om(io).*S.*S);
+        [E,C,N] = interpz(K,Q,z(:)); E = reshape(E,181,m);
+        sc = complex(S,repmat(-sg*um(io),181,1)); sc = sc(:).';
+        Pv = C(r+1,:); for k = r:-1:1, Pv = Pv.*sc + C(k,:); end
+        Nv = N(r,:); for k = r-1:-1:1, Nv = Nv.*sc + N(k,:); end
+        fT = reshape(abs(Pv) < K.BRK_TAU*max(1,abs(sc).^r.*abs(C(r+1,:))),181,m);
+        lv = reshape(log(abs(E(:).'.*z(:).')) - log(abs(Pv))/2 + Q.g02*real(sc.*Nv./Pv),181,m) - lam*S;
+        fG = lv > lv(1,:) + K.RAYGROW;
+        fF = E == 0;
+        for j = 1:m
+            k = find(fF(:,j) | fT(:,j) | fG(:,j),1);
+            near(io(j)) = ~isempty(k) && ~fF(k,j);
+        end
+    elseif m > 0
         S = repmat(40/lam*(0:60)'/60,1,m);
         z = sqrt(zm2(io) + om(io).*S.*S);
         [E,C] = interpz(K,Q,z(:)); E = reshape(E,61,m);
@@ -1700,7 +1815,8 @@ K = kc();
 ttd = K.TTOLD; if T.turn, ttd = K.TTOL; end
 % (the turning side: B, which only the density uses, to TTOLD like dPsi/dL; it is lam u* A, and where A is the small
 % remainder of cancelling oscillatory parts, 1e-13 at lam u* = 3000, its rounding is lifted above TTOL)
-okf = @(cv,cd,cb) max(abs(cv(end-2:end))) <= K.TTOL && max(abs(cd(end-2:end))) <= ttd && (~T.turn || max(abs(cb(end-2:end))) <= K.TTOLD);
+% (NaN counts: a leaf with NaN coefficients is not resolved, as in Julia)
+okf = @(cv,cd,cb) max(abs(cv(end-2:end)),[],'includenan') <= K.TTOL && max(abs(cd(end-2:end)),[],'includenan') <= ttd && (~T.turn || max(abs(cb(end-2:end)),[],'includenan') <= K.TTOLD);
 x33 = K.CC33x; ct = T.sg*Q.c0; sg = T.sg; lb = T.lb;
 nbs = numel(bs);
 pend = zeros(0,4);
@@ -1760,9 +1876,9 @@ for j = 1:nbs
     for q = 1:numel(acc{j})
         [lo,w,n,cv,cd,cb] = acc{j}{q}{:};
         if ~okf(cv,cd,cb)
-            um_ = max(abs(cv(end-2:end))); ud_ = max(abs(cd(end-2:end))); ub_ = 0;
+            um_ = max(abs(cv(end-2:end)),[],'includenan'); ud_ = max(abs(cd(end-2:end)),[],'includenan'); ub_ = 0;
             if T.turn, ub_ = max(abs(cb(end-2:end))); end
-            T.unres = max([T.unres, um_, ud_, ub_]);
+            T.unres = max([T.unres, um_, ud_, ub_],[],'includenan');
         end
         if n == 9, U = K.UM9; elseif n == 17, U = K.UM17; else, U = K.UM33; end
         T.off(end+1) = numel(T.V); T.mt(end+1) = size(U,1);
@@ -2223,6 +2339,67 @@ a0 = lookupA(K,T,lqe - log(x0),false); a1 = lookupA(K,T,lqe - log(x0 + 0.5),fals
 tf = abs(a0) > 1e-14 && abs(a1) > 0 && abs(angle(a1/a0)) > 0.5*K.ADEPH;
 end
 
+function [tf,T] = apanok(K,Q,T,lqe,Y,ybe,hi)
+% A's part by panels in y (APANELS) instead of the DE tail or the rule with Euler?  With a fixed start only (A of a zero or
+% stationary start falls like a power of y and never dies out), where the break's image lies well inside A's rule and,
+% with the table built down to APANF times the rule's end, |A| at 9 points on [3, 4] times the end is below 1e-12 of its
+% largest at 16 points geometric from the break's image to the end.  (No deterministic terms, g0 = 5, c = -150 and -300,
+% c0 = 7: A turns past its break and then falls like e^{-b y^2}, which the Euler and DE tails do not resolve: F off by up
+% to 3e-3, below 0 and not monotone; apanok of DFLimit.jl, src/DFPar.jl)
+tf = false;
+if ~(Q.g02 ~= 0 && Y.eps < ybe && ybe < 0.9*Y.edges(end)), return, end
+ye = Y.edges(end);
+T = ensure(Q,T,lqe - 2*log(K.APANF*ye) - 1e-9,hi);
+amax = max(abs(lookupA(K,T,lqe - 2*log(ybe*(ye/ybe).^((1:16)/16)),false)));
+if ~(amax > 0), return, end
+tf = ~any(abs(lookupA(K,T,lqe - 2*log(ye*(3 + (0:8)/8)),false)) > 1e-12*amax);
+end
+
+function [yz,T] = apanok1(K,Q,T,lq,mu,Y,yb,hi)
+% near x* (|mu| < MUS): A's part by panels in y with the chirp e^{i mu y^2} where A dies out (APANOK in the variable
+% y' = sqrt|mu| y of mode 2): the end of the panels' reach, APANF y_E with y_E = Y_E/sqrt(max(|mu|, 1e-4)), or 0 (not: as
+% before, YRAWA_NEAR2)
+yz = 0;
+if Q.g02 == 0, return, end
+ye = Y.edges(end)/sqrt(max(abs(mu),1e-4));
+if ~(Y.eps < yb && yb < 0.9*ye), return, end
+T = ensure(Q,T,lq - 2*log(K.APANF*ye) - 1e-9,hi);
+amax = max(abs(lookupA(K,T,lq - 2*log(yb*(ye/yb).^((1:16)/16)),false)));
+if ~(amax > 0), return, end
+if any(abs(lookupA(K,T,lq - 2*log(ye*(3 + (0:8)/8)),false)) > 1e-12*amax), return, end
+yz = K.APANF*ye;
+end
+
+function J = apanels(K,T,lq,s,der,ya,yz)
+% 2 int_{ya}^{yz} e^{i s y^2} A(lq - 2 log y) dy (A' + i B with der) by Gauss panels of 16 points, each at most a quarter of
+% the chirp's half period (pi/(4 |s| y)) and a quarter of the table's leaf at its start wide; it stops once |A| has stayed
+% below 1e-12 of its largest for three panels (beyond, A falls like e^{-b y^2}).  The panels are laid out 64 at a time
+% and their nodes looked up together (apanels of DFLimit.jl, src/DFPar.jl)
+[gx,gw] = gauss(16);
+acc = complex(0); amax = 0; nq = 0; a = ya;
+while a < yz
+    A0 = zeros(1,64); H = zeros(1,64); m = 0;
+    while a < yz && m < 64
+        L = lq - 2*log(a); wl = 1;
+        if L >= K.LG0 && L < K.LTOP
+            c = floor((L - K.LG0)/K.WF) + 1; if T.map(c) ~= 0, wl = T.w(T.map(c)); end
+        end
+        h = min([pi/(4*abs(s)*max(a,1)), a*wl/4, yz - a]);
+        m = m + 1; A0(m) = a; H(m) = h; a = a + h;
+    end
+    hh = H(1:m)/2; mid = A0(1:m) + hh;
+    y = mid + hh.*gx;                                 % 16 x m
+    v = reshape(lookupA(K,T,lq - 2*log(y(:)),der),16,m);
+    t = sum(gw.*cisx(s*y.*y).*v,1); pm = max(abs(v),[],1);
+    for k = 1:m
+        acc = acc + hh(k)*t(k); amax = max(amax,pm(k));
+        if pm(k) < 1e-12*amax, nq = nq + 1; else, nq = 0; end
+        if nq >= 3, J = 2*acc; return, end
+    end
+end
+J = 2*acc;
+end
+
 function [v,Q] = yint(Q,q,sg,der)
 % the integral over y, as Im(e^{-i sg pi/4} ...)/pi^1.5; on the turning side the chirp term with the kernel exp(i mu y^2),
 % mu = sg - 4 lam ct/q^2, by the same rule in y' = sqrt|mu| y, times |mu|^{-1/2}: the head by the rule (the panel that
@@ -2236,18 +2413,35 @@ switch mode
     case 0, J = yraw(K,T,lq,sg,der,false,Y,Inf);
     case 1
         yb = exp((lq - T.lb)/2);
+        [yz1,T] = apanok1(K,Q,T,lq,mu,Y,yb,hi); Q = settab(Q,T);      % (near x*, A dies out: by panels in y as well)
         if yb < 0.9*YS.edges(end), J = yheadtail(K,T,lq,sg,der,false,YS,yb); else, J = yraw(K,T,lq,sg,der,false,YS,yb); end
-        J = J + yrawA_near2(K,T,lq,mu,der,Y);
+        if yz1 > 0, J = J + apanels(K,T,lq,mu,der,yb,yz1); else, J = J + yrawA_near2(K,T,lq,mu,der,Y); end
     otherwise
-        yb = exp((lq - T.lb)/2); ybe = exp((lqe - T.lb)/2);
-        if mu >= 0, se = 1; else, se = -1; end
-        % (A's tail by the DE rule unless A turns along it, AOSC: then the rule with Euler's transformation, which reads A
-        % further down in L)
-        ade = ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe);
-        if ~ade, T = ensure(Q,T,lqe - Y.ylog(end) - 1e-9,hi); Q = settab(Q,T); end
-        if yb < 0.9*YS.edges(end), JS = yheadtail(K,T,lq,sg,der,false,YS,yb); else, JS = yraw(K,T,lq,sg,der,false,YS,yb); end
-        if ade, JA = yheadtail(K,T,lqe,se,der,true,Y,ybe); else, JA = yraw(K,T,lqe,se,der,true,Y,ybe); end
-        J = JS + JA/sqrt(abs(mu));
+        yb = exp((lq - T.lb)/2);
+        if yb >= YS.edges(end)
+            % (S's rule ends before the break's image (NHFOR): it integrates S = Psi as if there were no break, and A, zero
+            % up to the break, is left out with it.  A's own rule, sized by its image sqrt|mu| y_b, may reach the break
+            % where S's does not (|mu| < 1): then A's part was added without S's jump that cancels it, F off by up to
+            % 1.5e-5 at no deterministic terms, c = 0, c0 = 15, x = -34.9)
+            J = yraw(K,T,lq,sg,der,false,YS,yb);
+        else
+            ybe = exp((lqe - T.lb)/2);
+            if mu >= 0, se = 1; else, se = -1; end
+            % (A's part by panels where it dies out, APANOK; else its tail by the DE rule unless A turns along it, AOSC:
+            % then the rule with Euler's transformation, which reads A further down in L)
+            [apn,T] = apanok(K,Q,T,lqe,Y,ybe,hi); Q = settab(Q,T);
+            ade = ~apn && ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe);
+            if ~ade && ~apn, T = ensure(Q,T,lqe - Y.ylog(end) - 1e-9,hi); Q = settab(Q,T); end
+            if yb < 0.9*YS.edges(end), JS = yheadtail(K,T,lq,sg,der,false,YS,yb); else, JS = yraw(K,T,lq,sg,der,false,YS,yb); end
+            if ade
+                JA = yheadtail(K,T,lqe,se,der,true,Y,ybe);
+            elseif apn
+                JA = apanels(K,T,lqe,se,der,ybe,K.APANF*Y.edges(end));
+            else
+                JA = yraw(K,T,lqe,se,der,true,Y,ybe);
+            end
+            J = JS + JA/sqrt(abs(mu));
+        end
 end
 v = imag(cisx(-sg*pi/4)*J)/pi^1.5;
 end
@@ -2301,7 +2495,7 @@ function tf = unresolved(Q,q)
 % has the table of q's side left Psi unresolved beyond UNRESMAX?
 K = kc();
 if side(q) > 0, T = Q.tabs{1}; else, T = Q.tabs{2}; end
-tf = ~isempty(T) && T.unres > K.UNRESMAX;
+tf = ~isempty(T) && ~(T.unres <= K.UNRESMAX);           % (a NaN in the table trips it)
 end
 
 function [v,Q] = handval(Q,q,kind)
@@ -2400,8 +2594,18 @@ if which == 2 && Q.c0 > 0 && Q.r == 1, fo = fo & ~(abs(x + 2*sqrt(Q.lam*Q.c0)) <
 mono = false(size(x)); lq = zeros(size(x));
 for k = find(fo(:)).'
     sg = side(x(k));
-    [T,lqk,mode,~,~,~,~,lo,hi,Q] = yplan(Q,x(k),sg);
-    T = ensure(Q,T,lo,hi); Q = settab(Q,T);
+    [T,lqk,mode,Y,YS,mu,lqe,lo,hi,Q] = yplan(Q,x(k),sg);
+    T = ensure(Q,T,lo,hi);
+    % (the turning side: the table also where YINT reads it further, A's panels and the rule with Euler, before the values,
+    % as prefill! of DFLimit.jl does)
+    if T.turn && mode == 1
+        [~,T] = apanok1(K,Q,T,lqk,mu,Y,exp((lqk - T.lb)/2),hi);
+    elseif T.turn && mode == 2 && ~(exp((lqk - T.lb)/2) >= YS.edges(end))
+        ybe = exp((lqe - T.lb)/2);
+        [apn,T] = apanok(K,Q,T,lqe,Y,ybe,hi);
+        if ~apn && ~(ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe)), T = ensure(Q,T,lqe - Y.ylog(end) - 1e-9,hi); end
+    end
+    Q = settab(Q,T);
     mono(k) = mode == 0; lq(k) = lqk;
 end
 if unresolved(Q,-1) || unresolved(Q,1), mono(:) = false; end

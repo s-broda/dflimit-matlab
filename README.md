@@ -69,12 +69,11 @@ functions (the moments, the coefficient statistic, the ADFmax statistic, the reg
 envelope, the point-optimal, LM and M statistics, the seasonal statistics) are computed as before, and the sections
 below still apply to them. `opts.verified = true` adds a second evaluation by the old checked engines and warns
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
-case. And where the table of a law is not resolved (the kind known: a fixed start of g0 = 3 with c0 not zero
-from |c g0| = 180, on the side on which the parabola turns), the value is taken from those engines with the warning
+case. And where the table of a law is not resolved (in a sweep of the programs' range only at arguments within
+1e-7 of zero for a fixed start with c0 = 0 and |c g0| of 750 and more), the value is taken from those engines with the warning
 `dfdet:parabola`, which names the case. Above c = 12 the functions stop with an error: the transform is not resolved in
-double precision there. With a fixed start (g0 not zero) they stop above c = 3: there the
-table is left unresolved for a start of order one (at c = 4 from g0 = 1 with a linear trend, at c = 5 from g0 = 1 with
-an intercept), and the old engines are documented to 3e-6 only and refuse some of the cases; g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
+double precision there. With a fixed start (g0 not zero) they stop above c = 4: beyond, the
+tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an intercept), and the old engines are documented to 3e-6 only and refuse some of the cases; g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
 `dfdet_cdf_old`, `dfdet_pdf_old`, `dfdet_icdf_old` in `matlab/`, as `dfl_det_dist_old`, `dfl_det_quantile_old`,
 `dfl_engine_dist_old`, `dfl_engine_icdf_old` and their `_ext_old` forms in C, and as `'cdf_old'`, `'pdf_old'`,
 `'icdf_old'` of `ltratio.m`. With the MEX folder ahead of `matlab/` on the path, `ltratio_cdf`, `ltratio_pdf`,
@@ -83,7 +82,7 @@ their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATL
 of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
 (the largest difference is in a law whose values come from the old engines).
 
-The tests: `matlab/par_test.m` (615 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (239 cases,
+The tests: `matlab/par_test.m` (741 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (239 cases,
 8,041 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
 set that none of them contains in `matlab/validation/held/`.
 

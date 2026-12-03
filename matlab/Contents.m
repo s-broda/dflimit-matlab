@@ -40,7 +40,7 @@
 %   ltratio_cdf, ltratio_pdf, ltratio_icdf (and dfdet_cdf, dfdet_pdf,
 %   dfdet_icdf for any design) compute by one method, the formula along
 %   parabolas of the lead paper's inversion formula (dfdet_par), for every
-%   case, design, c <= 12 (c <= 3 with a fixed start) and c0; options c0 (the
+%   case, design, c <= 12 (c <= 4 with a fixed start) and c0; options c0 (the
 %   local null value, 0), g0 (fixed start, 0), vol (volpath), rho (a normal component, computed as
 %   before), verified (false: one evaluation; true: every value a second time
 %   by the old checked engines, with a warning where they differ by more than
@@ -159,7 +159,7 @@
 %                 - distribution function, density, quantiles and moments of the limiting t-ratio for a design
 %                   (options c0, start 'zero', 'fixed' with g0, 'stationary', gls = cbar for GLS detrending,
 %                   vol, rho, verified); the first three by the formula along parabolas (dfdet_par), c <= 12
-%                   (c <= 3 with a fixed start)
+%                   (c <= 4 with a fixed start)
 %   dfdet_par     - the formula along parabolas: the characteristic function of (U, V) integrated along the
 %                   parabolas w = omega u^2 - c0 u, tabulated once for a law in log|omega| (Filon panels in z,
 %                   lazy Chebyshev tables, on the side where the parabola turns the split by a ray from the turn), a value one integral
@@ -298,7 +298,8 @@
 %                   reference values of par_test (par_ref.jl, par_ref.txt) and the timings of the formula
 %                   along parabolas against the old route (par_timing.m, par_timing.txt) and of its turning side
 %                   against the windowed split of the first port (turn_timing.m, turn_timing.txt), and of the laws
-%                   that were handed to the old engines before (open_timing.m, open_timing.txt)
+%                   that were handed to the old engines before (open_timing.m, open_timing.txt; nohand_timing.m,
+%                   nohand_timing.txt)
 %
 % Reproduction of the companion paper: not part of this package.  Its replication
 % package has the scripts that recompute its tables, the numbers it quotes and

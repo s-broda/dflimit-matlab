@@ -36,10 +36,10 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   case), vtol, and with verified = true the rules phi, hfac, rule of the old
 %   evaluation.  c must be at most 12 (every element of a vector c): beyond,
 %   the transform is not resolved in double precision and an error is raised;
-%   with a fixed start (g0 ~= 0) at most 3 (beyond, the method's table is not
-%   resolved for g0 of order one, at c = 4 from g0 = 1 with a linear trend or
-%   2 with an intercept or none, and the old engines are documented to 3e-6
-%   only there: an error); at least -550.  The
+%   with a fixed start (g0 ~= 0) at most 4 (beyond, the method's table is not
+%   resolved in some designs, a function design from c = 4.5 and an
+%   intercept from c = 6, and the old engines are not reliable there: an
+%   error); at least -550.  The
 %   options method and engine were removed (an error names them; the old
 %   engines with their options: DFDET_CDF_OLD).  Where the method's table is
 %   left unresolved (a few fixed starts with a large |c g0|), the value is

@@ -18,7 +18,9 @@
 # above the unit root up to 12), the six classical case strings at c = 0, -5, -20, -80, a few Psi tables, and the
 # refusals; and (9) the turning side by the ray split (the cases of the testset "the turning side: the ray split against
 # the windowed split" of test/parabola.jl, the two "above the unit root with c0 > c", eleven further laws,
-# a law whose table the guard hands on), (10) S, A and the break of sixteen turning laws, (11) the four fixes that
+# a law whose table the guard hands on), (10) S, A and the break of sixteen turning laws, (12) the fixes that hand
+# nothing to the old engines (their tests' laws, held-out laws, the turning side of twelve laws on a grid, a dense grid
+# across a window where S's and A's rules disagreed on the break), (11) the four fixes that
 # followed (the monotone side above the unit root with c0 < c, a fixed start with a large |c g0|, near x* far below the
 # unit root, A turning along its tail in y with a fixed start far below the unit root: the laws of their tests in
 # test/parabola.jl and further laws of each kind).  Run from
@@ -202,21 +204,21 @@ println(io, "err ltratio_icdf DU 0 method=single | 0.05 | the option method was 
 println(io, "err dfdet_cdf t0 -5 rule=present | -2 | rule")
 println(io, "err dfdet_cdf t0 0,-5 - | -2 | needs a volatility path")
 println(io, "err ltratio_cdf DK 0 g0=2.5,verified=1 | -2 | no second evaluation")
-# (a fixed start, gamma0 != 0, above c = 3 is refused, PAR_CMAX_FIXED; each message checked against Julia's)
-M3 = "with a fixed start the distribution is computed for c <= 3"
+# (a fixed start, gamma0 != 0, above c = 4 is refused, PAR_CMAX_FIXED; each message checked against Julia's)
+M3 = "with a fixed start the distribution is computed for c <= 4"
 for (line, f) in (("err dfdet_cdf t0 11 start=fixed,g0=1 | -2", () -> dist_cdf(trend(0), [-2.0], 11.0; start = :fixed, gamma0 = 1.0)),
-                  ("err dfdet_cdf t0 3.5 start=fixed,g0=0.5 | -2", () -> dist_cdf(trend(0), [-2.0], 3.5; start = :fixed, gamma0 = 0.5)),
+                  ("err dfdet_cdf t0 4.5 start=fixed,g0=0.5 | -2", () -> dist_cdf(trend(0), [-2.0], 4.5; start = :fixed, gamma0 = 0.5)),
                   ("err dfdet_pdf t1 9 start=fixed,g0=-1 | 0", () -> dist_pdf(trend(1), [0.0], 9.0; start = :fixed, gamma0 = -1.0)),
-                  ("err dfdet_icdf t-1 4 start=fixed,g0=2 | 0.5", () -> dist_quantile(trend(-1), 0.5, 4.0; start = :fixed, gamma0 = 2.0)),
-                  ("err ltratio_cdf DK 5 g0=1 | 0", () -> ltratio_cdf(0.0, "DK", 5; g0 = 1.0)),
-                  ("err dfdet_pdf pC0.5 6 start=fixed,g0=0.29999999999999999 | 0", () -> ltratio_pdf(0.0, perron(:C, 0.5), 6; g0 = 0.3)),
-                  ("err ltratio_icdf DT 3.01 g0=1.5 | 0.05", () -> ltratio_icdf(0.05, "DT", 3.01; g0 = 1.5)),
-                  ("err dfdet_cdf t0 -2,4 start=fixed,g0=1,vol=0.5/1;2 | -2", () -> dist_cdf(trend(0), [-2.0], [-2.0, 4.0]; start = :fixed, gamma0 = 1.0, vol = volpath([0.5], [1.0, 2.0]))))
+                  ("err dfdet_icdf t-1 5 start=fixed,g0=2 | 0.5", () -> dist_quantile(trend(-1), 0.5, 5.0; start = :fixed, gamma0 = 2.0)),
+                  ("err ltratio_cdf DK 6 g0=1 | 0", () -> ltratio_cdf(0.0, "DK", 6; g0 = 1.0)),
+                  ("err dfdet_pdf pC0.5 7 start=fixed,g0=0.29999999999999999 | 0", () -> ltratio_pdf(0.0, perron(:C, 0.5), 7; g0 = 0.3)),
+                  ("err ltratio_icdf DT 4.01 g0=1.5 | 0.05", () -> ltratio_icdf(0.05, "DT", 4.01; g0 = 1.5)),
+                  ("err dfdet_cdf t0 -2,5 start=fixed,g0=1,vol=0.5/1;2 | -2", () -> dist_cdf(trend(0), [-2.0], [-2.0, 5.0]; start = :fixed, gamma0 = 1.0, vol = volpath([0.5], [1.0, 2.0]))))
     m = try; f(); "NO ERROR"; catch e; sprint(showerror, e); end
     occursin(M3, m) || error("not refused by the fixed-start limit: $line: $m")
     println(io, line, " | ", M3)
 end
-# (computed: c = 3 with a fixed start, and gamma0 = 0 (the zero start) above it)
+# (computed: c = 3 and c = 4 with a fixed start, and gamma0 = 0 (the zero start) above it)
 values(law("t0", 9.0, (; start = :fixed, gamma0 = 0.0)), "t0", 9.0, (; start = :fixed, gamma0 = 0.0), XC; ps = [0.05, 0.5])
 values(law("t1", 3.0, (; start = :fixed, gamma0 = 1.0)), "t1", 3.0, (; start = :fixed, gamma0 = 1.0), XC; ps = [0.05, 0.5])
 DD.empty_caches!()
@@ -349,5 +351,42 @@ end
 for (c, c0) in ((-60.0, 5.0), (-60.0, 2.0), (-30.0, 5.0))
     qvalues("t-1", c, (; start = :fixed, gamma0 = 2.0, c0), [1e-3, 0.5, 0.999])
 end
+flush(io)
+# (12) the fixes that hand nothing to the old engines (group 14 of par_test): the laws of their tests in test/parabola.jl,
+# further laws of each kind (fixed starts far below the unit root, at c = 2.5 to 4 and c0 just below c, GLS above the
+# unit root, c0 = 2c exactly), the turning side of twelve laws on a grid of 201 points from the 1e-8 point to -0.12 (or
+# 0.12 to the 1 - 1e-8 point), and no deterministic terms at c = 0, c0 = 15 on 401 points across x = -36 to -33, where
+# S's and A's rules in y disagreed on the break before (F off by 1.5e-5 at x = -34.9)
+fx(g0) = (; start = :fixed, gamma0 = g0)
+for (tok, c, kw) in (("t0", -60.0, (; fx(3.0)..., c0 = 2.0)), ("t0", -100.0, (; fx(3.0)..., c0 = 5.0)), ("t1", -100.0, (; fx(3.0)..., c0 = 5.0)),
+                     ("pB0.3", -7.0, (; fx(2.0)..., c0 = 2.0)), ("t1", 3.0, (; fx(5.0)..., c0 = 7.0)),
+                     ("t1", 5.0, (; gls = -13.5)), ("t1", 5.0, (; gls = -13.5, c0 = -2.0)),
+                     ("t1", 3.0, fx(5.0)), ("t-1", 3.0, (; fx(5.0)..., c0 = 2.0)), ("t3", 3.0, (; fx(5.0)..., c0 = 2.0)),
+                     ("t0", 3.0, (; fx(5.0)..., c0 = 2.75)), ("t-1", 3.0, (; fx(5.0)..., c0 = 2.9)),
+                     ("t2", 3.5, (; c0 = 7.0)), ("t0", 2.0, (; c0 = 4.0)), ("t0", 4.0, fx(2.0)),
+                     # (held-out laws)
+                     ("t0", -70.0, (; fx(3.0)..., c0 = 2.0)), ("t1", -90.0, (; fx(3.0)..., c0 = -4.0)), ("t-1", -50.0, (; fx(4.0)..., c0 = 3.0)),
+                     ("t0", -60.0, (; fx(3.5)..., c0 = 5.0)), ("t-1", -200.0, (; fx(5.0)..., c0 = 7.0)), ("t1", 3.5, fx(1.0)),
+                     ("t0", 4.0, (; fx(2.0)..., c0 = 1.0)), ("t-1", 3.8, (; fx(0.7)..., c0 = 3.0)), ("pA0.4", 3.6, fx(1.5)),
+                     ("t2", 4.0, (; fx(4.0)..., c0 = 5.5)), ("t0", 3.0, (; fx(5.0)..., c0 = 2.7)), ("t1", 2.5, (; fx(4.0)..., c0 = 2.2)),
+                     ("t1", 6.0, (; gls = -13.5, c0 = 2.0)), ("t1", 1.5, (; c0 = 3.0)), ("t-1", 0.0, (; c0 = 13.0)))
+    qvalues(tok, c, kw, [0.01, 0.5, 0.99])
+end
+# (A dies out past its break: no deterministic terms, gamma0 = 5, c = -150 and -300, c0 = 7, at five quantiles and on 200
+# points from the 1e-4 point less 2 to 0)
+for c in (-150.0, -300.0)
+    kw = (; fx(5.0)..., c0 = 7.0); Q = DP.parab2(trend(-1), c; kw...)
+    xq = [DP.pquantile(Q, p) for p in (1e-4, 0.01, 0.5, 0.99, 1 - 1e-4)]
+    values(law("t-1", c, kw), "t-1", c, kw, vcat(xq, collect(range(xq[1] - 2, 0.0, length = 200))); ps = [1e-4, 0.5, 1 - 1e-4])
+end
+# (the turning side of twelve laws on 201 points)
+for (tok, c, c0) in (("t-1", 0.0, 15.0), ("t-1", -2.0, 8.0), ("t0", 0.0, 10.0), ("t1", -5.0, 12.0), ("t-1", -10.0, 15.0), ("pB0.5", 0.0, 9.0),
+                     ("t0", -5.0, 3.0), ("t1", 0.0, 1.2), ("t1", -11.0, 3.3), ("pC0.4", -5.0, 1.7), ("t0", 4.0, 6.0), ("t0", -7.0, -2.0))
+    Q = DP.parab2(design(tok), c; c0)
+    xs = c0 > 0 ? collect(range(DP.pquantile(Q, 1e-8), -0.12, length = 201)) : collect(range(0.12, DP.pquantile(Q, 1 - 1e-8), length = 201))
+    values(law(tok, c, (; c0)), tok, c, (; c0), xs)
+end
+# (no deterministic terms, c = 0, c0 = 15, on 401 points across x = -36 to -33: par_test also checks that F does not fall)
+values(law("t-1", 0.0, (; c0 = 15.0)), "t-1", 0.0, (; c0 = 15.0), collect(range(-36.0, -33.0, length = 401)))
 close(io)
 println("wrote ", OUT)

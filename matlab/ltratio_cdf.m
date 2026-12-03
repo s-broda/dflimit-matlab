@@ -31,9 +31,9 @@ function [F,info] = ltratio_cdf(x,cas,c,opts)
 %   the laws built are cached (eight; DFDET_CACHE('clear') empties the cache).
 %   c must be at most 12 (beyond, the transform is not resolved in double
 %   precision, and an error is raised) and at least -550; with a fixed start
-%   (g0 ~= 0) at most 3 (beyond, the method's table is not resolved for g0 of
-%   order one and the old engines are documented to 3e-6 only there, and an
-%   error is raised; at c <= 3 the tables are resolved for |g0| <= 2).  opts.vol (VOLPATH; c a vector of one value per
+%   (g0 ~= 0) at most 4 (beyond, the method's table is not resolved for some
+%   designs and the old engines are not reliable there, and an error is
+%   raised; at c <= 4 the tables are resolved in every design tried).  opts.vol (VOLPATH; c a vector of one value per
 %   regime) as in DFDET_CDF; opts.rho ~= 1 (a normal component, CADF_C0,
 %   PREDICTIVE_C0) is computed as before (LTRATIO_CDF_OLD, the general engine).
 %   opts.verified = true: every value a second time by the classical programs'
