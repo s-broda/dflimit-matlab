@@ -14,7 +14,11 @@
  * scratch (the 5% point + 0.1 for c0 > 0, the 97.5% point + 0.1 for c0 < 0; the caches emptied), a further value (the mean
  * of 50 values x1 (1 + 0.002 k) on the filled table), 181 values from scratch (the 1e-4 to 1 - 1e-4 points) and 1,000 values
  * from scratch (the grid of thousand2.jl); each after a warm-up, minima of 3.  Case k alone (from 0), or all; one line per
- * case: "TURN k ms us ms ms checksum name", so that a script can run the builds of two engines case by case. */
+ * case: "TURN k ms us ms ms checksum name", so that a script can run the builds of two engines case by case.
+ *   ./par_timing <workers> shift [k]  a normal component by the shift of the argument (dfl_det_dist with rho, method auto):
+ * the twelve laws of DFLimit.jl's timing of the route (dev/companion/s9_time.jl of its branch companion-route): F at
+ * x = -1.2 from empty caches (the minimum of 3 after a warm-up of the law), and a further value at x = -0.4 on the cached
+ * law (the mean of 200 calls, the minimum of 5 such blocks); one line per law: "SHIFT k ms us F name". */
 #include "../dflimit.h"
 #include "../dfl_par_int.h"
 #include <stdio.h>
@@ -217,6 +221,46 @@ static int nohbench(int only)
     }
     return 0;
 }
+/* ---- a normal component by the shift of the argument ---- */
+static int shiftbench(int only)
+{
+    struct { const char *name; int p; double c, rho, c0; int start; double g0; } C[] = {
+        {"DU c=-5 rho=0.5 c0=15 (cadf)", 0, -5.0, 0.5, 15.0, 0, 0.0},
+        {"DU c=0 rho=-0.95 c0=0", 0, 0.0, -0.95, 0.0, 0, 0.0},
+        {"DT c=-10 rho=0.7 c0=10.4 (cadf)", 1, -10.0, 0.7, NAN, 0, 0.0},
+        {"DT c=-5 rho=-0.5 c0=-1", 1, -5.0, -0.5, -1.0, 0, 0.0},
+        {"DK c=-20 rho=0.3 c0=-20", -1, -20.0, 0.3, -20.0, 0, 0.0},
+        {"DU c=-5 rho=0.99 c0=0.10 (cadf)", 0, -5.0, 0.99, NAN, 0, 0.0},
+        {"DK c=-10 rho=0.99 c0=-10", -1, -10.0, 0.99, -10.0, 0, 0.0},
+        {"DT c=0 rho=0.1 c0=0", 1, 0.0, 0.1, 0.0, 0, 0.0},
+        {"DU c=-10 rho=0.999 c0=-10", 0, -10.0, 0.999, -10.0, 0, 0.0},
+        {"DU c=2 rho=0.6 c0=1", 0, 2.0, 0.6, 1.0, 0, 0.0},
+        {"DT c=-10 fixed 1 rho=0.5 c0=-12", 1, -10.0, 0.5, -12.0, DFL_START_FIXED, 1.0},
+        {"DU c=10 rho=0.8 c0=9", 0, 10.0, 0.8, 9.0, 0, 0.0},
+    };
+    int nc = sizeof C / sizeof C[0]; char err[1024];
+    for (int k = 0; k < nc; k++) {
+        if (only >= 0 && k != only) continue;
+        dfl_design D; dfl_design_trend(C[k].p, &D, err, sizeof err);
+        dfl_det_opts o; dfl_det_defaults(&o); o.rho = C[k].rho; o.start = C[k].start; o.gamma0 = C[k].g0;
+        o.c0 = C[k].c0; if (isnan(o.c0)) dfl_cadf_c0(C[k].c, C[k].rho, NAN, &o.c0, err, sizeof err);
+        double x1 = -1.2, xf = -0.4, v = NAN, t1 = 1e9, tf = 1e9;
+        for (int r = 0; r <= 3; r++) {
+            scratch(); double t = dfl_wtime();
+            if (dfl_det_dist(2, &D, 1, &x1, C[k].c, &o, &v, err, sizeof err)) { printf("SHIFT %d ERROR %s\n", k, err); break; }
+            t = dfl_wtime() - t; if (r > 0 && t < t1) t1 = t;
+        }
+        double F1 = v;
+        for (int r = 0; r < 5; r++) {           /* (200 calls a block, the minimum of 5 blocks: dfl_wtime ticks in microseconds) */
+            double t = dfl_wtime(); for (int i = 0; i < 200; i++) dfl_det_dist(2, &D, 1, &xf, C[k].c, &o, &v, err, sizeof err); t = (dfl_wtime() - t) / 200;
+            if (t < tf) tf = t;
+        }
+        printf("SHIFT %d %.3f %.2f %.15g %s\n", k, 1e3 * t1, 1e6 * tf, F1, C[k].name);
+        fflush(stdout);
+        dfl_design_free(&D);
+    }
+    return 0;
+}
 int main(int argc, char **argv)
 {
     int nw = argc > 1 ? atoi(argv[1]) : 1;
@@ -224,6 +268,7 @@ int main(int argc, char **argv)
     if (argc > 2 && !strcmp(argv[2], "turn")) return turnbench(nw, argc > 3 ? atoi(argv[3]) : -1);
     if (argc > 2 && !strcmp(argv[2], "open")) return openbench(argc > 3 ? atoi(argv[3]) : -1);
     if (argc > 2 && !strcmp(argv[2], "nohand")) return nohbench(argc > 3 ? atoi(argv[3]) : -1);
+    if (argc > 2 && !strcmp(argv[2], "shift")) return shiftbench(argc > 3 ? atoi(argv[3]) : -1);
     for (int i = 0; i < 199; i++) vb200[i] = 0.005 + (0.995 - 0.005) * i / 198.0;
     for (int k = 1; k <= 200; k++) vo200[k - 1] = 1.0 + 0.5 * sin(6.0 * k / 200);
     FILE *pm = popen("pmset -g batt | head -1", "r"); char batt[256] = "";
