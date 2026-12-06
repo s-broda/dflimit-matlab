@@ -4,14 +4,14 @@
 % MATLAB programs accompanying
 %
 %   Bao, Y., Broda, S. A. and Kan, R., "Exact Limiting Distributions of Unit Root t-Ratios," working
-%   paper, 2026, SSRN https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7745921
+%   paper, 2026, SSRN https://doi.org/10.2139/ssrn.7745921
 %   (the lead paper: the general engine, dfdet_*, and the inversion formula
 %   on paths), and its companion paper
 %
 %   Bao, Y., Broda, S. A. and Kan, R., "Low-Rank Representations of the
 %   Classical Dickey-Fuller Limits, with an Extension to Predictive
 %   Regressions," working paper, 2026, SSRN
-%   https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7725619
+%   https://doi.org/10.2139/ssrn.7725619
 %   (the classical cases: the line and the conditional integral, regions of
 %   the plane and the applications).
 %
