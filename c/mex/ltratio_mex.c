@@ -176,8 +176,8 @@ static void det_design_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *pr
     dfl_design_free(&D);
 }
 /* the options of the general engine: [c0 start g0 gls verified method] (NaN or a shorter vector: the defaults; method 0 auto,
- * 1 the line integral with the explicit kernel, 2 the inversion on paths, 3 the inversion on two lines and 4 the normal
- * average with rho: dfl_det_dist, dfl_det_quantile), then [rule hfac n ntail], then the extensions of the limit [rho nreg
+ * 1 the line integral with the explicit kernel, 2 the inversion on paths, 3 the inversion on two lines, 4 the normal average
+ * and 5 the shift of the argument with rho: dfl_det_dist, dfl_det_quantile), then [rule hfac n ntail], then the extensions of the limit [rho nreg
  * breaks(nreg - 1) omega(nreg) c(nreg)]: rho the normal component (NaN: 1), nreg the regimes of a volatility path (NaN or
  * 0: none), their break dates and standard deviations, and the c of the regimes (left out: the c of the call) */
 /* (the arrays of the path grow with the number of regimes: a path with one regime per observation, VARIANCE_PROFILE, has
@@ -366,8 +366,9 @@ static void det_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
  * the warning ltratio:brittle of a regime in which the classical engine's one evaluation is brittle, where the router
  * takes the classical engine at a point (dfl_brittle, once per message; as the classical entry points give it).  method
  * (optional, 0 by default) as in dfl_engine_dist: 0 automatic, 1 the line integral, 4 (DFL_METHOD_PATHS) the general
- * engine's inversion on paths, 2, 3 the classical engine's conditional and contour integrals, 8, 9 (DFL_METHOD_LINES,
- * DFL_METHOD_MIXTURE) the methods of rho.  'cdf' and 'pdf' take after method, and 'icdf' after its method, the extensions of
+ * engine's inversion on paths, 2, 3 the classical engine's conditional and contour integrals, 10, 8, 9 (DFL_METHOD_SHIFT,
+ * DFL_METHOD_LINES, DFL_METHOD_MIXTURE) the methods of rho (0 takes the shift of the argument wherever the formula along
+ * parabolas covers the law).  'cdf' and 'pdf' take after method, and 'icdf' after its method, the extensions of
  * the limit as a vector [verified rho nreg breaks(nreg - 1) omega(nreg) c(nreg)] (dfl_engine_dist_ext, dfl_engine_icdf_ext;
  * verified 0 or 1, rho NaN or 1 none, nreg NaN or 0 no volatility path, c left out: the c of the call) */
 static int brittle_add(const char **bm, int nb, char store[][320], const char *m)
