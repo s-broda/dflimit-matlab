@@ -64,10 +64,12 @@ laws, December 3, 2026, on mains power; `c/test/par_timing_turn.txt`, `matlab/va
 (`dfdet_cache('clear')`, `dfl_det_empty_caches`, `ltratio('clear')` free them). The quantiles are found by a
 safeguarded Newton search from `x0 = -1.5` to `tol = 1e-11`.
 
-Values come from the old engines in three situations only. A normal component (`opts.rho ~= 1`) and the other
-functions (the moments, the coefficient statistic, the ADFmax statistic, the regions, the linear form, the power
+Values come from the old engines in three situations only. The other functions (the moments, the coefficient
+statistic, the ADFmax statistic, the regions except the parabola, which is the t-ratio's, the linear form, the power
 envelope, the point-optimal, LM and M statistics, the seasonal statistics) are computed as before, and the sections
-below still apply to them. `opts.verified = true` adds a second evaluation by the old checked engines and warns
+below still apply to them; a normal component (`opts.rho ~= 1`) is computed by the same formula with the shift of the
+argument (see "Extensions of the limit" below), and by the old engines only with `opts.method` `'lines'` or
+`'mixture'`, `opts.verified = true`, rho = -1, or c outside the formula's range. `opts.verified = true` adds a second evaluation by the old checked engines and warns
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
 case. And where the table of a law is not resolved (in a sweep of the programs' range only at arguments within
 1e-7 of zero for a fixed start with c0 = 0 and |c g0| of 750 and more), the value is taken from those engines with the warning
@@ -91,8 +93,8 @@ set that none of them contains in `matlab/validation/held/`.
 > **The t-ratio's distribution no longer uses what this section describes.** Its distribution function, density and
 > quantiles compute by one method (see "One method for the t-ratio's distribution" above) and take no method or engine.
 > The section describes the engines of the versions up to 0.5.0, which now serve the other functions, a normal
-> component (`opts.rho ~= 1`), `opts.verified = true`, the `_old` functions and the few laws that the form along
-> parabolas hands on.
+> component with `opts.method` `'lines'` or `'mixture'`, `opts.verified = true`, the `_old` functions and the few laws
+> that the form along parabolas hands on.
 
 The repository holds two implementations of the same functions with the same arguments.
 
@@ -257,10 +259,18 @@ paths in `c/dfl_det_path.c`) and to the plain MATLAB programs, with the same nam
   the t-ratio's limit tau_c0, which is the limit of the covariate-augmented t-ratio of Hansen (1995) at
   `c0 = cadf_c0(c, rho, R)` and of the t-ratio of the slope in a predictive regression with a regressor local to unity
   at `c0 = predictive_c0(c, rho, b)`. `rho` in [-1, 1] (1 the t-ratio itself, 0 the normal law, a negative `rho` by the
-  reflection); `opts.method` `'auto'`, `'lines'` (the inversion on two lines with the normal component in the kernel, a
-  zero or stationary start, c <= 0) or `'mixture'` (the normal average of the t-ratio's distribution function, graded
-  toward its kink when c0 > 0); `'auto'` takes the lines for 0.1 <= rho^2 <= 0.99 with a zero or stationary start at
-  c <= 0 and the mixture otherwise. Least squares detrending and the one-step regression; not together with `vol`.
+  reflection); `opts.method` `'auto'`, `'shift'`, `'lines'` or `'mixture'`. The shift of the argument (`'shift'`, the
+  default since December 6, 2026): the parabolic transform of rho tau_c0 + sqrt(1 - rho^2) Z is that of tau_c0 at
+  (omega + i (1 - rho^2)/2)/rho^2 up to a real constant, so the value at x is the formula along parabolas at x/rho with
+  the transform on the line Im omega = (1 - rho^2)/(2 rho^2), on which it is the Poisson average of the real-axis table
+  that the law of tau_c0 holds; a first value costs the law's tables (6 to 40 ms in C and 0.05 to 0.34 s in MATLAB on one
+  thread), a further one 6 microseconds in C. `'lines'` is the inversion on two lines with the normal component in the
+  kernel (a zero or stationary start, c <= 0), `'mixture'` the normal average of the t-ratio's distribution function on
+  the old engines (graded toward its kink when c0 > 0). `'auto'` takes the shift of the argument wherever the formula
+  covers the law (c from -550 to 12, to 4 with a fixed start, to -1e-4 with a stationary start), and outside that range
+  and with `opts.verified = true` the rule of before: the lines for 0.1 <= rho^2 <= 0.99 with a zero or stationary start
+  at c <= 0, the mixture otherwise. Against DFLimit.jl the shift agrees to 4.5e-12 in F in C and 1e-11 in MATLAB (30
+  laws, `c/test/shift_ref.txt`). Least squares detrending and the one-step regression; not together with `vol`.
 - **The first seasonal t-ratio** of the regression of Hylleberg, Engle, Granger and Yoo at a harmonic frequency (pi/2
   for quarterly data, the t-ratio of pi_3; each pair of harmonic frequencies of monthly data), the one of Dickey-Fuller
   shape: `hegy_t3_cdf`, `hegy_t3_pdf`, `hegy_t3_quantile` for any design (`dfdet_trend(-1)` no seasonal terms,
@@ -277,7 +287,8 @@ intercept, a linear trend with the variance tripling at mid-sample, a break in l
 measured again on November 28, 2026, on the 70-degree hyperbola, 1.5 times the 3.5 to 9.6 ms and 9 to 40 ms of the
 45-degree hyperbola); with `rho` (rho^2 = 0.5 and 0.9; no deterministic terms, an intercept, a linear trend, a level
 break), F and f at one point by the lines 28 to 80 ms and by the mixture 70 to 530 ms at c0 = 0 (6.4 s with an
-intercept at c = -5, c0 = 5), a 5% quantile 69 to 381 ms; `hegy_t3_*` (single-threaded) F and f 0.09 to 0.15 ms on a
+intercept at c = -5, c0 = 5), a 5% quantile 69 to 381 ms (the routes of before; by the shift of the argument, the
+default since December 6, 2026, a first value takes 6 to 40 ms on one thread and a further one 6 microseconds); `hegy_t3_*` (single-threaded) F and f 0.09 to 0.15 ms on a
 cached contour and a 5% quantile 0.2 to 0.7 ms. On one thread these times are 2 to 4 times longer (`hegy_t3_*` the
 same). At the variance profile of the Treasury bill series of the lead paper's illustration (681 observations, one
 regime each, 19 lags; the four statistics of the illustration; November 30, 2026, warm, the same machine) the profile

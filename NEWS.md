@@ -59,8 +59,10 @@
   `dfdet_cache('clear')` empties the C caches as well.
 - **`verified`** is a second evaluation by the old checked engines, with the warning `dfdet:verified` beyond `vtol`
   (1e-9) and an error where those engines refuse the case.
-- **What still comes from the old engines:** `opts.rho ~= 1`; the moments, the coefficient statistic, ADFmax, the
-  linear form, the regions, the envelope, the point-optimal, LM, MZ_alpha, MSB and seasonal statistics; and the few
+- **What still comes from the old engines:** `opts.rho ~= 1` with `opts.method` `'lines'` or `'mixture'`,
+  `opts.verified = true`, rho = -1 or c outside the formula's range (see "A normal component on the formula along
+  parabolas" below); the moments, the coefficient statistic, ADFmax, the linear form, the regions except the parabola,
+  the envelope, the point-optimal, LM, MZ_alpha, MSB and seasonal statistics; and the few
   laws whose table is not resolved (found only within 1e-7 of zero for a fixed start with c0 = 0 and
   |c g0| >= 750), with the warning `dfdet:parabola`. The old functions remain: the six
   `*_old.m` in `matlab/`, `dfl_det_dist_old`, `dfl_det_quantile_old`, `dfl_engine_dist_old`, `dfl_engine_icdf_old` and
@@ -75,6 +77,45 @@
   (the formula, the computation, the range, the guard and the check, the MEX route), the functions of before as
   `*_old`, and the timings of the new method.
 - **Not done:** GNU Octave untested; the MEX file built and run on Apple silicon only.
+
+### A normal component on the formula along parabolas (December 6, 2026, as in DFLimit.jl)
+
+- **The shift of the argument.** A normal component (`opts.rho ~= 1`, the law of rho tau_c0 + sqrt(1 - rho^2) Z: the
+  covariate-augmented t-ratio, the predictive regression) is computed by default (`opts.method = 'auto'`, or `'shift'`
+  by name; `DFL_DET_SHIFT`, the router's `DFL_METHOD_SHIFT`) by the formula along parabolas: the parabolic transform of
+  rho tau_c0 + sqrt(1 - rho^2) Z is that of tau_c0 at (omega + i (1 - rho^2)/2)/rho^2, up to a real constant, so that the
+  value at x is the t-ratio's formula at x/rho with the transform on the horizontal line Im omega = (1 - rho^2)/
+  (2 rho^2); on that line the transform is the Poisson average of its values on the real axis, which the law of tau_c0
+  tabulates already. Ported from DFLimit.jl (3703a3f) to the C engine (`c/dfl_par.c`, the section "a normal component:
+  the shift of the argument"; `c/dfl_par_api.c`, the cache of eight shifted laws beside the cache of laws, behind the
+  same lock; `c/dfl_det_ext.c`, the rule) and to the MATLAB programs (`matlab/dfdet_par.m`, `dfdet_par('shift', ...)`;
+  `matlab/dfdet_cov.m`, the rule; the cache `'parslaw'`). `ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf` with
+  `opts.rho` take the C engine through the router where the MEX folder is ahead on the path, as before.
+- **The rule.** `'auto'` takes the shift of the argument wherever the formula covers the law: c from -550 to 12, to 4
+  with a fixed start, to -1e-4 with a stationary start; every rho, c0 and start. Outside that range, and with
+  `opts.verified = true`, it takes the rule of before (the lines for 0.1 <= rho^2 <= 0.99 with a zero or stationary
+  start at c <= 0, the mixture otherwise); `'lines'` and `'mixture'` remain by name, and `'shift'` by name outside the
+  range is an error. Where the formula leaves the law's table unresolved the values come from the normal average on the
+  old engines with a warning. rho = -1 (the reflection on the old engines) and rho = 0 (the normal law) as before.
+- **Accuracy.** Against DFLimit.jl's own values on 30 laws (no deterministic terms to a quadratic trend and breaks, the
+  three starts, c from -300 to 11.5, c0 zero and not, rho from -0.95 to 0.999 with |rho| = 0.05; F and f on 14 points
+  with x = 0 and +-1e-4, four quantiles; `c/test/shift_ref.txt`): C within 4.5e-12 in F, 1.6e-11 relative in f and
+  1.8e-10 relative in the quantiles, the MATLAB programs within 1.0e-11, 4.1e-11 and 1.6e-10 (the largest at a fixed
+  start at the limit c = 4; elsewhere about 1e-14). In C the shift agrees with the inversion on two lines to 6e-14 in F
+  and 5.4e-11 in f, and with the normal average on the old engines to 1e-9 above the unit root and with a fixed start.
+- **Cost.** On one thread (twelve laws of DFLimit.jl's timing, mains power): a first value from empty caches 6 to 40 ms
+  in C (Julia 7 to 48 ms) and 49 to 340 ms in the MATLAB programs, a further value 6 microseconds in C (Julia 9) and
+  0.15 to 0.9 ms in MATLAB; the inversion on two lines took 58 to 480 ms a value (4 s at rho = 0.999), the normal
+  average on the old engines above the unit root about 6 s a value in C (`c/test/par_timing.c`, mode `shift`).
+- **The parabola region.** `dfl_det_region` with type 2 (the parabola x sqrt(v) + c0 v, the t-ratio's region), and so
+  `dfl_engine_region` where the router takes the general engine, `dfdet_region` and `ltratio_region` with the general
+  engine, compute by the formula along parabolas (`dfl_det_dist`, `dfdet_cdf`, with their options and range of c)
+  instead of the old engines; the values agree with the old route to 4e-14.
+- **Tests.** `c/dfl_test_par.c` reads `c/test/shift_ref.txt` (written by `c/test/shift_ref.jl`) beside
+  `c/test/par_ref.txt` and checks the rule, the cache of shifted laws and the region; `c/dfl_test_ext.c` has the group
+  `shift` (the shift against the lines and the normal average, the refusals); `matlab/par_test.m` group 15
+  (`matlab/validation/shift_ref.txt`, written by `matlab/validation/shift_ref.jl`; the MATLAB programs and the C route),
+  `matlab/ext_test.m` (the shift against the lines and the normal average, and against the MEX file).
 
 ### Regimes at a cost linear in their number
 
