@@ -361,8 +361,8 @@ int main(int argc, char **argv)
             dfl_det_defaults(&o); o.rho = 0.5; o.n = 16; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "do not apply", "dist_cdf rho = 0.5, n = 16");
             /* (the methods of rho without it, rho = 1: refused with the message of DFLimit.jl for a method other than 'auto',
              * 'line' and 'paths'; November 26, 2026) */
-            for (int m = DFL_DET_LINES; m <= DFL_DET_MIXTURE; m++) {
-                const char *mn = m == DFL_DET_LINES ? "lines" : "mixture"; char w2[96];
+            for (int m = DFL_DET_LINES; m <= DFL_DET_SHIFT; m++) {
+                const char *mn = m == DFL_DET_LINES ? "lines" : m == DFL_DET_MIXTURE ? "mixture" : "shift"; char w2[96];
                 dfl_det_defaults(&o); o.method = m;
                 rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_cdf rho = 1, method %s", mn);
                 checkerr("errors", rc, err, DET_LINE_METHOD_MSG, w2);
@@ -371,6 +371,11 @@ int main(int argc, char **argv)
                 rc = dfl_det_quantile_old(&DS[2], 1, CL1, -5.0, NAN, NAN, &o, out, err, sizeof err); snprintf(w2, sizeof w2, "dist_quantile rho = 1, method %s", mn);
                 checkerr("errors", rc, err, DET_LINE_METHOD_MSG, w2);
             }
+            /* (the shift of the argument by name outside the formula's range: c > 12, a fixed start above c = 4, a stationary start
+             * above c = -1e-4; December 6, 2026) */
+            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_SHIFT; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 13.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "method = 'shift'", "dist_cdf rho = 0.5, method shift, c = 13");
+            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_SHIFT; o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 4.5, &o, out, err, sizeof err); checkerr("errors", rc, err, "method = 'shift'", "dist_cdf rho = 0.5, method shift, fixed start, c = 4.5");
+            dfl_det_defaults(&o); o.rho = 0.5; o.method = DFL_DET_SHIFT; o.start = DFL_START_STAT; rc = dfl_det_quantile_old(&DS[2], 1, CL1, -1e-5, NAN, NAN, &o, out, err, sizeof err); checkerr("errors", rc, err, "method = 'shift'", "dist_quantile rho = 0.5, method shift, stationary start, c = -1e-5");
             double c0;
             rc = dfl_cadf_c0(-5.0, 0.0, NAN, &c0, err, sizeof err); checkerr("errors", rc, err, "not be 0", "cadf_c0 rho = 0");
             rc = dfl_predictive_c0(-5.0, 1.5, 0.0, &c0, err, sizeof err); checkerr("errors", rc, err, "not be 0", "predictive_c0 rho = 1.5");
@@ -703,6 +708,53 @@ int main(int argc, char **argv)
         rc = dfl_cadf_c0(-5.0, sqrt(0.5), NAN, &c0, err, sizeof err); check("rhohelpers", rc ? NAN : c0, 5.0, 1e-13, "cadf_c0(-5, sqrt(0.5)) = 5");
         rc = dfl_cadf_c0(0.0, 0.3, 2.0, &c0, err, sizeof err); check("rhohelpers", rc ? NAN : c0, 0.0, 0, "cadf_c0(0, ...) = 0");
         rc = dfl_predictive_c0(-5.0, -0.95, 1.0, &c0, err, sizeof err); check("rhohelpers", rc ? NAN : c0, -5.0 + 1 / 0.95, 1e-14, "predictive_c0(-5, -0.95, 1)");
+        /* the shift of the argument (the default since December 6, 2026) against the inversion on two lines (F within 1e-10, f
+         * within 1e-9) and the normal average on the old engines (1e-9 and 1e-8; above the unit root and with a fixed start,
+         * where only it applies besides, a few points, as each takes seconds there): the laws of the testset "the shift of the
+         * argument" of test/extensions/cov.jl of DFLimit.jl (|rho|; F and f, both sides, x = 0, c0 on either side of zero, a
+         * break, the stationary start, |rho| near 0 and 1) */
+        {
+            double xz[8] = {-4.0, -2.0, -0.7, -1e-3, 0.0, 1e-3, 0.6, 2.5}, Fs[8], fs[8], Fo[8], fo[8], cc;
+            typedef struct { int d; double c, rho, c0; int st; double g0; int m, n; } slaw_t; slaw_t SL[11];
+            int ns = 0;
+            SL[ns++] = (slaw_t) {1, 0.0, 0.3, 0.0, 0, 0.0, DFL_DET_LINES, 8};
+            dfl_cadf_c0(-10.0, 0.7, NAN, &cc, err, sizeof err); SL[ns++] = (slaw_t) {2, -10.0, 0.7, cc, 0, 0.0, DFL_DET_LINES, 8};
+            dfl_predictive_c0(-5.0, -0.5, 2.0, &cc, err, sizeof err); SL[ns++] = (slaw_t) {3, -5.0, 0.5, cc, 0, 0.0, DFL_DET_LINES, 8};
+            dfl_predictive_c0(-10.0, 0.99, 0.0, &cc, err, sizeof err); SL[ns++] = (slaw_t) {2, -10.0, 0.99, cc, 0, 0.0, DFL_DET_LINES, 8};
+            SL[ns++] = (slaw_t) {4, -5.0, 0.6, -3.0, 0, 0.0, DFL_DET_LINES, 8};
+            dfl_cadf_c0(-5.0, 0.6, NAN, &cc, err, sizeof err); SL[ns++] = (slaw_t) {3, -5.0, 0.6, cc, DFL_START_STAT, 0.0, DFL_DET_LINES, 8};
+            SL[ns++] = (slaw_t) {1, -10.0, 0.1, 990.0, 0, 0.0, DFL_DET_LINES, 8};
+            SL[ns++] = (slaw_t) {2, -10.0, 0.5, -12.0, DFL_START_FIXED, 1.0, DFL_DET_MIXTURE, 8};
+            SL[ns++] = (slaw_t) {2, 0.0, 0.999, 0.0, 0, 0.0, DFL_DET_MIXTURE, 8};
+            SL[ns++] = (slaw_t) {2, 2.0, 0.6, 1.0, 0, 0.0, DFL_DET_MIXTURE, 2};
+            SL[ns++] = (slaw_t) {3, 3.0, 0.8, -2.0, DFL_START_FIXED, 0.5, DFL_DET_MIXTURE, 2};
+            for (int k = 0; k < ns; k++) {
+                int n = SL[k].n; double xk[8]; for (int i = 0; i < n; i++) xk[i] = n == 8 ? xz[i] : i == 0 ? -2.0 : 0.6;
+                dfl_det_opts o; dfl_det_defaults(&o); o.rho = SL[k].rho; o.c0 = SL[k].c0; o.start = SL[k].st; o.gamma0 = SL[k].g0; o.method = DFL_DET_SHIFT;
+                int r1 = dfl_det_dist_old(2, &DS[SL[k].d], n, xk, SL[k].c, &o, Fs, err, sizeof err) || dfl_det_dist_old(1, &DS[SL[k].d], n, xk, SL[k].c, &o, fs, err, sizeof err);
+                o.method = SL[k].m;
+                int r2 = dfl_det_dist_old(2, &DS[SL[k].d], n, xk, SL[k].c, &o, Fo, err, sizeof err) || dfl_det_dist_old(1, &DS[SL[k].d], n, xk, SL[k].c, &o, fo, err, sizeof err);
+                int li = SL[k].m == DFL_DET_LINES;
+                for (int i = 0; i < n; i++) {
+                    snprintf(what, sizeof what, "F design %d c %g rho %g c0 %g start %d g0 %g: the shift against the %s at x = %g%s%s", SL[k].d, SL[k].c, SL[k].rho, SL[k].c0, SL[k].st, SL[k].g0, li ? "lines" : "mixture", xk[i], r1 || r2 ? ": " : "", r1 || r2 ? err : "");
+                    check("shift", r1 || r2 ? NAN : Fs[i], Fo[i], li ? 1e-10 : 1e-9, what);
+                    snprintf(what, sizeof what, "f design %d c %g rho %g c0 %g start %d g0 %g: the shift against the %s at x = %g", SL[k].d, SL[k].c, SL[k].rho, SL[k].c0, SL[k].st, SL[k].g0, li ? "lines" : "mixture", xk[i]);
+                    check("shift", r1 || r2 ? NAN : fs[i], fo[i], li ? 1e-9 : 1e-8, what);
+                }
+            }
+            /* (method auto takes the shift; the reflection; the density against the distribution function) */
+            dfl_det_opts o; dfl_det_defaults(&o); o.rho = 0.7; o.c0 = 2.0;
+            double a[8], b[8], mx[8]; for (int i = 0; i < 8; i++) mx[i] = -xz[i];
+            int rc = dfl_det_dist_old(2, &DS[3], 8, xz, -5.0, &o, a, err, sizeof err); o.method = DFL_DET_SHIFT; rc |= dfl_det_dist_old(2, &DS[3], 8, xz, -5.0, &o, b, err, sizeof err);
+            check("shiftrule", rc ? NAN : memcmp(a, b, sizeof a) ? 1.0 : 0.0, 0, 0, "method auto is the shift of the argument bit for bit (trend(1), c -5, rho 0.7, c0 2)");
+            dfl_det_defaults(&o); o.rho = -0.7; o.c0 = 2.0; rc = dfl_det_dist_old(2, &DS[3], 8, xz, -5.0, &o, a, err, sizeof err);
+            o.rho = 0.7; rc |= dfl_det_dist_old(2, &DS[3], 8, mx, -5.0, &o, b, err, sizeof err);
+            for (int i = 0; i < 8; i++) { snprintf(what, sizeof what, "rho = -0.7 by the reflection (shift) at x = %g", xz[i]); check("shiftrule", rc ? NAN : a[i], 1 - b[i], 1e-15, what); }
+            double h = 1e-3, xx[2] = {-1 - h, -1 + h}, F[2], fd, xm = -1;
+            dfl_det_defaults(&o); o.rho = sqrt(0.5); o.c0 = -1.0;
+            rc = dfl_det_dist_old(2, &DS[3], 2, xx, -3.0, &o, F, err, sizeof err) | dfl_det_dist_old(1, &DS[3], 1, &xm, -3.0, &o, &fd, err, sizeof err);
+            check("shiftrule", rc ? NAN : (F[1] - F[0]) / (2 * h), fd, 1e-6, "the density against the difference quotient (shift)");
+        }
     }
     if (!SKIP_SEAS) {
         /* the residues against the doubled transform (verified), the density against the distribution function */

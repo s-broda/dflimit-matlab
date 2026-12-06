@@ -1,11 +1,15 @@
 /* dfl_test_par.c: the formula along parabolas (dfl_par.c, dfl_par_api.c) against the Julia branch (DFLimit.jl, src/DFPar.jl):
  * the reference values of c/test/par_ref.txt, written by c/test/par_ref.jl (the public functions dist_cdf, dist_pdf,
- * dist_quantile and ltratio_cdf, ltratio_pdf, ltratio_icdf at full precision, Psi itself, the refusals), and the behaviour
- * of the interface: the refusal above c = 12, the removed engine and method, verified = 1, the guard's count, the point x*,
- * a vector of points over the threads against the scalar calls, and the cache of laws.
+ * dist_quantile and ltratio_cdf, ltratio_pdf, ltratio_icdf at full precision, Psi itself, the refusals), and those of a
+ * normal component by the shift of the argument in c/test/shift_ref.txt, written by c/test/shift_ref.jl (the same records
+ * with H <id> <rho>: dist_cdf, dist_pdf, dist_quantile with rho, method auto), and the behaviour of the interface: the
+ * refusal above c = 12, the removed engine and method, verified = 1, the guard's count, the point x*, a vector of points
+ * over the threads against the scalar calls, the cache of laws (and of shifted laws), the rule of a normal component and
+ * the parabola region on the formula.
  * Agreement required (laws whose values the guard hands to the old engines: 1e-8, quantiles 1e-6): F within 1e-10, the density within 1e-10 max(1, |f|), the quantiles within 1e-9; Psi is reported
  * (an intermediate check) and required within 1e-8 max(1, |Psi|).
- *   ./dfl_test_par [ref file (default test/par_ref.txt)] [workers (default: the machine's)] */
+ *   ./dfl_test_par [ref file (default test/par_ref.txt)] [workers (default: the machine's)] [shift ref file (default:
+ *   shift_ref.txt beside the ref file; "-" none)] */
 #include "dfl_par_int.h"
 #ifndef _WIN32
 #include <unistd.h>                  /* (alarm: a hang, such as the closing-in about a peak at the turn once was, ends the test) */
@@ -22,11 +26,12 @@ typedef struct {
     dfl_design D; int hasD;
     double c, c0, gamma0, gls; int start;
     int nreg; double br[256], om[256], cv[256]; int hasc;
+    double rho; char meth[16];       /* a normal component (H, M lines of shift_ref.txt; rho 1 none) */
     dfl_vol vol;
     dfl_spec S;
     char name[64];
 } rcase;
-#define MAXC 400
+#define MAXC 480
 static rcase CS[MAXC]; static int NC = 0;
 static rcase *findc(int id) { for (int i = 0; i < NC; i++) if (CS[i].id == id) return &CS[i]; return NULL; }
 static int parse_design(char *tok, dfl_design *D, char *err, size_t errlen)
@@ -64,6 +69,7 @@ static rgrid RG[64]; static int NRG = 0;
 typedef struct { int id, sg; double lb; } rbrk;
 static rbrk RB[256]; static int NRB = 0;
 
+static int IDOFF = 0;                /* (added to the ids of a second reference file, shift_ref.txt) */
 static int read_ref(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -73,9 +79,9 @@ static int read_ref(const char *path)
     while (fgets(line, sizeof line, f)) {
         char *p = line, t = line[0];
         if (t == 'C') {
-            rcase *C = &CS[NC++]; memset(C, 0, sizeof *C);
+            rcase *C = &CS[NC++]; memset(C, 0, sizeof *C); C->rho = 1.0;
             char tok[512]; int off;
-            sscanf(p + 2, "%d %511s %n", &C->id, tok, &off); p += 2 + off;
+            sscanf(p + 2, "%d %511s %n", &C->id, tok, &off); p += 2 + off; C->id += IDOFF;
             if (parse_design(tok, &C->D, err, sizeof err)) { printf("design %s: %s\n", tok, err); return 1; }
             C->hasD = 1; snprintf(C->name, sizeof C->name, "%s", tok);
             C->c = strtod(p, &p); C->c0 = strtod(p, &p); C->start = (int) strtol(p, &p, 10); C->gamma0 = strtod(p, &p); C->gls = strtod(p, &p);
@@ -89,9 +95,9 @@ static int read_ref(const char *path)
                 if (C->hasc) C->c = C->cv[0];
             }
         } else if (t == 'K') {
-            rcase *C = &CS[NC++]; memset(C, 0, sizeof *C);
+            rcase *C = &CS[NC++]; memset(C, 0, sizeof *C); C->rho = 1.0;
             char cas[8]; double g0;
-            sscanf(p + 2, "%d %7s %lf %lf %lf", &C->id, cas, &C->c, &C->c0, &g0);
+            sscanf(p + 2, "%d %7s %lf %lf %lf", &C->id, cas, &C->c, &C->c0, &g0); C->id += IDOFF;
             C->kcase = 1; snprintf(C->name, sizeof C->name, "case %s", cas);
             int model = cas[1] == 'K' ? 1 : cas[1] == 'U' ? 2 : cas[1] == 'T' ? 3 : 4;
             if (!strcmp(cas, "DG")) model = 4;
@@ -99,28 +105,32 @@ static int read_ref(const char *path)
         } else if (t == 'F' || t == 'f' || t == 'Q') {
             if (NRV == CAPRV) { CAPRV = CAPRV ? 2 * CAPRV : 4096; RV = realloc(RV, CAPRV * sizeof(rval)); }
             rval *v = &RV[NRV++]; v->kind = t;
-            v->id = (int) strtol(p + 2, &p, 10); v->x = strtod(p, &p); v->v = strtod(p, &p);
+            v->id = (int) strtol(p + 2, &p, 10) + IDOFF; v->x = strtod(p, &p); v->v = strtod(p, &p);
         } else if (t == 'P') {
             if (NRP == CAPRP) { CAPRP = CAPRP ? 2 * CAPRP : 1024; RP = realloc(RP, CAPRP * sizeof(rpsi)); }
             rpsi *v = &RP[NRP++];
-            v->id = (int) strtol(p + 2, &p, 10); v->L = strtod(p, &p); v->sg = (int) strtol(p, &p, 10);
+            v->id = (int) strtol(p + 2, &p, 10) + IDOFF; v->L = strtod(p, &p); v->sg = (int) strtol(p, &p, 10);
             v->vr = strtod(p, &p); v->vi = strtod(p, &p); v->dr = strtod(p, &p); v->di = strtod(p, &p);
         } else if (t == 'R') {
             rref *r = &RR[NRR++]; int off;
-            sscanf(p + 2, "%15s %d %lf %n", r->fn, &r->id, &r->arg, &off);
+            sscanf(p + 2, "%15s %d %lf %n", r->fn, &r->id, &r->arg, &off); r->id += IDOFF;
             snprintf(r->msg, sizeof r->msg, "%s", p + 2 + off); r->msg[strcspn(r->msg, "\n")] = 0;
+        } else if (t == 'H' || (t == 'M' && line[1] == ' ')) {
+            int id = (int) strtol(p + 2, &p, 10) + IDOFF; rcase *C = findc(id);
+            if (C && t == 'H') C->rho = strtod(p, NULL);
+            else if (C) { sscanf(p, "%15s", C->meth); }
         } else if (t == 'X' || (t == 'M' && !strncmp(line, "MONO", 4))) {
-            int id = (int) strtol(p + (t == 'X' ? 2 : 5), NULL, 10); rcase *C = NULL;
+            int id = (int) strtol(p + (t == 'X' ? 2 : 5), NULL, 10) + IDOFF; rcase *C = NULL;
             for (int i = 0; i < NC; i++) if (CS[i].id == id) C = &CS[i];
             if (C) { if (t == 'X') C->internal = 1; else C->mono = 1; }
         } else if (t == 'N') {
-            sscanf(p + 2, "%d %d", &RN[NRN].id, &RN[NRN].neng); NRN++;
+            sscanf(p + 2, "%d %d", &RN[NRN].id, &RN[NRN].neng); RN[NRN].id += IDOFF; NRN++;
         } else if (t == 'B') {
-            char lb[32]; sscanf(p + 2, "%d %d %31s", &RB[NRB].id, &RB[NRB].sg, lb);
+            char lb[32]; sscanf(p + 2, "%d %d %31s", &RB[NRB].id, &RB[NRB].sg, lb); RB[NRB].id += IDOFF;
             RB[NRB].lb = !strcmp(lb, "Inf") ? INFINITY : strtod(lb, NULL); NRB++;
         } else if (t == 'G') {
             rgrid *g = &RG[NRG++];
-            sscanf(p + 2, "%d %d %d %lf %lf %lf %d %d", &g->id, &g->nz, &g->r, &g->lam, &g->Rt, &g->taum, &g->ndirect, &g->ne);
+            sscanf(p + 2, "%d %d %d %lf %lf %lf %d %d", &g->id, &g->nz, &g->r, &g->lam, &g->Rt, &g->taum, &g->ndirect, &g->ne); g->id += IDOFF;
         }
     }
     fclose(f);
@@ -129,7 +139,7 @@ static int read_ref(const char *path)
 static void opts_of(const rcase *C, dfl_det_opts *o)
 {
     dfl_det_defaults(o);
-    o->c0 = C->c0; o->start = C->start; o->gamma0 = C->gamma0; o->gls = C->gls; o->vol = C->nreg > 0 ? &C->vol : NULL;
+    o->c0 = C->c0; o->start = C->start; o->gamma0 = C->gamma0; o->gls = C->gls; o->vol = C->nreg > 0 ? &C->vol : NULL; o->rho = C->rho;
 }
 /* the values of a case: kind 'F' 'f' 'Q' at n points */
 static int eval(rcase *C, char kind, int n, const double *x, double *out, char *err, size_t errlen)
@@ -150,7 +160,7 @@ static int eval(rcase *C, char kind, int n, const double *x, double *out, char *
 
 static int dcmpx(const void *a, const void *b) { double x = *(const double *) a, y = *(const double *) b; return x < y ? -1 : x > y; }
 /* ---- the comparisons with Julia ---- */
-static double MAXD[3]; static char MAXW[3][160]; static int NNOISE = 0; static double MAXNOISE = 0; static int NBEY = 0; static double MAXBEY = 0; static int NFAR = 0; static double MAXFAR = 0;
+static double MAXD[3]; static char MAXW[3][160]; static double MAXS[3]; static char MAXSW[3][160]; static int NSV = 0; static int NNOISE = 0; static double MAXNOISE = 0; static int NBEY = 0; static double MAXBEY = 0; static int NFAR = 0; static double MAXFAR = 0;
 static void reference(void)
 {
     char err[2048];
@@ -180,7 +190,7 @@ static void reference(void)
                  * an intercept with c = -150, g0 = 1 on Linux and on Intel; they are held to the tolerances of the old engines'
                  * tests, 1e-8 and 1e-6 for the quantiles) */
                 if (guardlaw) tol = kind == 'Q' ? 1e-6 : 1e-8;
-                int noise = kind == 'f' && !C->kcase && C->start == 1 && fabs(C->c * C->gamma0) >= 25 && fabs(x[i]) < 0.1;
+                int noise = kind == 'f' && !C->kcase && C->rho == 1 && C->start == 1 && fabs(C->c * C->gamma0) >= 25 && fabs(x[i]) < 0.1;
                 if (noise) { NNOISE++; if (d > MAXNOISE) MAXNOISE = d; if (d > 1e-10) printf("  noise exception: case %d (%s, c = %g, gamma0 = %g): f at %g: C %.6e, Julia %.6e, difference %.3g\n", C->id, C->name, C->c, C->gamma0, x[i], out[i], v[i], d); tol = 1e-9; }
                 /* (a law beyond the users' limit, X line: a fixed start at c = 5 and 6, where the logarithm of the transform on the grid
                  * in z is a difference of terms near 1e6 and the two engines' data differ by rounding, up to 3e-9 in it, which is why
@@ -195,7 +205,10 @@ static void reference(void)
                 int farstart = !C->kcase && C->start == 1 && fabs(C->c * C->gamma0) >= 750;
                 if (farstart) { NFAR++; if (d > MAXFAR) MAXFAR = d; tol = kind == 'Q' ? 1e-6 : 1e-8; }
                 nvals++;
-                if (!noise && !guardlaw && !beyond && !farstart && d > MAXD[kk]) { MAXD[kk] = d; snprintf(MAXW[kk], sizeof MAXW[kk], "case %d (%s, c = %g, c0 = %g) at %g", C->id, C->name, C->c, C->c0, x[i]); }
+                if (C->rho != 1) {                   /* (a normal component, shift_ref.txt: reported apart) */
+                    NSV++;
+                    if (d > MAXS[kk]) { MAXS[kk] = d; snprintf(MAXSW[kk], sizeof MAXSW[kk], "case %d (%s, c = %g, c0 = %g, rho = %g) at %g", C->id - 10000, C->name, C->c, C->c0, C->rho, x[i]); }
+                } else if (!noise && !guardlaw && !beyond && !farstart && d > MAXD[kk]) { MAXD[kk] = d; snprintf(MAXW[kk], sizeof MAXW[kk], "case %d (%s, c = %g, c0 = %g) at %g", C->id, C->name, C->c, C->c0, x[i]); }
                 if (!(d <= tol)) { nbad++; if (nbad <= 40) fail("case %d (%s, c = %g, c0 = %g, start %d, g0 %g): %c at %.17g: C %.17g, Julia %.17g, difference %.3g", C->id, C->name, C->c, C->c0, C->start, C->kcase ? C->S.g0 : C->gamma0, kind, x[i], out[i], v[i], d); }
             }
         }
@@ -204,6 +217,8 @@ static void reference(void)
     printf("  %d values of laws beyond the users' limit (X lines: F and f within 1e-9), largest difference %.3g\n", NBEY, MAXBEY);
     printf("  %d values of fixed starts with |c gamma0| >= 750 (F and f within 1e-8), largest difference %.3g\n", NFAR, MAXFAR);
     printf("  largest difference of F: %.3g (%s)\n  of f (relative to max(1, f)): %.3g (%s)\n  of the quantiles (relative to max(1, |q|)): %.3g (%s)\n", MAXD[0], MAXW[0], MAXD[1], MAXW[1], MAXD[2], MAXW[2]);
+    if (NSV) printf("  a normal component (shift_ref.txt, %d values): largest difference of F %.3g (%s)\n    of f (relative to max(1, f)) %.3g (%s)\n    of the quantiles (relative to max(1, |q|)) %.3g (%s)\n",
+                    NSV, MAXS[0], MAXSW[0], MAXS[1], MAXSW[1], MAXS[2], MAXSW[2]);
     free(x); free(v); free(out); free(ix);
 }
 static void refusals(void)
@@ -438,6 +453,84 @@ static void interface_checks(void)   /* (not "interface": a macro of the Windows
         if (bad || tt > 60) fail("c0 = 2c: %s, %.1f s", bad ? err : "values", tt);
         dfl_design_free(&T2);
     }
+    /* a normal component by the shift of the argument (December 6, 2026): method auto takes it (bit for bit DFL_DET_SHIFT), a
+     * vector over the workers against the scalar calls and one worker, the quantile, the cache of shifted laws, verified = 1
+     * the rule of before, small rho against the normal average */
+    {
+        double c0, g[40], A[40], B[40], Cv[40]; for (int i = 0; i < 40; i++) g[i] = -5.0 + 7.0 * i / 39;
+        dfl_cadf_c0(-10, 0.7, NAN, &c0, err, sizeof err);
+        dfl_det_empty_caches();
+        dfl_det_defaults(&o); o.rho = 0.7; o.c0 = c0;
+        int bad = dfl_det_dist(2, &T1, 40, g, -10, &o, A, err, sizeof err);
+        for (int i = 0; i < 40 && !bad; i++) bad |= dfl_det_dist(2, &T1, 1, &g[i], -10, &o, &B[i], err, sizeof err);
+        if (bad) fail("shift: %s", err);
+        else if (memcmp(A, B, sizeof A)) fail("shift: the vector of 40 points against the scalar calls");
+        o.method = DFL_DET_SHIFT;
+        if (dfl_det_dist(2, &T1, 40, g, -10, &o, Cv, err, sizeof err) || memcmp(A, Cv, sizeof A)) fail("shift: method auto is not the shift of the argument: %s", err);
+        dfl_det_empty_caches(); dfl_set_nworkers(1); o.method = DFL_DET_AUTO;
+        dfl_det_dist(2, &T1, 40, g, -10, &o, Cv, err, sizeof err);
+        dfl_set_nworkers(nw);
+        if (memcmp(A, Cv, sizeof A)) { double d = 0; for (int i = 0; i < 40; i++) d = dmax(d, fabs(A[i] - Cv[i])); fail("shift: %d workers against one differ by %g", nw, d); }
+        printf("  a normal component (linear trend, c = -10, rho = 0.7, c0 = cadf_c0): method auto is the shift of the argument; 40 points on %d workers, the scalar calls and one worker bit for bit\n", nw);
+        double qv, ql, Fq;
+        dfl_det_defaults(&o); o.rho = 0.7; o.c0 = c0;
+        bad = dfl_det_quantile(&T1, 1, &p5, -10, NAN, NAN, &o, &qv, err, sizeof err) || dfl_det_dist(2, &T1, 1, &qv, -10, &o, &Fq, err, sizeof err);
+        o.method = DFL_DET_LINES;
+        bad = bad || dfl_det_quantile(&T1, 1, &p5, -10, NAN, NAN, &o, &ql, err, sizeof err);
+        if (bad) fail("shift quantile: %s", err);
+        else {
+            printf("  its 5%% quantile %.15g: F(q) - 0.05 = %.3g, the lines' quantile %.3g away\n", qv, Fq - 0.05, qv - ql);
+            if (!(fabs(Fq - 0.05) < 1e-10 && fabs(qv - ql) < 1e-8)) fail("shift quantile: F(q) - p = %g, against the lines %g", Fq - 0.05, qv - ql);
+        }
+        /* (verified = 1: the rule of before, the lines here, whose values are returned where the normal average agrees) */
+        double xv3[3] = {-3.0, -1.5, 0.5}, Fv[3], Fl[3];
+        dfl_det_defaults(&o); o.rho = 0.7; o.verified = 1; det_warn_clear();
+        bad = dfl_det_dist(2, &T0, 3, xv3, -5, &o, Fv, err, sizeof err);
+        const char *w = dfl_det_warning();
+        o.verified = 0; o.method = DFL_DET_LINES;
+        bad = bad || dfl_det_dist(2, &T0, 3, xv3, -5, &o, Fl, err, sizeof err);
+        if (bad) fail("shift, verified: %s", err);
+        else if (w || memcmp(Fv, Fl, sizeof Fv)) fail("shift, verified = 1: not the lines' values (%s)", w ? w : "no warning");
+        else printf("  verified = 1 with rho = 0.7 (intercept, c = -5): the lines' values, no warning\n");
+        /* (rho = 0.01, nearly the normal law, against the normal average) */
+        double xz5[5] = {-2.0, -0.7, 0.0, 0.6, 2.5}, Fa[5], Fm[5];
+        dfl_det_defaults(&o); o.rho = 0.01;
+        bad = dfl_det_dist(2, &T0, 5, xz5, 0, &o, Fa, err, sizeof err);
+        o.method = DFL_DET_MIXTURE; bad = bad || dfl_det_dist(2, &T0, 5, xz5, 0, &o, Fm, err, sizeof err);
+        double dm = 0; for (int i = 0; i < 5; i++) dm = dmax(dm, fabs(Fa[i] - Fm[i]));
+        if (bad || !(dm < 1e-9)) fail("shift, rho = 0.01: %s %g", bad ? err : "against the normal average", dm);
+        else printf("  rho = 0.01 (intercept, c = 0): the shift within %.3g of the normal average\n", dm);
+        /* the cache of shifted laws: at most 8, emptied with the laws */
+        dfl_det_defaults(&o);
+        for (int k = 1; k <= 11; k++) { o.rho = 0.05 * k; dfl_det_dist(2, &T0, 1, &x2, -5, &o, out, err, sizeof err); }
+        if (par_scache_size() != 8) fail("shift: %d shifted laws cached after 11", par_scache_size());
+        dfl_det_empty_caches();
+        if (par_scache_size() != 0 || par_cache_size() != 0) fail("shift: the caches not empty after dfl_det_empty_caches");
+        printf("  the cache of shifted laws: at most 8, emptied by dfl_det_empty_caches\n");
+    }
+    /* the parabola region (region_prob, type 2) is the t-ratio's distribution function by the formula along parabolas (bit for
+     * bit dfl_det_dist), within rounding of the old engines (dfl_det_dist_old, its route until December 2026) */
+    {
+        double pr[2] = {-3.0, 0.0}, a, b, d, dmx = 0; int bad = 0;
+        dfl_det_defaults(&o);
+        bad |= dfl_det_region(&T0, 2, pr, -5, &o, &a, err, sizeof err) || dfl_det_dist(2, &T0, 1, &pr[0], -5, &o, &b, err, sizeof err);
+        if (!bad && a != b) fail("region: the parabola is not dfl_det_dist bit for bit (%.17g, %.17g)", a, b);
+        bad |= dfl_det_dist_old(2, &T0, 1, &pr[0], -5, &o, &d, err, sizeof err); dmx = dmax(dmx, fabs(a - d));
+        double pr2[2] = {-1.0, 3.0};
+        dfl_det_defaults(&o); o.start = DFL_START_STAT;
+        bad |= dfl_det_region(&T0, 2, pr2, -5, &o, &a, err, sizeof err);
+        o.c0 = 3.0; bad |= dfl_det_dist(2, &T0, 1, &pr2[0], -5, &o, &b, err, sizeof err);
+        if (!bad && a != b) fail("region: the parabola with c0 = 3, stationary start, is not dfl_det_dist bit for bit");
+        bad |= dfl_det_dist_old(2, &T0, 1, &pr2[0], -5, &o, &d, err, sizeof err); dmx = dmax(dmx, fabs(a - d));
+        dfl_spec ST1 = {&T1, 0, 0, 0.0, NAN}; double pr3[2] = {-2.5, -1.0};
+        bad |= dfl_engine_region(2, pr3, &ST1, -8, DFL_ENGINE_AUTO, &a, err, sizeof err);
+        dfl_det_defaults(&o); o.c0 = -1.0; bad |= dfl_det_dist(2, &T1, 1, &pr3[0], -8, &o, &b, err, sizeof err);
+        if (!bad && a != b) fail("region: the router's parabola for a linear trend is not dfl_det_dist bit for bit");
+        bad |= dfl_det_dist_old(2, &T1, 1, &pr3[0], -8, &o, &d, err, sizeof err); dmx = dmax(dmx, fabs(a - d));
+        if (bad) fail("region: %s", err);
+        else printf("  the parabola region: dfl_det_dist bit for bit (three laws), the old engines within %.3g\n", dmx);
+        if (!(dmx < 1e-10)) fail("region: the old engines differ by %g", dmx);
+    }
     dfl_design_free(&T0); dfl_design_free(&T1); dfl_design_free(&Tm); dfl_design_free(&PCd);
 }
 
@@ -450,6 +543,15 @@ int main(int argc, char **argv)
     if (argc > 2) dfl_set_nworkers(atoi(argv[2]));
     printf("dfl_test_par: %d workers\n", dfl_nworkers());
     if (read_ref(path)) return 2;
+    {   /* (the normal component's references: shift_ref.txt beside the file, its ids from 10001) */
+        char sp[1024];
+        if (argc > 3) snprintf(sp, sizeof sp, "%s", argv[3]);
+        else {
+            const char *sl = strrchr(path, '/'), *bs = strrchr(path, '\\'); if (bs && (!sl || bs > sl)) sl = bs;   /* (also test\par_ref.txt on Windows) */
+            snprintf(sp, sizeof sp, "%.*sshift_ref.txt", sl ? (int) (sl - path + 1) : 0, path);
+        }
+        if (strcmp(sp, "-")) { IDOFF = 10000; int nc0 = NC; if (read_ref(sp)) return 2; IDOFF = 0; printf("%s: %d cases of a normal component\n", sp, NC - nc0); }
+    }
     printf("%d cases, %d values, %d values of Psi, %d breaks, %d refusals\n", NC, NRV, NRP, NRB, NRR);
     double t0 = dfl_wtime();
     psi_check();
