@@ -9,14 +9,26 @@ function varargout = dfdet_cov(op,varargin)
 %   at c0 = CADF_C0(c,rho,R), the t-ratio of the slope in a predictive
 %   regression at c0 = PREDICTIVE_C0(c,rho,b)).  rho in [-1, 1]: rho = 0 the
 %   standard normal law; negative rho by the reflection P(T <= x) = 1 -
-%   P(|rho| tau + rb Z <= -x).  opts.method: 'auto' (the default), 'lines'
-%   (the inversion on two lines with the normal component in the kernel, on
-%   the engine's outer contour; a zero or stationary start, c <= 0) or
-%   'mixture' (the normal average of the t-ratio's distribution function,
-%   graded toward its kink when c0 > 0); 'auto' takes the lines for
-%   0.1 <= rho^2 <= 0.99 with a zero or stationary start at c <= 0 and the
-%   mixture otherwise.  opts.verified: both routes, where they differ by more
-%   than opts.vtol (1e-9) the mixture with half its step on the checked
+%   P(|rho| tau + rb Z <= -x).  opts.method: 'auto' (the default), 'shift'
+%   (the formula along parabolas with the shift of the argument, DFDET_PAR:
+%   the parabolic transform of T is that of tau_c0 at (om + i (1 - rho^2)/2)/
+%   rho^2 up to a real constant, so the value at x is the formula at x/rho
+%   with the transform on the line Im om = (1 - rho^2)/(2 rho^2), on which it
+%   is the Poisson average of the real-axis table of the law of tau_c0; a
+%   first value costs the law's tables, a further one the formula's integral
+%   in y), 'lines' (the inversion on two lines with the normal component in
+%   the kernel, on the engine's outer contour; a zero or stationary start,
+%   c <= 0) or 'mixture' (the normal average of the t-ratio's distribution
+%   function on the old engines, graded toward its kink when c0 > 0).  'auto'
+%   takes the shift of the argument wherever the formula along parabolas
+%   covers the law (c from -550 to 12, to 4 with a fixed start, to -1e-4 with
+%   a stationary start; every rho, c0 and start), and outside that range and
+%   with opts.verified the rule of before December 2026: the lines for
+%   0.1 <= rho^2 <= 0.99 with a zero or stationary start at c <= 0, the
+%   mixture otherwise.  Where the formula leaves the law's table unresolved,
+%   the shift of the argument hands its values to the normal average with the
+%   warning dfdet:parabola.  opts.verified: both routes, where they differ by
+%   more than opts.vtol (1e-9) the mixture with half its step on the checked
 %   distribution function, with a warning.  Least squares detrending and the
 %   one-step regression only (DFDet_cov.jl).
 %
@@ -34,8 +46,8 @@ rho = getf(opts,'rho',1);
 if ~(isnumeric(rho) && isscalar(rho) && isreal(rho) && isfinite(rho) && rho >= -1 && rho <= 1), error('dfdet:args','%s: rho must lie in [-1, 1]',fn); end
 rho = double(rho);
 meth = lower(char(getf(opts,'method','auto')));
-if ~any(strcmp(meth,{'auto','lines','mixture'}))
-    error('dfdet:args','%s: with rho ~= 1 the method must be ''auto'', ''lines'' (the inversion on two lines with the normal component in the kernel) or ''mixture'' (the normal average of the t-ratio''s distribution function)',fn);
+if ~any(strcmp(meth,{'auto','shift','lines','mixture'}))
+    error('dfdet:args','%s: with rho ~= 1 the method must be ''auto'', ''shift'' (the formula along parabolas with the shift of the argument), ''lines'' (the inversion on two lines with the normal component in the kernel) or ''mixture'' (the normal average of the t-ratio''s distribution function on the old engines)',fn);
 end
 if ~isempty(getf(opts,'gls',[])), error('dfdet:args','%s: rho ~= 1 (a normal component: the covariate-augmented t-ratio, the predictive regression) is implemented for least squares detrending; GLS detrending (gls) is not supported with it',fn); end
 if ~strcmp(D.detrend,'onestep'), error('dfdet:args','%s: rho ~= 1 is implemented for the one-step regression; the statistic that detrends first (detrend_first) is not supported with it',fn); end
@@ -53,16 +65,28 @@ if ~any(strcmp(start,{'zero','fixed','stationary'})), error('dfdet:args','dfdet:
 if strcmp(start,'fixed') && g0 == 0, start = 'zero'; end
 end
 
-function m = cov_method(fn,meth,rho,c,fixed)
-% the lines for 0.1 <= rho^2 <= 0.99 with a zero or stationary start at c <= 0, the mixture otherwise (near |rho| = 1 the
-% kernel of the lines oscillates, its phase reaching x^2/(2 (1 - rho^2)), and the mixture is the cheaper; the lines do not
-% cover a fixed start or the vertical line above the unit root)
+function m = cov_method(fn,meth,rho,c,fixed,verified,stat)
+% the shift of the argument wherever the formula along parabolas covers the law (c from -550 to 12, to 4 with a fixed
+% start, to -1e-4 with a stationary one: shift_covers), for every rho, c0 and start; outside that range, and with
+% verified, the rule of before: the lines for 0.1 <= rho^2 <= 0.99 with a zero or stationary start at c <= 0, the mixture
+% otherwise (near |rho| = 1 the kernel of the lines oscillates, its phase reaching x^2/(2 (1 - rho^2)); the lines do not
+% cover a fixed start or the vertical line above the unit root) (cov_method of DFDet_cov.jl)
 if strcmp(meth,'lines')
     if fixed, error('dfdet:args','%s: method = ''lines'' (the inversion on two lines) needs a zero or a stationary start; method = ''mixture'' covers a fixed start',fn); end
     if c > 0, error('dfdet:args','%s: method = ''lines'' (the inversion on two lines) is implemented below and at the unit root (c <= 0); method = ''mixture'' covers c > 0',fn); end
     m = 'lines'; return
 end
 if strcmp(meth,'mixture'), m = 'mixture'; return, end
+if fixed, cmax = 4; else, cmax = 12; end
+covers = -550 <= c && c <= cmax && ~(stat && c > -1e-4);
+if strcmp(meth,'shift')
+    if ~covers
+        error('dfdet:args',['%s: method = ''shift'' (the formula along parabolas with the shift of the argument) covers c from -550 to 12, ' ...
+            'to 4 with a fixed start (g0 ~= 0) and to -1e-4 with a stationary start; method = ''mixture'' covers c = %g'],fn,c);
+    end
+    m = 'shift'; return
+end
+if ~verified && covers, m = 'shift'; return, end
 if fixed || c > 0 || ~(0.1 <= rho^2 && rho^2 <= 0.99), m = 'mixture'; else, m = 'lines'; end
 end
 
@@ -89,12 +113,21 @@ if rho < 0
 end
 if ~(isnumeric(c) && isscalar(c) && isreal(c) && isfinite(c)), error('dfdet:args','dfdet: c must be a finite real scalar.'); end
 fixed = strcmp(start,'fixed') && g0 ~= 0;
-m = cov_method(fn,meth,rho,c,fixed);
+verified = logical(getf(opts,'verified',false));
+m = cov_method(fn,meth,rho,c,fixed,verified,strcmp(start,'stationary'));
 F = zeros(size(x)); f = F; fin = isfinite(x);
 F(isnan(x)) = NaN; f(isnan(x)) = NaN; F(x == Inf) = 1;
 if ~any(fin(:)), return, end
 xf = x(fin); xf = xf(:).';
-if logical(getf(opts,'verified',false))
+if strcmp(m,'shift') && ~verified
+    % (the shift of the argument: F or f alone, two separate integrals on it)
+    w = 3; if strcmp(mode,'cdf'), w = 1; elseif strcmp(mode,'pdf'), w = 2; end
+    [Fv,fv] = shift_both(D,xf,c,rho,c0,start,g0,w);
+    if w ~= 2, F(fin) = Fv; end
+    if w ~= 1, f(fin) = fv; end
+    return
+end
+if verified
     [Fv,fv] = cov_verified(D,xf,c,rho,c0,start,g0,m,getf(opts,'vtol',1e-9));
 else
     [Fv,fv] = cov_both(D,xf,c,rho,c0,start,g0,m,false,[]);
@@ -103,6 +136,7 @@ F(fin) = Fv; f(fin) = fv;
 end
 
 function [F,f] = cov_both(D,x,c,rho,c0,start,g0,m,verified,h)
+if strcmp(m,'shift'), [F,f] = shift_both(D,x,c,rho,c0,start,g0,3); return, end
 if strcmp(m,'lines')
     Mo = dfdet_startmodel(D,c,start,g0,[]);
     CP = dfdet_cpath(Mo,c);
@@ -110,6 +144,23 @@ if strcmp(m,'lines')
     return
 end
 [F,f] = mixture_both(D,x,c,rho,c0,start,g0,h,verified);
+end
+
+function [F,f] = shift_both(D,x,c,rho,c0,start,g0,which)
+% F and f (which 1 F, 2 f, 3 both; the other []) of T at the finite points x by the shift of the argument (shift_both,
+% shift_vals of DFDet.jl: DFDET_PAR, the laws cached); where the law's real tables are not resolved, the normal average on
+% the old engines with the warning dfdet:parabola
+[F,f,ok] = dfdet_par('shift',D,x,c,rho,c0,start,g0,which);
+if ok, return, end
+nm = 'a design'; if isfield(D,'name') && ~isempty(D.name), nm = char(D.name); end
+m = sprintf('a normal component, %s, c = %g',nm,c);
+if c0 ~= 0, m = [m sprintf(', c0 = %g',c0)]; end
+if ~strcmp(start,'zero'), m = [m sprintf(', start = ''%s''',start)]; end
+if strcmp(start,'fixed'), m = [m sprintf(', g0 = %g',g0)]; end
+warning('dfdet:parabola',['%s, rho = %g: the formula along parabolas leaves the table of the t-ratio unresolved here, and the values ' ...
+    'are taken from the normal average on the old engines'],m,rho);
+[F,f] = mixture_both(D,x,c,rho,c0,start,g0,[],false);
+if which == 1, f = []; elseif which == 2, F = []; end
 end
 
 function [F,f] = mixture_both(D,x,c,rho,c0,start,g0,h,verified)
@@ -200,7 +251,7 @@ if rho < 0
     return
 end
 if ~(isnumeric(c) && isscalar(c) && isreal(c) && isfinite(c)), error('dfdet:args','dfdet: c must be a finite real scalar.'); end
-m = cov_method(fn,meth,rho,c,strcmp(start,'fixed') && g0 ~= 0);
+m = cov_method(fn,meth,rho,c,strcmp(start,'fixed') && g0 ~= 0,false,strcmp(start,'stationary'));
 mu = -2*rho; sd = 1;
 if isempty(x0) && strcmp(D.detrend,'onestep')
     try

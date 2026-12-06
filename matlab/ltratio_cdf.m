@@ -35,7 +35,10 @@ function [F,info] = ltratio_cdf(x,cas,c,opts)
 %   designs and the old engines are not reliable there, and an error is
 %   raised; at c <= 4 the tables are resolved in every design tried).  opts.vol (VOLPATH; c a vector of one value per
 %   regime) as in DFDET_CDF; opts.rho ~= 1 (a normal component, CADF_C0,
-%   PREDICTIVE_C0) is computed as before (LTRATIO_CDF_OLD, the general engine).
+%   PREDICTIVE_C0) goes through LTRATIO_CDF_OLD (the general engine, the C
+%   router with the MEX folder ahead), whose opts.method 'auto' computes by the
+%   same formula with the shift of the argument wherever it covers the law
+%   (c from -550 to 12, to 4 with a fixed start; DFDET_COV).
 %   opts.verified = true: every value a second time by the classical programs'
 %   checked evaluation (LTRATIO_CDF_OLD with engine 'classical' and
 %   verified = true; for a design that is not a classical case, or with vol,

@@ -26,8 +26,9 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   volatility path (VOLPATH; c a number or a vector of one value per regime,
 %   every c <= 0; a zero or a stationary start); rho, a normal component
 %   (rho ~= 1: the covariate-augmented t-ratio, the predictive regression;
-%   computed by the general engine as before, DFDET_CDF_OLD, which takes its
-%   options); verified (false: one evaluation; true: every value a second
+%   through DFDET_CDF_OLD, which takes its options, whose opts.method 'auto'
+%   computes by the same formula with the shift of the argument wherever it
+%   covers the law, DFDET_COV); verified (false: one evaluation; true: every value a second
 %   time by the old checked evaluation, the classical engine with
 %   verified = true for the classical cases DK, DU, DT, SK, SU, ST, DG, the
 %   general engine's checked inversion on paths otherwise, a warning

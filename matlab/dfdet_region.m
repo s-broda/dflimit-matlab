@@ -3,7 +3,9 @@ function P = dfdet_region(bnd,D,c,opts)
 %
 %   P = DFDET_REGION(bnd,D,c,opts) for the boundaries that the contour integral
 %   delivers: bnd.type 'line' (fields a, b: g(v) = b + a v, DFDET_LIN_CDF) and
-%   'parabola' (fields x, c0: g(v) = x sqrt(v) + c0 v, the t-ratio, DFDET_CDF).
+%   'parabola' (fields x, c0: g(v) = x sqrt(v) + c0 v, the t-ratio, DFDET_CDF:
+%   the formula along parabolas, with its options and range of c; the old
+%   engines, DFDET_CDF_OLD, until December 2026).
 %   The weighted-average-power boundary ('wap') and a general function ('fun')
 %   are refused: the kernels of the contour integral are in closed form for
 %   boundaries quadratic in sqrt(V) only (LTRATIO_REGION has them in case DK).
@@ -21,7 +23,7 @@ switch lower(char(bnd.type))
         P = dfdet_lin_cdf(bnd.b,bnd.a,D,c,opts);
     case 'parabola'
         o = opts; o.c0 = 0; if isfield(bnd,'c0') && ~isempty(bnd.c0), o.c0 = bnd.c0; end
-        P = dfdet_cdf_old(bnd.x,D,c,o);
+        P = dfdet_cdf(bnd.x,D,c,o);
     case {'wap','fun'}
         error('dfdet:args','dfdet_region: the boundary type %s is not available by the contour integral (its kernels are in closed form for boundaries quadratic in sqrt(V) only).',lower(char(bnd.type)));
     otherwise

@@ -72,9 +72,11 @@ function varargout = ltratio(what,varargin)
 %   stationary start being that of the first regime, which needs c < 0 there; a fixed start, g0 ~= 0, is refused with
 %   more than one regime; opts.rho a normal component, the limit rho tau_c0 + sqrt(1 - rho^2) Z of the
 %   covariate-augmented t-ratio (c0 = CADF_C0(c, rho, R)) and of the predictive regression (c0 = PREDICTIVE_C0(c, rho,
-%   b)), rho in [-1, 1], computed as before (cdf, pdf, icdf with opts.rho ~= 1 are their _old forms, with every option
-%   of these, opts.method 'auto', 'lines' or 'mixture'), by the general engine for the case or the design
-%   (opts.engine = 'classical' refuses them).
+%   b)), rho in [-1, 1] (cdf, pdf, icdf with opts.rho ~= 1 are their _old forms, with every option of these,
+%   opts.method 'auto', 'shift', 'lines' or 'mixture'; 'auto' takes the shift of the argument, the formula along
+%   parabolas at x/rho with the transform on the line Im omega = (1 - rho^2)/(2 rho^2), wherever it covers the law: c
+%   from -550 to 12, to 4 with a fixed start), by the general engine for the case or the design (opts.engine =
+%   'classical' refuses them).
 %
 %   The t-ratio's distribution: 'cdf', 'pdf' and 'icdf' compute by one method for every case and design, every c and
 %   c0, start, GLS detrending, the statistic that detrends first and a volatility path with a scalar or a vector c, the
@@ -297,9 +299,9 @@ ev = extvec(opts,c);
 if ~isempty(ev) && any(strcmpi(what,{'cdf','pdf','icdf'}))   % the extensions of the limit: the general engine for the case
     st = 0; if stat, st = 2; elseif g0 ~= 0, st = 1; end
     rm = 0; if isfield(opts,'method') && ~isempty(opts.method)
-        k = find(strcmpi(char(opts.method),{'auto','single','line','double','conditional','contour','paths','lines','mixture'}));
-        if isempty(k), error('ltratio:args','opts.method must be ''auto'', ''paths'', ''lines'' or ''mixture'' with opts.vol or opts.rho.'); end
-        rm = [0 1 1 2 2 3 4 8 9]; rm = rm(k);
+        k = find(strcmpi(char(opts.method),{'auto','single','line','double','conditional','contour','paths','lines','mixture','shift'}));
+        if isempty(k), error('ltratio:args','opts.method must be ''auto'', ''paths'', ''shift'', ''lines'' or ''mixture'' with opts.vol or opts.rho.'); end
+        rm = [0 1 1 2 2 3 4 8 9 10]; rm = rm(k);
     end
     ev = [getf(opts,'verified',0) ev]; c = c(1);
     switch lower(what)
@@ -380,9 +382,9 @@ if isfield(opts,'rule') && ~isempty(opts.rule)                % (the rule of one
 end
 for f = {'hfac','n','ntail'}, if isfield(opts,f{1}) && ~isempty(opts.(f{1})), o(7 + find(strcmp(f{1},{'hfac','n','ntail'}))) = double(opts.(f{1})); end, end
 end
-function m = gmethod(s)                               % opts.method of the general engine: 0 'auto', 1 'line', 2 'paths', 3 'lines', 4 'mixture'
-k = find(strcmpi(char(s),{'auto','line','paths','lines','mixture'}));
-if isempty(k), error('ltratio:args','with a design opts.method must be ''auto'', ''line'' (the line integral with the explicit kernel) or ''paths'' (the inversion on paths around the roots), with opts.rho ''lines'' or ''mixture''.'); end
+function m = gmethod(s)                               % opts.method of the general engine: 0 'auto', 1 'line', 2 'paths', 3 'lines', 4 'mixture', 5 'shift'
+k = find(strcmpi(char(s),{'auto','line','paths','lines','mixture','shift'}));
+if isempty(k), error('ltratio:args','with a design opts.method must be ''auto'', ''line'' (the line integral with the explicit kernel) or ''paths'' (the inversion on paths around the roots), with opts.rho ''shift'', ''lines'' or ''mixture''.'); end
 m = k - 1;
 end
 function v = extvec(opts,c)                            % the extensions of the limit: [rho nreg breaks omega c] or [] without them

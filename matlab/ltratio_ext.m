@@ -15,7 +15,9 @@ function varargout = ltratio_ext(op,varargin)
 %   router where the MEX file is ahead on the path (LTRATIO_CROUTE), with the
 %   MATLAB programs otherwise (DFDET_CDF, DFDET_PDF, DFDET_ICDF with opts.vol,
 %   opts.rho); opts.engine = 'classical' is refused; opts.method 'auto',
-%   'paths' (vol), 'lines' or 'mixture' (rho).  The quantiles start at the
+%   'paths' (vol), 'shift', 'lines' or 'mixture' (rho; 'auto' takes the shift
+%   of the argument, the formula along parabolas, wherever it covers the law:
+%   DFDET_COV).  The quantiles start at the
 %   normal approximation from the moments of the t-ratio (at the mean of the c
 %   of the regimes; with rho those of rho tau + sqrt(1 - rho^2) Z).
 %
@@ -92,12 +94,12 @@ cs = double(c(1));
 end
 
 function m = method_(opts)
-% the router's method: 0 'auto', 1 'line' ('single'), 2 'double', 3 'contour', 4 'paths', 8 'lines', 9 'mixture'
+% the router's method: 0 'auto', 1 'line' ('single'), 2 'double', 3 'contour', 4 'paths', 8 'lines', 9 'mixture', 10 'shift'
 s = lower(char(getf(opts,'method','auto')));
 switch s
     case 'auto', m = 0; case {'line','single'}, m = 1; case {'double','conditional'}, m = 2; case 'contour', m = 3;
-    case 'paths', m = 4; case 'lines', m = 8; case 'mixture', m = 9;
-    otherwise, error('ltratio:args','ltratio: opts.method must be ''auto'', ''paths'', ''lines'' or ''mixture'' with the extensions of the limit.');
+    case 'paths', m = 4; case 'lines', m = 8; case 'mixture', m = 9; case 'shift', m = 10;
+    otherwise, error('ltratio:args','ltratio: opts.method must be ''auto'', ''paths'', ''shift'', ''lines'' or ''mixture'' with the extensions of the limit.');
 end
 end
 

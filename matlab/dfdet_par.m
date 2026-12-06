@@ -46,6 +46,18 @@ function varargout = dfdet_par(op,varargin)
 %   the break lb of the table; DFDET_PAR('psi',Q,L,sg,split) with the split
 %   given), for checks; lb = DFDET_PAR('break',Q,sg) the break alone.
 %
+%   [F,f,ok] = DFDET_PAR('shift',D,x,c,rho,c0,start,g0,which): a normal
+%   component, T = rho tau_c0 + sqrt(1 - rho^2) Z with 0 < rho < 1 (DFDET_COV),
+%   by the shift of the argument: the parabolic transform of T is that of
+%   tau_c0 at (om + i (1 - rho^2)/2)/rho^2 up to a real constant, so P(T <= x)
+%   is the formula along parabolas at x/rho with the transform on the line
+%   Im om = (1 - rho^2)/(2 rho^2), on which it is the Poisson average of the
+%   real-axis table that the law of tau_c0 holds (the section "a normal
+%   component: the shift of the argument" of src/DFPar.jl); which = 1 F, 2 f,
+%   3 both at the finite points x (the other output []); ok false (nothing
+%   computed) where the law's real tables are not resolved.  The shifted laws
+%   are cached as the laws are ('parslaw', eight).
+%
 %   The values: |q| < 0.1 by the Chebyshev series of F and f through the
 %   formula on [-0.2, 0.2] (gapfit); elsewhere the formula.  Where the table
 %   of q's side is left unresolved beyond 5e-9 (a fixed start with a large
@@ -88,6 +100,12 @@ switch op
         varargout = {p,d,lb};
     case 'break'                                     % (the break of the table on the turning side sg: Inf on the monotone side)
         Q = varargin{1}; sg = varargin{2}; T = tabof(Q,sg); varargout = {T.lb};
+    case 'shift'                                     % (a normal component by the shift of the argument: DFDET_COV)
+        [F,f,ok] = shift_dist(varargin{:}); varargout = {F,f,ok};
+    case 'slaw'                                      % (the shifted law, for checks)
+        [D,c,rho,c0,start,g0] = varargin{1:6}; varargout = {slaw_get(D,c,c0,start,g0,rho)};
+    case 'sval'                                      % (the shifted (Psi, dPsi/dL) at sg e^L + i eta, for checks)
+        S = varargin{1}; L = varargin{2}; sg = varargin{3}; [v,d] = svalv(S,reshape(L,1,[]),sg); varargout = {reshape(v,size(L)),reshape(d,size(L))};
     case 'consts', varargout = {kc()};
     case 'warnreset', handwarn([],'',''); varargout = {};     % (the warnings dfdet:parabola given again, for the tests)
     otherwise, error('dfdet:args','dfdet_par: unknown operation %s.',op);
@@ -425,6 +443,10 @@ K.NHMAX = 512; K.NGC2 = 12; K.ADEPH = 0.5; K.YBPAR = [1 0 10; 2 2 16; 3 6 24; 4 
 [K.DExc,K.DEwc,K.DExs,K.DEws] = derule(0.125);
 [K.GA8x,K.GA8w] = gauss(8);
 K.QG = 0.2; K.NGAP = 16; K.UNRESMAX = 5e-9;
+% (a normal component by the shift of the argument: the expansion in i eta/x above log(eta) + SLTAY, the real tables read
+% from log(eta) - SLLOW, the window of half-width SW_R in L about log|x| from |x| = SW_X eta, the chirp's phase on a fixed
+% panel at most SPHMAX)
+K.SLTAY = 9; K.SLLOW = 18; K.SW_R = 0.5; K.SW_X = 2; K.SPHMAX = 6;
 KK = K;
 end
 
@@ -1804,13 +1826,15 @@ function Q = settab(Q,T)
 if T.sg > 0, Q.tabs{1} = T; else, Q.tabs{2} = T; end
 end
 
-function T = buildbases(Q,T,bs)
+function T = buildbases(Q,T,bs,S)
 % fill the bases bs of the table: the leaves level by level (a leaf's 9 Chebyshev points, then 8 and 16 more where the
 % Chebyshev tail is not small, then its halves, their edges on the grid of the map); the leaves stored base by base in the
 % order of their completion.  On the turning side S and A jump at the break T.lb: the base that holds it is taken in two
 % leaves (none straddles it), and a leaf below the break asks for the ray split (also at its upper end, the break itself:
-% leafval of DFPar.jl)
+% leafval of DFPar.jl).  With S, the shifted table of a normal component (sbuild! of DFPar.jl: the leaves and tolerances
+% of the monotone side, the values from SVALV)
 if isempty(bs), return, end
+if nargin < 4, S = []; end
 K = kc();
 ttd = K.TTOLD; if T.turn, ttd = K.TTOL; end
 % (the turning side: B, which only the density uses, to TTOLD like dPsi/dL; it is lam u* A, and where A is the small
@@ -1846,7 +1870,7 @@ while ~isempty(pend)
         pv = complex(zeros(1,numel(Lv))); dv = pv;
         for b0 = 1:NBATCH:numel(Lv)                  % (the values of Psi of a level in batches, DFDET_PAR evaluates them together)
             bb = b0:min(b0 + NBATCH - 1,numel(Lv));
-            [pv(bb),dv(bb)] = psidv(Q,Lv(bb),sg,sp(bb));
+            if isempty(S), [pv(bb),dv(bb)] = psidv(Q,Lv(bb),sg,sp(bb)); else, [pv(bb),dv(bb)] = svalv(S,Lv(bb),sg); end
         end
         vs(sub2ind(size(vs),kk(:),ii(:))) = pv; ds(sub2ind(size(ds),kk(:),ii(:))) = dv;
         nev = nev + numel(todo)*numel(ks);
@@ -2019,10 +2043,11 @@ end
 % =====================================================================================================================
 % The rule in y
 % =====================================================================================================================
-function Y = ynodes(nhalf,ngy,neul,osub,ngf,nfh,ngyf)
+function Y = ynodes(nhalf,ngy,neul,osub,ngf,nfh,ngyf,kmin,kfine)
 % panels of ratio 2 below sqrt(pi) (8 points up to 2^-13 sqrt(pi), above ngf points on osub panels an octave), then half
-% periods of exp(i y^2) with ngy points (the first nfh with ngyf); kmin = -24, kfine = -13, ngs = 8
-kmin = -24; kfine = -13; ngs = 8;
+% periods of exp(i y^2) with ngy points (the first nfh with ngyf); kmin = -24, kfine = -13 (or as given), ngs = 8
+if nargin < 8, kmin = -24; kfine = -13; end
+ngs = 8;
 ye = zeros(1,0);
 for k = kmin:-1
     if k >= kfine
@@ -2671,4 +2696,273 @@ end
 
 function v = getf(o,f,d)
 if isfield(o,f) && ~isempty(o.(f)), v = o.(f); else, v = d; end
+end
+
+% =====================================================================================================================
+% A normal component: the shift of the argument (the section of that name of src/DFPar.jl, DFLimit.jl 3703a3f)
+% =====================================================================================================================
+% T = rho tau_c0 + rb Z (0 < rho < 1, rb = sqrt(1 - rho^2), Z standard normal and independent of (U, V)) is X_T/sqrt(V)
+% with X_T = rho (U - c0 V) + rb Z sqrt(V), whose joint characteristic function with V is
+%     phi_T(u, w) = M(i rho u, i (w - rho c0 u) - rb^2 u^2/2).
+% With u' = rho u its parabolic transform is that of tau_c0 at the shifted argument (om + i rb^2/2)/rho^2, less log rho (a
+% real constant, which the imaginary part of the formula does not see; the shift of the argument):
+%     P(T <= q) = the formula along parabolas at q/rho with Psi on the line Im om = eta = (1 - rho^2)/(2 rho^2),
+%     f_T(q)    = its density at q/rho, divided by rho, with dPsi/dL along that line (L = log|Re om|).
+% Psi is analytic in Im om > 0, continuous down to the real axis and grows like log|om|, so that on the line it is the
+% Poisson average of the real-axis transform, which the law tabulates already (no new transform evaluation):
+%     Psi(x + i eta) = (1/pi) int eta/((x - w)^2 + eta^2) Psi(w) dw.
+% The shifted Psi is tabulated in L = log|x| on each side of the line as the real one (monotone tables: on the line the
+% chirp of the turning side is a smooth function), its values from the Poisson average (SPOISV) below log(eta) + SLTAY and
+% from the expansion in i eta/x (STAYLORV) above; a value of F or f is then the formula's integral in y on that table.  The
+% Poisson average at x: on each side of the real axis a fixed rule in L (Gauss panels of 16 nodes on the leaves of the real
+% table, refined near log(eta) and where the turning side's chirp e^{-i lam c0/w} turns fast); on the side of x with
+% |x| >= SW_X eta the kernel's poles at L = log|x| +- i atan(eta/|x|) by panels graded toward log|x| in a window of the
+% fixed panels (SWINDOW1; the derivative there with dPsi/dL, by parts); on the turning side the chirp part on |w| < w_c by
+% the double-exponential rule for Fourier integrals in v = 1/|w|.  The MATLAB code evaluates a batch of points at once.
+function [F,f,ok] = shift_dist(D,x,c,rho,c0,start,g0,which)
+% the values at the finite points x (which 1 F, 2 f, 3 both; the other []); ok false where the law's real tables are not
+% resolved (nothing computed: the caller takes the normal average on the old engines, with a warning)
+if ~strcmp(start,'fixed'), g0 = 0; end
+S = slaw_get(D,c,c0,start,g0,rho);
+F = []; f = []; ok = S.ok;
+if ~ok, return, end
+if which ~= 2, [F,S] = svals(S,x,1); end
+if which ~= 1, [f,S] = svals(S,x,2); end
+dfdet_cache('put','parslaw',S.key,S);
+end
+
+function S = slaw_get(D,c,c0,start,g0,rho)
+% the law of rho tau_c0 + rb Z on the shift of the argument from the cache of eight ('parslaw'), or built from the law of
+% tau_c0 (LAW_GET; par_slaw of DFDet.jl), whose real tables, filled further here, go back to the cache of laws
+if ~strcmp(start,'fixed'), g0 = 0; end
+key = [law_key(D,c,c0,start,g0,[],[]) sprintf('|rho%.17g',rho)];
+S = dfdet_cache('get','parslaw',key);
+if ~isempty(S), return, end
+Q = law_get(D,c,c0,start,g0,[],[]);
+S = sq(Q,rho);
+S.key = key;
+law_put(S.Q);
+dfdet_cache('put','parslaw',key,S);
+end
+
+function S = sq(Q,rho)
+% the law of T = rho tau_c0 + rb Z (0 < rho < 1) from the law Q of tau_c0: the real tables on both sides from
+% max(LG0, log eta - SLLOW) up (below, the value there: its error in the Poisson average is of the order
+% e^{1.75 (log eta - SLLOW)}/eta, 2e-14 eta^0.75), the Poisson rules, the shifted tables and the rules in y: the law's, and
+% for small |q|/rho (where the first panel [0, eps] of the law's rule would take Psi at its large-L form below L = 24) one
+% from y = sqrt(pi) 2^-48 with 16 points on half octaves throughout (sq of DFPar.jl)
+K = kc();
+eta = (1 - rho^2)/(2*rho^2);
+for sg = [1 -1]
+    [T,Q] = tabof(Q,sg); T = ensure(Q,T,max(K.LG0,log(eta) - K.SLLOW),K.LTOP); Q = settab(Q,T);
+end
+ok = ~(unresolved(Q,-1) || unresolved(Q,1));
+k = yrulek(Q);
+YD = ynodes(K.NHALF,10,20,max(2,K.YBPAR(k,1)),16,K.YBPAR(k,2),K.YBPAR(k,3),-48,-48);
+t1 = newtab(K,1,false,Inf); t1.ltop = K.LTOP; t2 = newtab(K,-1,false,Inf); t2.ltop = K.LTOP;   % (built to LTOP, the one-term form above)
+S = struct('Q',Q,'rho',rho,'eta',eta,'R',{{prule(K,Q,1,eta),prule(K,Q,-1,eta)}},'tabs',{{t1,t2}},'Y',yrule(Q),'YD',YD,'ok',ok,'key','');
+end
+
+function R = prule(K,Q,sg,eta)
+% the Poisson rule of side sg for the line Im om = eta: the leaves of the real table (a leaf of 33 points in two panels),
+% at most 0.5 wide on [log eta - 4, log eta + 2], 2 elsewhere, 4 below log eta - 6, from log eta - 36 to 60; on the
+% turning side the chirp's phase at most SPHMAX a panel on [log w_c, L_b), and below w_c = min(eta/2, lam ct/30, e^{L_b}/2)
+% its part by the DE rule in v = 1/|w| (from v_0 = 1/w_c); w the nodes sg e^L, a the weights times e^L Psi(w)/pi, pid the
+% panel of each node; wk, ck the chirp part's nodes and weights times A/v^2/pi (prule of DFPar.jl)
+T = tabof(Q,sg); turn = T.turn;
+lc = Q.lam*sg*Q.c0; le = log(eta); Lmin = le - 36; Lmax = 60;
+big = T.mt > 200;
+E = [T.lo, T.lo + T.w, T.lo(big) + T.w(big)/2];
+if turn, wc = min([0.5*eta, lc/30, 0.5*exp(T.lb)]); lwc = log(wc); else, wc = 0; lwc = -Inf; end
+if turn && isfinite(T.lb), E(end+1) = T.lb; end
+if turn, E(end+1) = lwc; end
+E = [E, Lmin, Lmax, K.LG0, K.LTOP, le - 6, le - 4, le + 2];
+E = unique(E(Lmin <= E & E <= Lmax));
+    function h = hch(L)
+        if le - 4 <= L && L <= le + 2, h = 0.5; elseif L < le - 6, h = 4; else, h = 2; end
+        if turn && lwc <= L && L < T.lb, h = min(h,K.SPHMAX*exp(L)/lc); end
+    end
+pe = E(1);
+for i = 1:numel(E) - 1
+    a = E(i); b = E(i+1);
+    while b - a > hch(a)*(1 + 1e-12), a = a + hch(a); pe(end+1) = a; end %#ok<AGROW>
+    if b > pe(end), pe(end+1) = b; end %#ok<AGROW>
+end
+np = numel(pe) - 1;
+lo = pe(1:end-1); hi = pe(2:end); hh = (hi - lo)/2; md = (lo + hi)/2;
+L = md + hh.*K.GX;                                   % (NG x np: node g of panel p at NG (p - 1) + g)
+Llow = max(K.LG0,le - K.SLLOW); Lv = max(L,Llow);     % (below Llow, Psi(0) + O(|w|^{3/4}): the value at Llow)
+val = complex(zeros(size(L)));
+lw = turn & L < lwc;                                 % (below w_c the chirp part is the DE rule's: S alone)
+if any(lw(:)), val(lw) = lookup(K,T,Lv(lw),false); end
+if any(~lw(:)), [pv,~] = psi2v(K,Q,T,sg,reshape(Lv(~lw),1,[])); val(~lw) = pv; end
+w = sg*exp(L(:)).'; a = reshape(hh.*K.GW.*exp(L).*val/pi,1,[]);
+wk = zeros(1,0); ck = complex(zeros(1,0));
+if turn
+    v0 = 1/wc; pre = cisx(-lc*v0)/lc/pi;
+    for set = 1:2
+        if set == 1, xx = K.DExc; ww = K.DEwc; fs = 1; else, xx = K.DExs; ww = K.DEws; fs = -1i; end
+        v = v0 + xx(:).'/lc;
+        A = lookupA_s(K,T,-log(v));
+        kk = A ~= 0;
+        wk = [wk, sg./v(kk)]; ck = [ck, pre*fs*ww(kk).'.*A(kk)./v(kk).^2]; %#ok<AGROW>
+    end
+end
+R = struct('sg',sg,'pe',pe,'w',w,'a',a,'pid',repelem(1:np,K.NG),'wk',wk,'ck',ck);
+end
+
+function v = lookupA_s(K,T,L)
+% the chirp amplitude A at L, 0 where the table has no leaf (LOOKUPA, the unbuilt cells also where the break is infinite)
+v = complex(zeros(size(L)));
+ok = ~(L >= K.LG0 & L < K.LTOP);
+in = L >= K.LG0 & L < K.LTOP;
+if any(in(:)), c = floor((L(in) - K.LG0)/K.WF) + 1; q = find(in); ok(q(T.map(c) ~= 0)) = true; end
+if any(ok(:)), v(ok) = lookupA(K,T,L(ok),false); end
+end
+
+function [v,d] = psi2v(K,Q,T,sg,L)
+% (Psi, dPsi/dL) at sg e^L from the real table T of side sg (on the turning side S + e^{-i lam u*} A and
+% S' + e^{-i lam u*} (A' + i B), u* = c0/om) (psi2 of DFPar.jl)
+v = lookup(K,T,L,false); d = lookup(K,T,L,true);
+if T.turn
+    ch = cisx(-Q.lam*Q.c0*sg*exp(-L));
+    v = v + ch.*lookupA(K,T,L,false); d = d + ch.*lookupA(K,T,L,true);
+end
+end
+
+function [v,d] = svalv(S,L,sg)
+% the shifted (Psi, dPsi/dL) at sg e^L + i eta for the row L (sval of DFPar.jl)
+K = kc();
+v = complex(zeros(size(L))); d = v;
+ta = L >= log(S.eta) + K.SLTAY;
+if any(ta), [v(ta),d(ta)] = staylorv(K,S,sg,L(ta)); end
+if any(~ta), [v(~ta),d(~ta)] = spoisv(K,S,sg*exp(L(~ta))); end
+end
+
+function [v,d] = spoisv(K,S,x)
+% (Psi, x dPsi/dx) at x + i eta (the row x) by the Poisson average (spois of DFPar.jl): the fixed rules of both sides
+% without the window's panels, the chirp parts, and the window (SWINDOW1) of the points on their side from |x| = SW_X eta
+eta = S.eta; e2 = eta^2; n = numel(x);
+v = complex(zeros(1,n)); dd = v;
+for r = 1:2
+    R = S.R{r}; np = numel(R.pe) - 1;
+    win = R.sg*x > 0 & abs(x) >= K.SW_X*eta;
+    p1 = zeros(1,n); p2 = -ones(1,n);
+    if any(win)
+        lx = log(abs(x(win)));
+        p1(win) = min(max(sum(R.pe(:) <= lx - K.SW_R,1),1),np);               % (searchsortedlast)
+        p2(win) = min(max(sum(R.pe(:) < lx + K.SW_R,1),p1(win)),np);           % (searchsortedfirst - 1)
+    end
+    a = x(:) - R.w; dk = a.^2 + e2;
+    msk = ~(R.pid >= p1(:) & R.pid <= p2(:));
+    v = v + ((eta./dk.*msk)*R.a(:)).'; dd = dd + ((-2*eta*a./dk.^2.*msk)*R.a(:)).';
+    if ~isempty(R.wk)
+        a = x(:) - R.wk; dk = a.^2 + e2;
+        v = v + ((eta./dk)*R.ck(:)).'; dd = dd + ((-2*eta*a./dk.^2)*R.ck(:)).';
+    end
+    for i = find(win)
+        [vv,dv] = swindow1(K,S,R,x(i),R.pe(p1(i)),R.pe(p2(i)+1));
+        v(i) = v(i) + vv; dd(i) = dd(i) + dv;
+    end
+end
+d = x.*dd;
+end
+
+function [v,d] = swindow1(K,S,R,x,Wa,Wb)
+% the window [Wa, Wb] about log|x| on its side: panels graded toward log|x| (edges 0, +-delta, +-3 delta, ...; delta =
+% atan(eta/|x|), the poles' distance from the axis; 12 Gauss nodes), cut at the fixed edges inside it, the real table
+% looked up; in tau = L - log|x|, with x - w = -x expm1(tau); the derivative with dPsi/dL and the boundary terms -[K Psi]
+% (by parts) (swindow of DFPar.jl)
+Q = S.Q; eta = S.eta; sg = R.sg;
+if sg > 0, T = Q.tabs{1}; else, T = Q.tabs{2}; end
+lx = log(abs(x)); del = atan(eta/abs(x)); ta = Wa - lx; tb = Wb - lx;
+ed = [0 ta tb];
+r = del; while r < tb, ed(end+1) = r; r = r*3; end %#ok<AGROW>
+r = del; while -r > ta, ed(end+1) = -r; r = r*3; end %#ok<AGROW>
+pe = R.pe; ed = [ed, pe(Wa < pe & pe < Wb) - lx];
+ed = unique(ed(ta <= ed & ed <= tb));
+[gx,gw] = gauss(12);
+a = ed(1:end-1); b = ed(2:end); hh = (b - a)/2; md = (a + b)/2;
+t = md + hh.*gx; L = lx + t; dx = -x*expm1(t);
+fw = hh.*gw.*eta./(dx.^2 + eta^2)/pi;
+[pv,pd] = psi2v(K,Q,T,sg,reshape(L,1,[]));
+v = sum(reshape(fw.*exp(L),1,[]).*pv); d = sum(reshape(fw*sg,1,[]).*pd);
+wa = sg*exp(Wa); wb = sg*exp(Wb);
+Ka = eta/((x - wa)^2 + eta^2)/pi; Kb = eta/((x - wb)^2 + eta^2)/pi;
+pa = psi2v(K,Q,T,sg,Wa); pb = psi2v(K,Q,T,sg,Wb);
+d = d - sg*(Kb*pb - Ka*pa);
+end
+
+function [v,d] = staylorv(K,S,sg,L)
+% (Psi, dPsi/dL) at sg e^L + i eta by the expansion in e = i eta/x: Psi + e D1 + e^2 (D2 - D1)/2 + e^3 (D3 - 3 D2 + 2 D1)/6,
+% dPsi/dL = D1 + e (D2 - D1) + e^2 (D3 - 3 D2 + 2 D1)/2 (D2, D3 by central differences of the real table's dPsi/dL with
+% steps 1e-3 and 1e-2; |e| <= e^-SLTAY) (staylor of DFPar.jl)
+Q = S.Q; if sg > 0, T = Q.tabs{1}; else, T = Q.tabs{2}; end
+[v,d1] = psi2v(K,Q,T,sg,L);
+[~,dp] = psi2v(K,Q,T,sg,L + 1e-3); [~,dm] = psi2v(K,Q,T,sg,L - 1e-3);
+[~,dp2] = psi2v(K,Q,T,sg,L + 1e-2); [~,dm2] = psi2v(K,Q,T,sg,L - 1e-2);
+d2 = (dp - dm)/2e-3; d3 = (dp2 - 2*d1 + dm2)/1e-4;
+e = 1i*S.eta./(sg*exp(L)); t3 = d3 - 3*d2 + 2*d1;
+v = v + e.*d1 + e.^2/2.*(d2 - d1) + e.^3/6.*t3;
+d = d1 + e.*(d2 - d1) + e.^2/2.*t3;
+end
+
+function T = sensure(S,T,La,Lb)
+% make sure that [La, Lb] of the shifted table T is tabulated (sensure! of DFPar.jl)
+K = kc();
+b1 = min(max(sum(K.BASES <= La),1),K.NB); b2 = min(max(sum(K.BASES <= min(Lb,K.LTOP - 1e-9)),1),K.NB);
+bs = b1:b2; bs = bs(~T.built(bs));
+T = buildbases(S.Q,T,bs,S);
+end
+
+function [i,sg,lq,yd,lo,hi] = splan(S,qp)
+% the table (i: 1 x > 0, q < 0; 2 x < 0, q > 0), the rule in y (yd: the one for small |q|/rho) and the range of L that the
+% value at q' = q/rho needs (splan of DFPar.jl)
+if qp > 0, sg = -1; i = 2; else, sg = 1; i = 1; end
+lq = 2*log(abs(qp)/2);
+yd = lq - 2*log(S.Y.eps) < 24;
+if yd, Y = S.YD; else, Y = S.Y; end
+lo = lq - Y.ylog(end) - 1e-9; hi = lq - 2*log(Y.eps);
+end
+
+function [y,S] = syintv(S,qp,der)
+% the formula's integrals in y at the points q' = q/rho (an array, nonzero and finite) on the shifted tables: the tables
+% they need filled first, point by point, then the integrals of the points of one table and rule at once (syint of DFPar.jl)
+K = kc(); n = numel(qp);
+ti = zeros(1,n); tsg = ti; tlq = ti; tyd = false(1,n);
+for k = 1:n
+    [i,sg,lq,yd,lo,hi] = splan(S,qp(k));
+    S.tabs{i} = sensure(S,S.tabs{i},lo,hi);
+    ti(k) = i; tsg(k) = sg; tlq(k) = lq; tyd(k) = yd;
+end
+y = zeros(size(qp));
+for i = 1:2
+    for yd = [false true]
+        kk = find(ti == i & tyd == yd);
+        if isempty(kk), continue, end
+        if yd, Y = S.YD; else, Y = S.Y; end
+        sg = tsg(kk(1));
+        for b0 = 1:200:numel(kk)
+            kb = kk(b0:min(b0 + 199,numel(kk)));
+            J = yrawv(K,S.tabs{i},tlq(kb),sg,der,Y);
+            y(kb) = imag(cisx(-sg*pi/4)*J)/pi^1.5;
+        end
+    end
+end
+end
+
+function [v,S] = svals(S,x,which)
+% F (which 1) or f (2) of T = rho tau_c0 + rb Z at the points x (scdf, spdf of DFPar.jl): at q = 0, where the formula's
+% argument vanishes but F and f are smooth, Richardson on the means of the values at q = +-d and +-2d, d = 1e-3 rho
+% min(1, rb/rho) (s0)
+v = zeros(size(x)); rho = S.rho;
+v(isnan(x)) = NaN; if which == 1, v(x == Inf) = 1; end
+nz = isfinite(x) & x ~= 0; z = x == 0;
+d = 1e-3*rho*min(1,sqrt(1 - rho^2)/rho);
+q = [reshape(x(nz),1,[]), d, -d, 2*d, -2*d]; if ~any(z(:)), q = q(1:end-4); end
+[y,S] = syintv(S,q/rho,which == 2);
+if which == 1, w = 0.5 - y; else, w = -2./(q/rho).*y/rho; end
+m = nnz(nz);
+v(nz) = w(1:m);
+if any(z(:)), v(z) = (4*(w(m+1) + w(m+2))/2 - (w(m+3) + w(m+4))/2)/3; end
 end

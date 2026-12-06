@@ -41,8 +41,8 @@
 %   dfdet_icdf for any design) compute by one method, the formula along
 %   parabolas of the lead paper's inversion formula (dfdet_par), for every
 %   case, design, c <= 12 (c <= 4 with a fixed start) and c0; options c0 (the
-%   local null value, 0), g0 (fixed start, 0), vol (volpath), rho (a normal component, computed as
-%   before), verified (false: one evaluation; true: every value a second time
+%   local null value, 0), g0 (fixed start, 0), vol (volpath), rho (a normal component, by the same
+%   formula with the shift of the argument wherever it covers the law, dfdet_cov), verified (false: one evaluation; true: every value a second time
 %   by the old checked engines, with a warning where they differ by more than
 %   vtol, 1e-9).  The options method and engine were removed (an error names
 %   them); the classical programs' representations, their router and their
@@ -165,10 +165,13 @@
 %                   lazy Chebyshev tables, on the side where the parabola turns the split by a ray from the turn), a value one integral
 %                   of a fixed kernel in y; the checks, the cache of eight laws (dfdet_cache('clear')), verified
 %                   and the values handed to the old engines where its table is unresolved (a port of
-%                   src/DFPar.jl of DFLimit.jl)
+%                   src/DFPar.jl of DFLimit.jl); a normal component by the shift of the argument (the
+%                   transform on the line Im omega = (1 - rho^2)/(2 rho^2) as the Poisson average of the law's
+%                   real-axis table; dfdet_par('shift', ...), the cache of eight shifted laws)
 %   dfdet_cdf_old, dfdet_pdf_old, dfdet_icdf_old - the general engine's inversion on paths as in version 0.5.0
 %                   (method 'auto' or 'paths', the rules of one evaluation, opts.rule, phi, hfac, ...), kept for
-%                   the other functions, a normal component, verified = true and the values handed on
+%                   the other functions, a normal component (whose default is the shift of the argument on the
+%                   formula, dfdet_cov), verified = true and the values handed on
 %   dfdet_method  - the option method of dfdet_cdf_old, dfdet_pdf_old, dfdet_icdf_old (the inversion on paths;
 %                   why the line integral of the C engine is not ported to these programs)
 %   dfdet_coef_cdf, dfdet_coef_pdf, dfdet_coef_icdf - the coefficient statistic
@@ -202,7 +205,10 @@
 %                   root imposed, or 'level')
 %   cadf_c0, predictive_c0 - the local null values of the covariate-augmented t-ratio of Hansen (1995) and of
 %                   the t-ratio of the slope in a predictive regression, with opts.rho: the limit
-%                   rho tau_c0 + sqrt(1 - rho^2) Z (opts.method 'auto', 'lines' or 'mixture')
+%                   rho tau_c0 + sqrt(1 - rho^2) Z (opts.method 'auto', 'shift', 'lines' or 'mixture'; 'auto'
+%                   takes the shift of the argument, the formula along parabolas at x/rho with the transform
+%                   on the line Im omega = (1 - rho^2)/(2 rho^2), wherever it covers the law: c from -550 to
+%                   12, to 4 with a fixed start)
 %   hegy_t3_cdf, hegy_t3_pdf, hegy_t3_quantile - the first seasonal t-ratio of Hylleberg, Engle, Granger and
 %                   Yoo at a harmonic frequency, any design (the sum of the residues on the outer contour)
 %   dfdet_vol, dfdet_cov, dfdet_t3, dfdet_ext, ltratio_ext - their engines and dispatch
@@ -269,8 +275,9 @@
 %                   Julia package (validation/kan_ref.txt, the file c/test/kan_ref.txt of the C engine's test)
 %   par_test      - the formula along parabolas (dfdet_par and the six functions on it) against the Julia
 %                   package (validation/par_ref.txt, written by validation/par_ref.jl from DFLimit.jl,
-%                   version 0.6.0), Psi itself, the refusals and the behaviour of the Julia tests; and the
-%                   reference values of dfdet_test and ext_test by the new functions
+%                   version 0.6.0), Psi itself, the refusals and the behaviour of the Julia tests; the
+%                   reference values of dfdet_test and ext_test by the new functions; and a normal component by
+%                   the shift of the argument (validation/shift_ref.txt, written by validation/shift_ref.jl)
 %   dfdet_test    - the general engine and the router against the Julia engine DFLimit.DFDet
 %                   (validation/det_ref.txt, written by validation/det_ref.jl), with a failure count
 %   ltratio_test  - validation suite with a failure count: the two
@@ -295,7 +302,8 @@
 %                   the timings behind the automatic choice of the representation and the reference
 %                   values of dfx_test; the reference values of dfdet_test (det_ref.jl, det_ref.txt) and the
 %                   timings behind the choice of engine (engine_table_matlab.m, engine_table_matlab.txt); the
-%                   reference values of par_test (par_ref.jl, par_ref.txt) and the timings of the formula
+%                   reference values of par_test (par_ref.jl, par_ref.txt; shift_ref.jl, shift_ref.txt for a
+%                   normal component) and the timings of the formula
 %                   along parabolas against the old route (par_timing.m, par_timing.txt) and of its turning side
 %                   against the windowed split of the first port (turn_timing.m, turn_timing.txt), and of the laws
 %                   that were handed to the old engines before (open_timing.m, open_timing.txt; nohand_timing.m,
