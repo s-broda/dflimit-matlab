@@ -69,7 +69,20 @@ function nfail = par_test(quick,strict)
 %       of twelve laws on 201 points, and no deterministic terms at c = 0,
 %       c0 = 15 on 401 points across x = -36 to -33 (where S's and A's rules
 %       in y disagreed on the break: F off by 1.5e-5 before; group 9 checks
-%       that F does not fall there).
+%       that F does not fall there);
+%   15. a normal component by the shift of the argument (DFLimit.jl, the
+%       section of that name of src/DFPar.jl; validation/shift_ref.txt,
+%       written by validation/shift_ref.jl): rho tau_c0 + sqrt(1 - rho^2) Z on
+%       30 laws (no deterministic terms to a quadratic trend and breaks, the
+%       three starts, c from -300 to 11.5, c0 zero and not, rho from -0.95 to
+%       0.999 with |rho| = 0.05), F and f on 14 points with x = 0 and +-1e-4
+%       and four quantiles, by DFDET_CDF, DFDET_PDF, DFDET_ICDF (the MATLAB
+%       programs) and, with the folder of the MEX file ahead on the path, by
+%       LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF with the design (the C router);
+%       and the rule (method 'auto' is the shift, verified = true the rule of
+%       before, the refusal of 'shift' outside the formula's range), a vector
+%       against scalar calls, the cache of eight shifted laws, the lines and
+%       the parabola region (DFDET_REGION) on the formula.
 %   And for every law: the guard hands values on to the old engines for the
 %   same laws as in Julia (info.nhanded > 0 where Julia's count is).
 %   Groups 7, 10 and 11 are left out with PAR_TEST(true).
@@ -315,8 +328,91 @@ end
 % the old functions are callable
 check('the old functions: ltratio_cdf_old, dfdet_pdf_old, ltratio_icdf_old, dfdet_icdf_old', ...
     double(~all(isfinite([ltratio_cdf_old(-2,'DU',-5), dfdet_pdf_old(-2,dfdet_trend(1),-5), ltratio_icdf_old(0.05,'DU'), dfdet_icdf_old(0.05,dfdet_trend(0))]))),0);
-% rho ~= 1 (a normal component): the old engines, the same values
+% rho ~= 1 (a normal component): the old functions, the same values
 check('rho = 0.6: ltratio_cdf = ltratio_cdf_old',abs(ltratio_cdf(-2,'DU',-5,struct('rho',0.6)) - ltratio_cdf_old(-2,'DU',-5,struct('rho',0.6))),0);
+
+fprintf('\n=== 15. a normal component by the shift of the argument (validation/shift_ref.txt) ===\n');
+% (F 1e-10, f 1e-10 relative to max(1, |f|), quantiles 1e-9 relative to max(1, |q|), as above; the MATLAB programs, and with
+% the folder of the MEX file ahead the C router through LTRATIO_* with the design.  The quantiles of the MATLAB programs
+% from opts.x0 = -1.5, the start of DFLimit.jl, as their own start, the normal approximation with the moments of the
+% t-ratio, costs seconds on the old engines for some laws)
+R = strsplit(strtrim(fileread(fullfile(here,'validation','shift_ref.txt'))),newline);
+slaws = containers.Map(); dev = [0 0 0]; devc = [0 0 0]; nv = 0; t0 = tic; hm = ltratio_croute('on');
+mexsw = ltratio_switch('mex');
+for i = 1:numel(R)
+    l = strtrim(R{i}); if isempty(l) || l(1) == '#', continue, end
+    p = strtrim(strsplit(l,'|')); h = strsplit(p{1},' '); func = h{1};
+    if strcmp(func,'law'), slaws(h{2}) = struct('tok',h{3},'c',str2double(h{4}),'opts',h{5}); dfdet_cache('clear'); continue, end
+    Lw = slaws(h{2}); D = design_(Lw.tok); o = opts_(Lw.opts); args = num_(p{2}); ref = num_(p{3});
+    k = find(strcmp(func,{'cdf','pdf','icdf'}));
+    switch func
+        case 'cdf', v = dfdet_cdf(args,D,Lw.c,o); e = maxabs(v,ref,false); tol = 1e-10;
+        case 'pdf', v = dfdet_pdf(args,D,Lw.c,o); e = maxabs(v,ref,true); tol = 1e-10;
+        case 'icdf', ox = o; ox.x0 = -1.5; v = dfdet_icdf(args,D,Lw.c,ox); e = maxabs(v,ref,true); tol = 1e-9;
+    end
+    nv = nv + numel(ref); dev(k) = max(dev(k),e);
+    lab = sprintf('%-5s %-4s %-12s c = %-6g %s',func,h{2},Lw.tok,Lw.c,Lw.opts);
+    check([lab ' (MATLAB)'],e,tol);
+    if hm && mexsw
+        switch func
+            case 'cdf', v = ltratio_cdf(args,D,Lw.c,o); e = maxabs(v,ref,false);
+            case 'pdf', v = ltratio_pdf(args,D,Lw.c,o); e = maxabs(v,ref,true);
+            case 'icdf', v = ltratio_icdf(args,D,Lw.c,o); e = maxabs(v,ref,true);
+        end
+        devc(k) = max(devc(k),e);
+        check([lab ' (C)'],e,tol);
+    end
+end
+G('15. a normal component, the shift (MATLAB)') = [nv max(dev)];
+fprintf('  the shift of the argument against Julia (%d values, %.0f s): MATLAB F %.2e, f %.2e, q %.2e',nv,toc(t0),dev);
+if hm && mexsw, fprintf('; C F %.2e, f %.2e, q %.2e',devc); G('15. a normal component, the shift (C)') = [nv max(devc)]; end
+fprintf('\n');
+% the rule: method 'auto' takes the shift (the same values as 'shift' by name), verified = true the rule of before (here
+% the lines, whose values are returned where the normal average agrees), 'shift' refused outside the formula's range
+D = dfdet_trend(1); c0 = cadf_c0(-10,0.7); xs = linspace(-5,2,40); o = struct('rho',0.7,'c0',c0);
+dfdet_cache('clear');
+Fa = dfdet_cdf(xs,D,-10,o); Fs = dfdet_cdf(xs,D,-10,setf_(o,'method','shift'));
+check('method ''auto'' is the shift of the argument (linear trend, c = -10, rho = 0.7, cadf_c0)',max(abs(Fa - Fs)),0);
+Fsc = arrayfun(@(y) dfdet_cdf(y,D,-10,o),xs);
+check('a vector of 40 points against the scalar calls',max(abs(Fa - Fsc)),0);
+Fl = dfdet_cdf(xs(1:5:end),D,-10,setf_(o,'method','lines'));
+check('the shift against the lines (MATLAB programs; 8 points)',max(abs(Fa(1:5:end) - Fl)),1e-10);
+x3 = [-3 -1.5 0.5];
+warning('on','dfdet:verified'); lastwarn('');
+Fv = dfdet_cdf(x3,dfdet_trend(0),-5,struct('rho',0.7,'verified',true)); [~,wid] = lastwarn;
+Fl = dfdet_cdf(x3,dfdet_trend(0),-5,struct('rho',0.7,'method','lines'));
+check('verified = true: the rule of before (the lines'' values, no warning)',max(abs(Fv - Fl)) + strcmp(wid,'dfdet:verified'),0);
+e = 0;
+for k = 1:3
+    switch k
+        case 1, ok = errcheckf_(@() dfdet_cdf(-2,dfdet_trend(0),13,struct('rho',0.5,'method','shift')),'method = ''shift''');
+        case 2, ok = errcheckf_(@() dfdet_cdf(-2,dfdet_trend(0),4.5,struct('rho',0.5,'g0',1,'method','shift')),'method = ''shift''');
+        case 3, ok = errcheckf_(@() dfdet_icdf(0.05,dfdet_trend(0),-1e-5,struct('rho',0.5,'start','stationary','method','shift')),'method = ''shift''');
+    end
+    e = e + ~ok;
+end
+check('method ''shift'' refused at c = 13, with a fixed start at c = 4.5, with a stationary start at c = -1e-5',e,0);
+F1 = dfdet_cdf(x3,dfdet_trend(1),-5,struct('rho',-0.7,'c0',2)); F2 = dfdet_cdf(-x3,dfdet_trend(1),-5,struct('rho',0.7,'c0',2));
+check('rho = -0.7 by the reflection of the shift',max(abs(F1 - (1 - F2))),1e-15);
+qv = dfdet_icdf(0.05,D,-10,o); Fq = dfdet_cdf(qv,D,-10,o);
+check('the quantile (from the moments of the t-ratio): F(q) = 0.05',abs(Fq - 0.05),1e-10);
+% the cache of shifted laws: eight, the last used kept, emptied by dfdet_cache('clear')
+dfdet_cache('clear');
+for k = 1:11, dfdet_cdf(-2,dfdet_trend(0),-5,struct('rho',0.05*k)); end
+check('the cache keeps at most eight shifted laws',double(dfdet_cache('count','parslaw') ~= 8),0);
+dfdet_cache('clear');
+check('dfdet_cache(''clear'') empties the cache of shifted laws',dfdet_cache('count','parslaw'),0);
+% the parabola region is the t-ratio's distribution function by the formula (DFDET_CDF), within rounding of the old engines
+P1 = dfdet_region(struct('type','parabola','x',-3),dfdet_trend(0),-5); P2 = dfdet_region(struct('type','parabola','x',-1,'c0',3),dfdet_trend(0),-5,struct('start','stationary'));
+check('the parabola region = dfdet_cdf (two laws)',abs(P1 - dfdet_cdf(-3,dfdet_trend(0),-5)) + abs(P2 - dfdet_cdf(-1,dfdet_trend(0),-5,struct('c0',3,'start','stationary'))),0);
+check('the parabola region against the old engines (dfdet_cdf_old)',max(abs([P1 - dfdet_cdf_old(-3,dfdet_trend(0),-5), P2 - dfdet_cdf_old(-1,dfdet_trend(0),-5,struct('c0',3,'start','stationary'))])),1e-10);
+if hm && mexsw
+    % (the C engine's shift through the router against the MATLAB programs' shift)
+    Fc = ltratio_cdf(xs,D,-10,o); fc = ltratio_pdf(xs,D,-10,o); fm = dfdet_pdf(xs,D,-10,o);
+    check('the C router''s shift against the MATLAB programs'' (F, f relative to max(1, f))',max([abs(Fc - Fa), abs(fc - fm)./max(1,abs(fm))]),1e-12);
+    Fcs = ltratio_cdf(xs,D,-10,setf_(o,'method','shift'));
+    check('the C router: method ''shift'' by name is method ''auto''',max(abs(Fcs - Fc)),0);
+end
 
 fprintf('\n=== summary ===\n');
 k = keys(G);
@@ -331,6 +427,16 @@ if strict && nfail > 0, error('par_test:fail','par_test: %d checks failed.',nfai
         mk = 'PASS'; if ~ok, mk = 'FAIL'; end
         fprintf('  %s  %-112s err %.2e (tol %.0e)\n',mk,name,err,tol);
     end
+end
+
+function o = setf_(o,f,v)
+o.(f) = v;
+end
+
+function ok = errcheckf_(f,txt)
+% whether the call fails with a message that contains txt
+ok = false;
+try, f(); catch ME, ok = contains(ME.message,txt); if ~ok, fprintf('      (message: %s)\n',ME.message); end, end
 end
 
 function n = nlaws_()

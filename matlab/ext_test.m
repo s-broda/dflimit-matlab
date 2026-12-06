@@ -19,7 +19,10 @@ function nfail = ext_test(strict)
 %   the limiting cases (one regime is the engine itself, a dummy regime
 %   boundary changes nothing, also for the three variants, the transform at a
 %   constant variance is the engine's, the transfer matrices without
-%   deterministic terms, the endpoints and the reflection of rho); and, where
+%   deterministic terms, the endpoints and the reflection of rho; the shift
+%   of the argument, the default computation of a normal component since
+%   December 6, 2026, against the inversion on two lines and the normal
+%   average, its refusal outside the formula's range); and, where
 %   the MEX file ltratio_mex is found (the folder c/mex of the repository is
 %   appended to the path for the test), the MATLAB programs against the C
 %   engine, the regime variants included.  Then the regimes by two sweeps
@@ -236,15 +239,24 @@ chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('rho',0.5,'g0',1,'method','lin
 % (the methods of rho without it, rho = 1: refused with the message of DFLimit.jl for a method other than 'auto', 'line'
 % and 'paths'; in the MEX file the message of the C engine, the same words; November 26, 2026)
 LM_ = 'method must be ''auto'', ''line'' (the line integral with the explicit kernel';
-for m_ = {'lines','mixture'}
+for m_ = {'lines','mixture','shift'}
     chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('method',m_{1})),LM_,['dfdet_cdf rho = 1, method ' m_{1}]);
     chkerr('errors',@() dfdet_pdf_old(-2,T0,-5,struct('method',m_{1})),LM_,['dfdet_pdf rho = 1, method ' m_{1}]);
     chkerr('errors',@() dfdet_icdf_old(0.05,T0,-5,struct('method',m_{1})),LM_,['dfdet_icdf rho = 1, method ' m_{1}]);
     if hasmex
         d_ = ltratio_croute('design',T0);
-        chkerr('errors',@() ltratio_mex('det','cdf_old',d_{:},-2,-5,[0 0 0 NaN 0 3 + strcmp(m_{1},'mixture')]), ...
+        chkerr('errors',@() ltratio_mex('det','cdf_old',d_{:},-2,-5,[0 0 0 NaN 0 3 + strcmp(m_{1},'mixture') + 2*strcmp(m_{1},'shift')]), ...
                'method must be ''auto'', ''line'' (the line integral with the explicit kernel) or ''paths'' (the inversion on paths around the roots)',['the MEX file, dist_cdf rho = 1, method ' m_{1}]);
     end
+end
+% (the shift of the argument by name outside the formula's range: c > 12, a fixed start above c = 4, a stationary start above
+% c = -1e-4; December 6, 2026)
+chkerr('errors',@() dfdet_cdf_old(-2,T0,13,struct('rho',0.5,'method','shift')),'method = ''shift''','dfdet_cdf rho = 0.5, method shift, c = 13');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,4.5,struct('rho',0.5,'g0',1,'method','shift')),'method = ''shift''','dfdet_cdf rho = 0.5, method shift, fixed start, c = 4.5');
+chkerr('errors',@() dfdet_icdf_old(0.05,T0,-1e-5,struct('rho',0.5,'start','stationary','method','shift')),'method = ''shift''','dfdet_icdf rho = 0.5, method shift, stationary start, c = -1e-5');
+if hasmex
+    d_ = ltratio_croute('design',T0);
+    chkerr('errors',@() ltratio_mex('det','cdf_old',d_{:},-2,13,[0 0 0 NaN 0 5 NaN NaN NaN NaN 0.5]),'method = ''shift''','the MEX file, dist_cdf rho = 0.5, method shift, c = 13');
 end
 chkerr('errors',@() cadf_c0(-5,0),'not be 0','cadf_c0 rho = 0');
 chkerr('errors',@() hegy_t3_cdf(1,T0,1),'must be at most 0','hegy_t3_cdf c = 1');
@@ -324,6 +336,34 @@ chk('rhoends',dfdet_cdf_old(x4,T0,-5,struct('rho',-0.7,'method','lines')),1 - df
 chk('rhoends',dfdet_cdf_old([-Inf Inf],T0,-5,struct('rho',-0.7)),[0 1],0,'rho = -0.7 at -Inf, Inf');
 chk('rhoends',cadf_c0(-5,sqrt(0.5)),5,1e-13,'cadf_c0(-5, sqrt(0.5))');
 chk('rhoends',predictive_c0(-5,-0.95,1),-5 + 1/0.95,1e-14,'predictive_c0(-5, -0.95, 1)');
+% the shift of the argument (the default since December 6, 2026) against the inversion on two lines (F 1e-10, f 1e-9) and
+% the normal average on the old engines (1e-9 and 1e-8; above the unit root and with a fixed start, where only it applies
+% besides, two points: each value takes seconds there): laws of the testset "the shift of the argument" of
+% test/extensions/cov.jl of DFLimit.jl; with the MEX file the C engine's shift (method 5) against these programs' (1e-11)
+xz = [-4 -2 -0.7 -1e-3 0 1e-3 0.6 2.5];
+SL = {dfdet_trend(-1), 0, 0.3, 0, 'zero', 0, 'lines', xz; T0, -10, 0.7, cadf_c0(-10,0.7), 'zero', 0, 'lines', xz;
+      T1, -5, 0.5, predictive_c0(-5,-0.5,2), 'zero', 0, 'lines', xz; T0, -10, 0.99, predictive_c0(-10,0.99), 'zero', 0, 'lines', xz;
+      T1, -5, 0.6, cadf_c0(-5,0.6), 'stationary', 0, 'lines', xz; dfdet_trend(-1), -10, 0.1, 990, 'zero', 0, 'lines', xz;
+      T0, -10, 0.5, -12, 'fixed', 1, 'mixture', [-2 0.6]; T0, 2, 0.6, 1, 'zero', 0, 'mixture', [-2 0.6]};
+for k = 1:size(SL,1)
+    [D_,c_,r_,c0_,st_,g0_,m_,x_] = SL{k,:};
+    o_ = struct('rho',r_,'c0',c0_,'start',st_,'g0',g0_,'method','shift');
+    Fs_ = dfdet_cdf_old(x_,D_,c_,o_); fs_ = dfdet_pdf_old(x_,D_,c_,o_);
+    o2_ = o_; o2_.method = m_; li_ = strcmp(m_,'lines');
+    nm_ = 'design'; if isfield(D_,'name') && ~isempty(D_.name), nm_ = char(D_.name); end
+    w_ = sprintf('%s c %g rho %g c0 %g %s g0 %g: the shift against the %s',nm_,c_,r_,c0_,st_,g0_,m_);
+    chk('shift',Fs_,dfdet_cdf_old(x_,D_,c_,o2_),tern(li_,1e-10,1e-9),['F ' w_]);
+    chk('shift',fs_,dfdet_pdf_old(x_,D_,c_,o2_),tern(li_,1e-9,1e-8),['f ' w_]);
+    if hasmex
+        mc_ = [c0_ find(strcmp(st_,{'zero','fixed','stationary'})) - 1 g0_ NaN 0 5 NaN NaN NaN NaN r_];
+        chk('mexshift',Fs_,mexdet('cdf',D_,x_,c_,mc_),1e-11,['F ' w_ ', the C engine']);
+        chk('mexshift',fs_,mexdet('pdf',D_,x_,c_,mc_),1e-11,['f ' w_ ', the C engine']);
+    end
+end
+chk('shiftrule',dfdet_cdf_old(xz,T1,-5,struct('rho',0.7,'c0',2)),dfdet_cdf_old(xz,T1,-5,struct('rho',0.7,'c0',2,'method','shift')),0,'method ''auto'' is the shift of the argument');
+chk('shiftrule',dfdet_cdf_old(xz,T1,-5,struct('rho',-0.7,'c0',2)),1 - dfdet_cdf_old(-xz,T1,-5,struct('rho',0.7,'c0',2)),1e-15,'rho = -0.7 by the reflection (shift)');
+F_ = dfdet_cdf_old([-1-1e-3 -1+1e-3],T1,-3,struct('rho',sqrt(0.5),'c0',-1));
+chk('shiftrule',(F_(2) - F_(1))/2e-3,dfdet_pdf_old(-1,T1,-3,struct('rho',sqrt(0.5),'c0',-1)),1e-6,'the density against the difference quotient (shift)');
 h = 1e-3;
 F = dfdet_cdf_old([-2-h -2+h],T1,[-3 0 -10],struct('vol',volpath([0.2 0.7],[2 1 0.5])));
 chk('vdensity',(F(2) - F(1))/(2*h),dfdet_pdf_old(-2,T1,[-3 0 -10],struct('vol',volpath([0.2 0.7],[2 1 0.5]))),1e-6,'the density against the difference quotient');
