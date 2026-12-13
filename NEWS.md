@@ -2,6 +2,20 @@
 
 ## 0.6.0 (unreleased)
 
+### Two repairs of the C engine (13 December 2026)
+
+- **A memory leak in the general engine.** A path around the roots (`cpath` of `c/dfl_det_path.c`) kept the buffer that
+  `path_alloc` had made for the logarithm of the determinant and took a second one from the root finder: about 22 KB
+  were lost for every distinct law (design, c, start) computed on such a path, without bound over a loop of parameter
+  values. It concerned the functions on the previous engines (the coefficient statistic, the linear form, the regions,
+  ADFmax, the power envelope, the point-optimal and LM statistics, `verified`), in the MEX file as in the R and Python
+  packages; the form along parabolas was not affected. The buffer is now freed. Found with the address sanitizer on
+  the test suite of the R package, which reports no other leak.
+- **A copy of no values.** With an empty argument the error estimates and the values were copied (zero bytes) to
+  whatever address the caller holds for an empty array, which the C standard does not allow where that address is not
+  valid (R's empty vectors). The five copies of error estimates and three of values are now skipped when there is
+  nothing to copy. No value changes.
+
 ### One method for the t-ratio's distribution
 
 - **The form along parabolas** of the lead paper's inversion formula, ported from DFLimit.jl (version 0.6.0,
