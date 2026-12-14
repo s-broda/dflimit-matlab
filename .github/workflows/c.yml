@@ -2,7 +2,9 @@
 # Linux, macOS and Windows, all the tests that c/build.sh builds (the applications, the linear form U - aV and the
 # power envelope: dfl_test_app; the general engine and the router: dfl_test_det; the devices of Bao and Kan: dfl_test_kan;
 # the extensions of the limit: dfl_test_ext; the regimes by two sweeps and the variance profile: dfl_test_step); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
-# and by hand (Actions tab, "Run workflow", or gh workflow run c.yml).
+# and by hand (Actions tab, "Run workflow", or gh workflow run c.yml).  The job musl does the same on Alpine Linux, whose
+# C library is musl and not glibc (CRAN checks the R package there; musl has no indirect functions, see DFL_CLONES in
+# dfl_gen.c).
 name: C engine
 on:
   push:
@@ -83,3 +85,28 @@ jobs:
           dfl_test_step.exe test\step_ref.txt
           cl /nologo /O2 /std:c11 /Fe:dfl_test_par.exe dfl_test_par.c %SRC%
           dfl_test_par.exe test\par_ref.txt
+  musl:
+    runs-on: ubuntu-latest
+    container: alpine:3
+    steps:
+      - uses: actions/checkout@v4
+      - name: build and test (Alpine Linux, musl)
+        run: |
+          apk add --no-cache build-base
+          cd c
+          sh build.sh
+          ./dfl_test_prim test/prim_ref.txt
+          ./dfl_test_single test/single_ref.txt
+          ./dfl_test_batch test/single_ref.txt
+          ./dfl_test_gen test/gen_ref.txt
+          ./dfl_test_fixed test/fixed_ref.txt
+          ./dfl_test_vmath
+          ./dfl_test_mom test/mom_ref.txt
+          ./dfl_test_dbl test/dbl_ref.txt
+          ./dfl_test_app test/app_ref.txt
+          ./dfl_test_bounds
+          ./dfl_test_det test/det_ref.txt
+          ./dfl_test_kan test/kan_ref.txt
+          ./dfl_test_ext test/ext_ref.txt
+          ./dfl_test_step test/step_ref.txt
+          ./dfl_test_par test/par_ref.txt
