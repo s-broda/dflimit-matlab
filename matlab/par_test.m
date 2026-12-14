@@ -29,6 +29,7 @@ function nfail = par_test(quick,strict)
 %       (no warning where the old engines agree, the formula's values; the
 %       warning dfdet:verified with vtol = 1e-17; a variance path), a vector of
 %       arguments against scalar calls, the tangency x* (Inf), non-finite x,
+%       F in [0, 1] far in the tails,
 %       the cache of eight laws and DFDET_CACHE('clear'), the guard (a table
 %       marked unresolved hands its values to the old engines, with the
 %       warning dfdet:parabola), the old functions, rho ~= 1;
@@ -86,7 +87,9 @@ function nfail = par_test(quick,strict)
 %   And for every law: the guard hands values on to the old engines for the
 %   same laws as in Julia (info.nhanded > 0 where Julia's count is).
 %   Groups 7, 10 and 11 are left out with PAR_TEST(true).
-%   Tolerances: 1e-10 absolute for distribution functions, 1e-10 relative to
+%   Tolerances: 1e-10 absolute for distribution functions (against the
+%   reference set into [0, 1], as they are returned since December 14, 2026;
+%   DFLimit.jl gives up to 1 + 1.1e-10), 1e-10 relative to
 %   max(1, |f|) for densities (2e-10 within |x| < 0.1, where the density is
 %   the Chebyshev series that each program fits through its formula and
 %   accepts at 1e-10 max(1, |f|): with a fixed start and |c g0| >= 25 the two
@@ -142,7 +145,7 @@ for i = 1:numel(L)
         case {'cdf','pdf','icdf'}
             Lw = laws(h{2}); D = design_(Lw.tok); o = opts_(Lw.opts); ref = num_(p{3});
             switch func
-                case 'cdf', [v,inf_] = dfdet_cdf(args,D,Lw.c,o); err = maxabs(v,ref,false); tol = 1e-10;
+                case 'cdf', [v,inf_] = dfdet_cdf(args,D,Lw.c,o); err = maxabs(v,min(max(ref,0),1),false); tol = 1e-10;   % (the reference in [0, 1], as F is returned)
                 case 'pdf', [v,inf_] = dfdet_pdf(args,D,Lw.c,o); err = maxabs(v,ref,true,args,gapf_(o,Lw.c)); tol = 1e-10;
                 case 'icdf', [v,inf_] = dfdet_icdf(args,D,Lw.c,o); err = maxabs(v,ref,true); tol = 1e-9;
             end
@@ -152,7 +155,7 @@ for i = 1:numel(L)
         case {'lcdf','lpdf','licdf'}
             cas = h{2}; c = str2double(h{3}); o = opts_(h{4}); ref = num_(p{3});
             switch func
-                case 'lcdf', v = ltratio_cdf(args,cas,c,o); err = maxabs(v,ref,false); tol = 1e-10;
+                case 'lcdf', v = ltratio_cdf(args,cas,c,o); err = maxabs(v,min(max(ref,0),1),false); tol = 1e-10;
                 case 'lpdf', v = ltratio_pdf(args,cas,c,o); err = maxabs(v,ref,true,args,gapf_(o,c)); tol = 1e-10;
                 case 'licdf', v = ltratio_icdf(args,cas,c,o); err = maxabs(v,ref,true); tol = 1e-9;
             end
@@ -274,6 +277,11 @@ check('ltratio_pdf at x* = -2 sqrt(2), case DK, c0 = 2, g0 = 1: Inf',double(~isi
 % non-finite x
 F = dfdet_cdf([-Inf NaN -2 Inf],dfdet_trend(1),-5); f = dfdet_pdf([-Inf NaN -2 Inf],dfdet_trend(1),-5);
 check('F(-Inf), F(NaN), F(Inf) = 0, NaN, 1; f = 0, NaN, 0',abs(F(1)) + ~isnan(F(2)) + abs(F(4) - 1) + abs(f(1)) + ~isnan(f(2)) + abs(f(4)),0);
+% far in the tails F is returned in [0, 1] (December 14, 2026: the rounding left values up to about 1e-10 outside, as case DT
+% with g0 = 1.5 at c = -50, F(-20) = -1.9e-12 and F(20) = 1 + 1.4e-12 in C; set to 0 or 1, as the C engine does)
+xt = [-100 -50 -20 -10 10 20 50 100];
+F = [ltratio_cdf(xt,'DT',-50,struct('g0',1.5)), ltratio_cdf(xt,'DG',5,struct('c0',2)), dfdet_cdf(xt,dfdet_perron('A',0.3),5,struct('c0',2))];
+check('far tails (|x| = 10 to 100; case DT, g0 = 1.5, c = -50; case DG, c = 5, c0 = 2; Perron A): F in [0, 1]',max([0, -min(F), max(F) - 1]),0);
 % (the cache of laws and the guard below are those of the MATLAB programs: with the folder of the MEX file ahead on the
 % path the calls stay in MATLAB for them, LTRATIO_SWITCH('mex', false))
 mexsw = ltratio_switch('mex',false);

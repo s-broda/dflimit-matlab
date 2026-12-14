@@ -155,6 +155,8 @@
 %                   given by a function (Chebyshev interpolants per piece), the orthonormal Legendre trend, the
 %                   design of a regressor matrix (its breaks detected), the statistic that detrends first, and
 %                   any piecewise polynomial regressors
+%   dfdet_jumps   - the breaks at which a design jumps (the regressors discontinuous there; the engine's rule, a
+%                   difference above 1e-12 between the pieces), as against kinks and computational breaks
 %   dfdet_cdf, dfdet_pdf, dfdet_icdf, dfdet_mom
 %                 - distribution function, density, quantiles and moments of the limiting t-ratio for a design
 %                   (options c0, start 'zero', 'fixed' with g0, 'stationary', gls = cbar for GLS detrending,

@@ -46,7 +46,9 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   left unresolved (a few fixed starts with a large |c g0|), the value is
 %   taken from the old engines by a fixed rule, with the warning
 %   dfdet:parabola that names the case (DFDET_PAR).
-%   Non-finite x: F = 0 at -Inf, 1 at +Inf, NaN at NaN.
+%   Non-finite x: F = 0 at -Inf, 1 at +Inf, NaN at NaN.  F is returned in
+%   [0, 1] (far in the tails the rounding left values up to about 1e-10 outside,
+%   which are set to 0 or 1, as in the C engine).
 %   With the folder of the MEX file of the C engine ahead on the path
 %   (LTRATIO_CROUTE('on')) the call is handed, after the checks, to the C
 %   engine's port of the same formula (DFDET_PAR); LTRATIO_SWITCH('mex',
@@ -63,7 +65,9 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 if nargin < 3 || isempty(c), c = 0; end
 if nargin < 4 || isempty(opts), opts = struct; end
 if isstruct(opts) && isfield(opts,'rho') && ~isempty(opts.rho) && ~isequal(opts.rho,1)
-    F = dfdet_cdf_old(x,D,c,opts); info = struct('method','general','nhanded',0); return   % (a normal component: the general engine)
+    F = dfdet_cdf_old(x,D,c,opts); info = struct('method','general','nhanded',0);   % (a normal component: the general engine)
+else
+    [F,info] = dfdet_par('dist','dfdet_cdf',1,D,x,c,opts);
 end
-[F,info] = dfdet_par('dist','dfdet_cdf',1,D,x,c,opts);
+F(F < 0) = 0; F(F > 1) = 1;                            % (into [0, 1], NaN kept: the rounding far in the tails, as dfl_det_dist)
 end

@@ -41,7 +41,9 @@ function nfail = dfdet_test(quick,strict)
 %       fixed start (case DK near the unit root with c0 < 0, cases DU, DT far
 %       from it) and its quantiles; the switches of the quantile searches
 %       (LTRATIO_SWITCH: F and f from one pass bit for bit, the start from
-%       jets), the brittle warnings of the contour integral.
+%       jets), the brittle warnings of the contour integral;
+%   11. the breaks at which a design jumps (DFDET_JUMPS), and with the MEX
+%       file on the path those of the C engine.
 %   Tolerances: 1e-8 absolute for distribution functions, densities and
 %   probabilities, 1e-6 for quantiles and critical values, 1e-8 relative for
 %   moments, determinants, roots and eigenvalues, 1e-10 relative for t_*.
@@ -355,6 +357,27 @@ if ~ltratio_croute('on')
     want = [1 1 0  1 0 0  1 1 0 1 0  1 0 1  1 0 1 0  0 0];
     check('ltratio_engine: the rule of November 26, 2026 on both sides of its new borders (as the C rule)',sum(rule ~= want),0);
 end
+
+fprintf('\n=== 11. the breaks at which a design jumps ===\n');
+% (DFDET_JUMPS, December 14, 2026: the engine's rule, the same answers as dfl_design_jumps of the C engine and the R and
+% Python packages give for these designs; the jumps of the prepared design; with the MEX file on the path the C engine's)
+JD = {dfdet_trend(1), dfdet_trend(-1), dfdet_perron('A',0.3), dfdet_perron('B',0.3), dfdet_perron('C',0.3), ...
+      dfdet_fdesign(@(r) [1, r, double(r > 0.3), max(r - 0.7,0)],[0.3 0.7]), dfdet_fdesign(@(r) [1, sin(2*pi*r), cos(2*pi*r)]), ...
+      dfdet_detrend_first(dfdet_perron('C',0.3)), dfdet_detrend_first(dfdet_perron('B',0.3)), dfdet_perron('A',[0.25 0.5 0.75])};
+e0 = zeros(1,0); JW = {e0, e0, 0.3, e0, 0.3, 0.3, e0, 0.3, e0, [0.25 0.5 0.75]};
+JN = {'trend(1)','trend(-1)','Perron A at 0.3','Perron B at 0.3','Perron C at 0.3','(1, r, 1{r > 0.3}, (r - 0.7)+) by fdesign', ...
+      '(1, sin 2 pi r, cos 2 pi r) by fdesign (computational breaks)','detrend_first(Perron C at 0.3)','detrend_first(Perron B at 0.3)', ...
+      'Perron A at 0.25, 0.5, 0.75'};
+for k = 1:numel(JD)
+    lam = dfdet_jumps(JD{k}); P = dfdet_prep(JD{k});
+    check(sprintf('dfdet_jumps: %s (and the jumps of the prepared design)',JN{k}), ...
+          double(~(isequal(lam,JW{k}) && size(lam,1) == 1 && isequal(P.jl,lam))),0);
+    if ltratio_croute('on')
+        d = ltratio_croute('design',JD{k});
+        check(sprintf('dfdet_jumps against the C engine (ltratio_mex(''jumps'', ...)): %s',JN{k}),double(~isequal(ltratio_mex('jumps',d{:}),lam)),0);
+    end
+end
+check('dfdet_jumps: the computational breaks of the function design are there',double(numel(JD{7}.br) < 3),0);
 
 fprintf('\nlargest deviation by group (number of comparisons):\n');
 fn = keys(G);

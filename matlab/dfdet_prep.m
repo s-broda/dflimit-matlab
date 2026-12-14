@@ -3,8 +3,8 @@ function [P,a1] = dfdet_prep(D,kind,cbar)
 %
 %   P = DFDET_PREP(D) for a design D (DFDET_DETERM and its constructors): the
 %   orthonormal basis g of span{d, d'} (coefficients P.g{j}, (deg+1) x p, on
-%   piece j), the jump points P.jl, the matrices A, B of U + 1/2 = ell' A ell
-%   and V - int J^2 = ell' B ell for the Gaussian vector
+%   piece j), the jump points P.jl (DFDET_JUMPS), the matrices A, B of
+%   U + 1/2 = ell' A ell and V - int J^2 = ell' B ell for the Gaussian vector
 %   ell = (J(1), J(lambda_i) at the jumps, z = int g J), and the nonzero
 %   eigenvalues P.Dv (with eigenvectors P.L) of A: P.r = numel(P.Dv) roots in
 %   the argument of U, P.rp positive and P.rm negative at real t (Sylvester's
@@ -52,7 +52,7 @@ end
 % ---------------------------------------------------------------------------------------------------------------------
 function P = prep_ls(D)
 K = size(D.C{1},2); np = numel(D.br) - 1; deg = size(D.C{1},1) - 1; br = D.br; off = offs(D);
-[jl,Dl] = jumps(D); nj = numel(jl);
+[jl,Dl] = dfdet_jumps(D); nj = numel(jl);
 if K == 0
     g = repmat({zeros(deg + 1,0)},1,np); p = 0; G = zeros(0);
 else
@@ -235,23 +235,12 @@ off = 0; if D.loc, off = D.br(j); end
 v = dfdet_peval(D.C{j},r - off).';
 end
 
-function [jl,Dl] = jumps(D)
-% the break points at which the regressors jump, and the jumps (rows)
-np = numel(D.br) - 1; K = size(D.C{1},2); off = offs(D);
-jl = zeros(1,0); Dl = zeros(0,K);
-for j = 1:np-1
-    lam = D.br(j+1);
-    dl = dfdet_peval(D.C{j+1},lam - off(j+1)) - dfdet_peval(D.C{j},lam - off(j));
-    if ~isempty(dl) && max(abs(dl)) > 1e-12, jl(end+1) = lam; Dl(end+1,:) = dl; end %#ok<AGROW>
-end
-end
-
 function [Z,Mr,k] = deltabasis(D)
 % a basis Z of the directions b with d(0)' b = 0 and Delta_i' b = 0 (the trend functions that vanish at the origin and do
 % not jump), by the singular value decomposition with the absolute tolerance 1e-10 max(1, max |Mr|)
 K = size(D.C{1},2);
 if K == 0, Z = zeros(0,0); Mr = zeros(1,0); k = 0; return, end
-[~,Dl] = jumps(D);
+[~,Dl] = dfdet_jumps(D);
 Mr = [dval(D,0).'; Dl];
 tol = 1e-10*max(1,max(abs(Mr(:))));
 [~,~,V] = svd(Mr); sv = svd(Mr);
