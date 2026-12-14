@@ -37,7 +37,8 @@ The general engine (`c/dfl_det_*.c`, any piecewise smooth deterministic design) 
 `D = ltratio('design', kind, ...)` makes one (`'trend'` p, `'perron'` model lam with several breaks, `'ltrend'` p,
 `'matrix'` X [TB] from the regressor matrix of a sample, `'first'` D for the statistic that detrends first, `'fun'` f K
 [breaks] from a function handle), a structure with the break points `br` and the coefficient matrices `C` of the pieces
-side by side; `ltratio('cdf', x, D, c, opts)` (and `'pdf'`, `'icdf'`, `'mom'`) then takes the router over the two
+side by side; `ltratio('jumps', D)` returns the breaks at which it jumps (`dfl_design_jumps`, the engine's rule, as
+`dfdet_jumps` of the MATLAB programs); `ltratio('cdf', x, D, c, opts)` (and `'pdf'`, `'icdf'`, `'mom'`) then takes the router over the two
 engines (`opts.engine` `'auto'`, the default, `'classical'` or `'general'`; `opts.start` `'zero'`, `'fixed'` with
 `opts.g0`, `'stationary'`; `opts.gls` = cbar for GLS detrending), and `ltratio('det', fn, D, args..., opts)` the general
 engine's other functions: the coefficient statistic, the linear form and the law of V, ADFmax, local power, the

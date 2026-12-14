@@ -1,7 +1,8 @@
 % DET_CHECK  checks of the general engine (any deterministic terms) through the MEX file: designs, the general engine's
 % functions, the router over the two engines, against the reference values of c/test/det_ref.txt and the classical
-% engine; the route operation's ADFmax, linear form, envelope and regions; with matlab/ on the path behind this folder,
-% the user-level routines of the MATLAB programs on the C router (ltratio_croute).  The t-ratio's distribution of these
+% engine; the breaks at which a design jumps; the route operation's ADFmax, linear form, envelope and regions; with
+% matlab/ on the path behind this folder, the user-level routines of the MATLAB programs on the C router
+% (ltratio_croute).  The t-ratio's distribution of these
 % checks is that of the old functions ('cdf_old', 'pdf_old', 'icdf_old' of LTRATIO, LTRATIO_CDF_OLD and the others of the
 % MATLAB programs), whose engines, representations and router they check; the formula along parabolas ('cdf', 'pdf',
 % 'icdf') is checked by PAR_MEX_CHECK.  Run with the folder of the MEX file on the path (from a folder other than
@@ -52,6 +53,21 @@ Df = ltratio('design', 'fun', @(r) [1; r; double(r > 0.4); max(r - 0.4, 0)], 4, 
 t = (1:500)'/500; X = [ones(500,1) t (t > 0.3) max(t - 0.3, 0)];
 Dm = ltratio('design', 'matrix', X);
 [nf, nc] = chk(nf, nc, ltratio('det', 'cdf_old', Dm, [-3.5 -2.5], 0), ltratio('det', 'cdf_old', PC, [-3.5 -2.5], 0), 1e-10, 'design from a matrix against perron C 0.3');
+% the breaks at which a design jumps (ltratio('jumps', D), dfl_design_jumps: the same answers as DFDET_JUMPS of the MATLAB
+% programs and the R and Python packages give for these designs)
+JD = {DT, ltratio('design', 'trend', -1), ltratio('design', 'perron', 'A', 0.3), PB, PC, ...
+      ltratio('design', 'fun', @(r) [1; r; double(r > 0.3); max(r - 0.7, 0)], 4, [0.3 0.7]), ...
+      ltratio('design', 'fun', @(r) [1; sin(2*pi*r); cos(2*pi*r)], 3), ltratio('design', 'first', PC), PBf, ...
+      ltratio('design', 'perron', 'A', [0.25 0.5 0.75])};
+e0 = zeros(1, 0); JW = {e0, e0, 0.3, e0, 0.3, 0.3, e0, 0.3, e0, [0.25 0.5 0.75]};
+JN = {'trend(1)', 'trend(-1)', 'Perron A at 0.3', 'Perron B at 0.3', 'Perron C at 0.3', '(1, r, 1{r > 0.3}, (r - 0.7)+) by fun', ...
+      '(1, sin 2 pi r, cos 2 pi r) by fun (computational breaks)', 'first(Perron C at 0.3)', 'first(Perron B at 0.3)', 'Perron A at 0.25, 0.5, 0.75'};
+for k = 1:numel(JD)
+    [nf, nc] = chk(nf, nc, double(~isequal(ltratio('jumps', JD{k}), JW{k})), 0, 0, ['the breaks at which the design jumps: ' JN{k}]);
+end
+[nf, nc] = chk(nf, nc, double(numel(JD{7}.br) < 3), 0, 0, 'the function design has computational breaks');
+id = ''; try, ltratio('jumps', 3); catch e, id = e.identifier; end
+[nf, nc] = chk(nf, nc, double(strcmp(id, 'ltratio:args')), 1, 0, 'ltratio(''jumps'', ...) refuses what is not a design');
 % the route operation's ADFmax, linear form, envelope and regions, and the warning of a brittle regime
 x3 = [-3 -2.4 -1.5]; D0 = ltratio('design', 'trend', 0);
 [nf, nc] = chk(nf, nc, ltratio_mex('route', 'adfcdf', 0, [2 1 1.5], x3, -5), ltratio('det', 'adfcdf', D0, x3, -5, struct('g0', 1.5)), 1e-12, 'ADFmax DU with a fixed start: the general engine');

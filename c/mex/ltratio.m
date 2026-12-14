@@ -41,6 +41,11 @@ function varargout = ltratio(what,varargin)
 %   D = LTRATIO('design',kind,...)     a design of the general engine (any deterministic terms): kind 'trend' p,
 %                                      'perron' model lam ('A', 'B', 'C', breaks lam), 'ltrend' p, 'matrix' X [TB],
 %                                      'first' D (the statistic that detrends first), 'fun' f K [breaks]
+%   lam = LTRATIO('jumps',D)           the breaks at which the design D jumps, the regressors discontinuous there (a
+%                                      row, increasing, empty if none; the others are kinks or computational breaks),
+%                                      by the engine's rule: the polynomials of the two pieces differ at the break by
+%                                      more than 1e-12 for some regressor (dfl_design_jumps; DFDET_JUMPS of the MATLAB
+%                                      programs)
 %   F = LTRATIO(what,x,D,c,opts)       with a design D in place of the case (opts.start 'zero', 'fixed' (with
 %                                      opts.g0), 'stationary'; opts.gls = cbar for GLS detrending): cdf, pdf, icdf by
 %                                      the formula along parabolas as for a case; mom, and cdf_old, pdf_old, icdf_old, by
@@ -227,6 +232,12 @@ if strcmpi(what,'design')                             % a design of the general 
     end
     varargout{1} = struct('br',br,'C',C,'loc',loc,'first',first); return
 end
+if strcmpi(what,'jumps')                              % the breaks at which a design jumps (dfl_design_jumps)
+    if nargin < 2, error('ltratio:args','usage: lam = ltratio(''jumps'', D)'); end
+    D = varargin{1};
+    if ~(isstruct(D) && isfield(D,'br')), error('ltratio:args','the design must be a structure made by ltratio(''design'', ...)'); end
+    varargout{1} = ltratio_mex('jumps', D.br, D.C, double(D.loc), double(D.first)); return
+end
 if strcmpi(what,'det')                                % a function of the general engine with a design
     if nargin < 3, error('ltratio:args','usage: ltratio(''det'', fn, D, args..., opts)'); end
     fn = lower(char(varargin{1})); D = varargin{2}; args = varargin(3:end);
@@ -357,7 +368,7 @@ switch lower(what)
     case 'mom'
         varargout{1} = ltratio_mex('mom', double(x), model, double(c), double(c0), double(g0), stat);
     otherwise
-        error('ltratio:args','what must be cdf, pdf, icdf, cdf_old, pdf_old, icdf_old, mom, lincdf, envelope, coefcdf, coefpdf, coeficdf, coefmom, profile, design, det, threads, switch or clear.');
+        error('ltratio:args','what must be cdf, pdf, icdf, cdf_old, pdf_old, icdf_old, mom, lincdf, envelope, coefcdf, coefpdf, coeficdf, coefmom, profile, design, jumps, det, threads, switch or clear.');
 end
 end
 function v = getf(o,f,d), if isfield(o,f) && ~isempty(o.(f)), v = double(o.(f)); else, v = d; end, end

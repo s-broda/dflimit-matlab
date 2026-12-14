@@ -5,7 +5,8 @@ function nfail = par_mex_check(ref)
 %
 %   nfail = PAR_MEX_CHECK checks, for every case of the file (designs and case strings, the starts, GLS detrending, the
 %   statistic that detrends first, c0 on both sides, volatility paths with a scalar or a vector c, c up to 12): F within
-%   1e-10, f within 1e-10 max(1, |f|) (1e-9 inside |x| < 0.1 for a fixed start with |c g0| >= 25, where both programs
+%   1e-10 of the reference set into [0, 1] (as the C engine sets F since 14 December 2026; DFLimit.jl gives up to
+%   1 + 1.1e-10 in case 252), f within 1e-10 max(1, |f|) (1e-9 inside |x| < 0.1 for a fixed start with |c g0| >= 25, where both programs
 %   return noise of order 1e-8 for a density of 1e-40), quantiles within 1e-9 max(1, |q|); the refusals of the file; the
 %   guard's count of the values handed to the old engines, law by law (LTRATIO('handed')); then the options (method and
 %   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 4, a case string with
@@ -60,7 +61,7 @@ for k = 1:numel(ids)
             ok(false, sprintf('case %s %s: %s', id, kind, e.message)); continue
         end
         switch kind
-            case 'F', d = abs(v - r); tol = 1e-10 + 0*d;
+            case 'F', d = abs(v - min(max(r, 0), 1)); tol = 1e-10 + 0*d;   % (the reference in [0, 1], as the C engine returns F)
             case 'f', d = abs(v - r)./max(1, abs(r)); d(isinf(r) & v == r) = 0; tol = 1e-10 + 0*d; if gap, tol(abs(x) < 0.1) = 1e-9; end
             case 'Q', d = abs(v - r)./max(1, abs(r)); tol = 1e-9 + 0*d;
         end

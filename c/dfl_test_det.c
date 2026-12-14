@@ -656,6 +656,73 @@ static void selftest_rules(void)
     check("brittle", !(b && strstr(b, "c0 > 0 far from the unit root (c < -15): the contour integral by one evaluation may be off by more than 1e-5")), 0, 0, "dfl_brittle: c0 > 0 below c = -15");
     dfl_det_empty_caches();
 }
+/* the breaks at which a design jumps (dfl_design_jumps, December 14, 2026): the engine's rule (the polynomials of the two
+ * pieces differ at the break by more than DFL_JUMP_TOL), the same answers as the R, Python and MATLAB packages give for
+ * these designs (their tests); and the count of a prepared design (P->nj) */
+static void f_lev_slope(double r, double *o, void *c) { (void) c; o[0] = 1; o[1] = r; o[2] = r > 0.3 ? 1.0 : 0.0; o[3] = r > 0.7 ? r - 0.7 : 0.0; }
+static void selftest_jumps(void)
+{
+    char err[512], what[160]; double l3 = 0.3, l3s[3] = {0.25, 0.5, 0.75}, b2[2] = {0.3, 0.7};
+    enum { NJ = 10 };
+    dfl_design D[NJ]; int ok[NJ]; dfl_design B, C;
+    const char *nm[NJ] = {"trend(1)", "trend(-1)", "Perron A at 0.3", "Perron B at 0.3", "Perron C at 0.3",
+                          "(1, r, 1{r > 0.3}, (r - 0.7)+) by fdesign", "(1, sin 2 pi r, cos 2 pi r) by fdesign (computational breaks)",
+                          "detrend_first(Perron C at 0.3)", "detrend_first(Perron B at 0.3)", "Perron A at 0.25, 0.5, 0.75"};
+    int nwant[NJ] = {0, 0, 1, 0, 1, 1, 0, 1, 0, 3};
+    double want[NJ][3] = {{0}, {0}, {0.3}, {0}, {0.3}, {0.3}, {0}, {0.3}, {0}, {0.25, 0.5, 0.75}};
+    ok[0] = !dfl_design_trend(1, &D[0], err, sizeof err);
+    ok[1] = !dfl_design_trend(-1, &D[1], err, sizeof err);
+    ok[2] = !dfl_design_perron('A', 1, &l3, &D[2], err, sizeof err);
+    ok[3] = !dfl_design_perron('B', 1, &l3, &D[3], err, sizeof err);
+    ok[4] = !dfl_design_perron('C', 1, &l3, &D[4], err, sizeof err);
+    ok[5] = !dfl_design_fdesign(f_lev_slope, NULL, 4, 2, b2, 0, 0, 0, &D[5], err, sizeof err);
+    ok[6] = !dfl_design_fdesign(f_trig, NULL, 3, 0, NULL, 0, 0, 0, &D[6], err, sizeof err);
+    ok[7] = !dfl_design_perron('C', 1, &l3, &C, err, sizeof err) && !dfl_design_detrend_first(&C, &D[7], err, sizeof err);
+    ok[8] = !dfl_design_perron('B', 1, &l3, &B, err, sizeof err) && !dfl_design_detrend_first(&B, &D[8], err, sizeof err);
+    ok[9] = !dfl_design_perron('A', 3, l3s, &D[9], err, sizeof err);
+    for (int i = 0; i < NJ; i++) {
+        if (!ok[i]) { grp("jumps")->fail++; printf("FAIL jumps design %s\n", nm[i]); continue; }
+        double lam[64]; int nj = dfl_design_jumps(&D[i], lam), nc = dfl_design_jumps(&D[i], NULL);
+        snprintf(what, sizeof what, "%s: the number of jumps (and with lam NULL)", nm[i]);
+        check("jumps", nj * 100 + nc, nwant[i] * 101, 0, what);
+        for (int k = 0; k < nj && k < nwant[i]; k++) { snprintf(what, sizeof what, "%s: jump %d", nm[i], k + 1); check("jumps", lam[k], want[i][k], 0, what); }
+        if (i == 6) { snprintf(what, sizeof what, "%s: has computational breaks", nm[i]); check("jumps", D[i].np > 1, 1, 0, what); }
+        det_prep *P = NULL;
+        snprintf(what, sizeof what, "%s: the jumps of the prepared design (P->nj, P->jl)", nm[i]);
+        if (det_prep_make(&D[i], NAN, &P, err, sizeof err)) { grp("jumps")->fail++; printf("FAIL jumps prep %s: %s\n", nm[i], err); continue; }
+        int same = P->nj == nj; for (int k = 0; k < nj && same; k++) same = P->jl[k] == lam[k];
+        check("jumps", same, 1, 0, what);
+        det_prep_free(P);
+    }
+    for (int i = 0; i < NJ; i++) if (ok[i]) dfl_design_free(&D[i]);
+    dfl_design_free(&B); dfl_design_free(&C);
+}
+/* the distribution functions returned in [0, 1] (December 14, 2026): far in the tails the rounding of the formula along
+ * parabolas left values up to about 1e-10 outside (before: case DT with g0 = 1.5 at c = -50, F(-20) = -1.9e-12 and F(20) =
+ * 1 + 1.4e-12; case DG at c = 5, c0 = 2, F(-20) = -2.6e-12; Perron's model A at 0.3, c = 5, c0 = 2, F(-100) = -1.2e-12;
+ * case DT at c = -200, g0 = 1.5, F(10) = 1 + 1.3e-11), which dfl_det_dist and dfl_engine_dist set to 0 or 1 */
+static void selftest_clamp(void)
+{
+    char err[512], what[200]; double x[] = {-100, -50, -20, -10, 10, 20, 50, 100}, F[8], l3 = 0.3;
+    struct { int model, st; double g0, c, c0; } cs[] = {{3, 1, 1.5, -50, 0}, {4, 0, 0, 5, 2}, {3, 1, 1.5, -200, 0}, {3, 1, 1.5, -20, -3}, {2, 2, 0, -20, 0}};
+    for (int i = 0; i < 5; i++) {
+        dfl_spec S = {NULL, cs[i].model, cs[i].st, cs[i].g0, NAN};
+        int rc = dfl_engine_dist(2, 8, x, &S, cs[i].c, cs[i].c0, 0, 0, 0, F, err, sizeof err);
+        double out = 0; for (int k = 0; k < 8; k++) out = fmax(out, fmax(-F[k], F[k] - 1));
+        snprintf(what, sizeof what, "ltratio_cdf, model %d start %d g0 %g c %g c0 %g at |x| = 10 .. 100: in [0, 1]", cs[i].model, cs[i].st, cs[i].g0, cs[i].c, cs[i].c0);
+        check("clamp", rc ? NAN : out, 0, 0, what);
+    }
+    dfl_design A; dfl_design_perron('A', 1, &l3, &A, err, sizeof err);
+    dfl_det_opts o; dfl_det_defaults(&o); o.c0 = 2;
+    int rc = dfl_det_dist(2, &A, 8, x, 5.0, &o, F, err, sizeof err);
+    double out = 0; for (int k = 0; k < 8; k++) out = fmax(out, fmax(-F[k], F[k] - 1));
+    check("clamp", rc ? NAN : out, 0, 0, "dist_cdf, Perron's model A at 0.3, c = 5, c0 = 2, at |x| = 10 .. 100: in [0, 1]");
+    double xn[3] = {NAN, -INFINITY, INFINITY};
+    rc = dfl_det_dist(2, &A, 3, xn, 5.0, &o, F, err, sizeof err);
+    check("clamp", rc ? 1 : !isnan(F[0]) + (F[1] != 0) + (F[2] != 1), 0, 0, "dist_cdf at NaN, -Inf, Inf: NaN, 0, 1");
+    dfl_design_free(&A);
+    dfl_det_empty_caches();
+}
 static det_prep *prep_of(int id, double cb, char *err)
 {
     det_prep *P = NULL;
@@ -672,6 +739,8 @@ int main(int argc, char **argv)
     double t0 = dfl_wtime();
     selftest_guard();
     selftest_lmspan();
+    selftest_jumps();
+    selftest_clamp();
     while (fgets(line, sizeof line, f)) {
 
         char tag[32]; int nc = 0;
