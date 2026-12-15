@@ -656,20 +656,25 @@ static void selftest_rules(void)
     check("brittle", !(b && strstr(b, "c0 > 0 far from the unit root (c < -15): the contour integral by one evaluation may be off by more than 1e-5")), 0, 0, "dfl_brittle: c0 > 0 below c = -15");
     dfl_det_empty_caches();
 }
-/* the breaks at which a design jumps (dfl_design_jumps, December 14, 2026): the engine's rule (the polynomials of the two
- * pieces differ at the break by more than DFL_JUMP_TOL), the same answers as the R, Python and MATLAB packages give for
+/* the breaks at which a design jumps (dfl_design_jumps, December 14, 2026): the engine's rule (the values on the two sides
+ * differ by more than DFL_JUMP_TOL times the regressor's range; December 15: the Legendre bases of high degree and a
+ * regressor with large values, whose computational breaks an absolute bound took for jumps), the same answers as the R, Python and MATLAB packages give for
  * these designs (their tests); and the count of a prepared design (P->nj) */
 static void f_lev_slope(double r, double *o, void *c) { (void) c; o[0] = 1; o[1] = r; o[2] = r > 0.3 ? 1.0 : 0.0; o[3] = r > 0.7 ? r - 0.7 : 0.0; }
+static void f_exp20(double r, double *o, void *c) { (void) c; o[0] = 1; o[1] = exp(20 * r); }
+static void f_big_step(double r, double *o, void *c) { (void) c; o[0] = 1; o[1] = 1e8 + (r > 0.5); }
 static void selftest_jumps(void)
 {
     char err[512], what[160]; double l3 = 0.3, l3s[3] = {0.25, 0.5, 0.75}, b2[2] = {0.3, 0.7};
-    enum { NJ = 10 };
+    enum { NJ = 15 };
     dfl_design D[NJ]; int ok[NJ]; dfl_design B, C;
     const char *nm[NJ] = {"trend(1)", "trend(-1)", "Perron A at 0.3", "Perron B at 0.3", "Perron C at 0.3",
                           "(1, r, 1{r > 0.3}, (r - 0.7)+) by fdesign", "(1, sin 2 pi r, cos 2 pi r) by fdesign (computational breaks)",
-                          "detrend_first(Perron C at 0.3)", "detrend_first(Perron B at 0.3)", "Perron A at 0.25, 0.5, 0.75"};
-    int nwant[NJ] = {0, 0, 1, 0, 1, 1, 0, 1, 0, 3};
-    double want[NJ][3] = {{0}, {0}, {0.3}, {0}, {0.3}, {0.3}, {0}, {0.3}, {0}, {0.25, 0.5, 0.75}};
+                          "detrend_first(Perron C at 0.3)", "detrend_first(Perron B at 0.3)", "Perron A at 0.25, 0.5, 0.75",
+                          "ltrend(8) (computational breaks)", "ltrend(20) (computational breaks)", "ltrend(30) (computational breaks)",
+                          "(1, exp 20 r) by fdesign (computational breaks)", "(1, 1e8 + 1{r > 0.5}) by fdesign"};
+    int nwant[NJ] = {0, 0, 1, 0, 1, 1, 0, 1, 0, 3, 0, 0, 0, 0, 1};
+    double want[NJ][3] = {{0}, {0}, {0.3}, {0}, {0.3}, {0.3}, {0}, {0.3}, {0}, {0.25, 0.5, 0.75}, {0}, {0}, {0}, {0}, {0.5}};
     ok[0] = !dfl_design_trend(1, &D[0], err, sizeof err);
     ok[1] = !dfl_design_trend(-1, &D[1], err, sizeof err);
     ok[2] = !dfl_design_perron('A', 1, &l3, &D[2], err, sizeof err);
@@ -680,13 +685,19 @@ static void selftest_jumps(void)
     ok[7] = !dfl_design_perron('C', 1, &l3, &C, err, sizeof err) && !dfl_design_detrend_first(&C, &D[7], err, sizeof err);
     ok[8] = !dfl_design_perron('B', 1, &l3, &B, err, sizeof err) && !dfl_design_detrend_first(&B, &D[8], err, sizeof err);
     ok[9] = !dfl_design_perron('A', 3, l3s, &D[9], err, sizeof err);
+    ok[10] = !dfl_design_ltrend(8, &D[10], err, sizeof err);
+    ok[11] = !dfl_design_ltrend(20, &D[11], err, sizeof err);
+    ok[12] = !dfl_design_ltrend(30, &D[12], err, sizeof err);
+    double half = 0.5;
+    ok[13] = !dfl_design_fdesign(f_exp20, NULL, 2, 0, NULL, 0, 0, 0, &D[13], err, sizeof err);
+    ok[14] = !dfl_design_fdesign(f_big_step, NULL, 2, 1, &half, 0, 0, 0, &D[14], err, sizeof err);
     for (int i = 0; i < NJ; i++) {
         if (!ok[i]) { grp("jumps")->fail++; printf("FAIL jumps design %s\n", nm[i]); continue; }
         double lam[64]; int nj = dfl_design_jumps(&D[i], lam), nc = dfl_design_jumps(&D[i], NULL);
         snprintf(what, sizeof what, "%s: the number of jumps (and with lam NULL)", nm[i]);
         check("jumps", nj * 100 + nc, nwant[i] * 101, 0, what);
         for (int k = 0; k < nj && k < nwant[i]; k++) { snprintf(what, sizeof what, "%s: jump %d", nm[i], k + 1); check("jumps", lam[k], want[i][k], 0, what); }
-        if (i == 6) { snprintf(what, sizeof what, "%s: has computational breaks", nm[i]); check("jumps", D[i].np > 1, 1, 0, what); }
+        if (i == 6 || (i >= 10 && i <= 13)) { snprintf(what, sizeof what, "%s: has computational breaks", nm[i]); check("jumps", D[i].np > 1, 1, 0, what); }
         det_prep *P = NULL;
         snprintf(what, sizeof what, "%s: the jumps of the prepared design (P->nj, P->jl)", nm[i]);
         if (det_prep_make(&D[i], NAN, &P, err, sizeof err)) { grp("jumps")->fail++; printf("FAIL jumps prep %s: %s\n", nm[i], err); continue; }

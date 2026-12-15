@@ -45,7 +45,7 @@
  *                     'trend' p, 'perron' model lam (1 A, 2 B, 3 C), 'ltrend' p, 'matrix' X TB, 'first' br C loc first,
  *                     'fun' f K breaks (a function handle); br the break points, C the coefficient matrices side by side
  *   lam = ltratio_mex('jumps', br, C, loc, first)                        the breaks at which the design jumps (a row, empty
- *                     if none; dfl_design_jumps: the polynomials of the two pieces differ there by more than 1e-12)
+ *                     if none; dfl_design_jumps: some regressor's values on the two sides differ by more than 1e-6 of its range)
  *   v = ltratio_mex('det', what, br, C, loc, first, ..., opts)          the general engine (dfl_det_*; see det_op below)
  *   ltratio_mex('clear')                                                 empties the caches of the engine (dfl_det_empty_caches)
  *   v = ltratio_mex('route', what, engine, spec, ...)                    the router over the two engines (dfl_engine_*)
