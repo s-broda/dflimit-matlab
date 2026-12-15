@@ -363,11 +363,13 @@ fprintf('\n=== 11. the breaks at which a design jumps ===\n');
 % Python packages give for these designs; the jumps of the prepared design; with the MEX file on the path the C engine's)
 JD = {dfdet_trend(1), dfdet_trend(-1), dfdet_perron('A',0.3), dfdet_perron('B',0.3), dfdet_perron('C',0.3), ...
       dfdet_fdesign(@(r) [1, r, double(r > 0.3), max(r - 0.7,0)],[0.3 0.7]), dfdet_fdesign(@(r) [1, sin(2*pi*r), cos(2*pi*r)]), ...
-      dfdet_detrend_first(dfdet_perron('C',0.3)), dfdet_detrend_first(dfdet_perron('B',0.3)), dfdet_perron('A',[0.25 0.5 0.75])};
-e0 = zeros(1,0); JW = {e0, e0, 0.3, e0, 0.3, 0.3, e0, 0.3, e0, [0.25 0.5 0.75]};
+      dfdet_detrend_first(dfdet_perron('C',0.3)), dfdet_detrend_first(dfdet_perron('B',0.3)), dfdet_perron('A',[0.25 0.5 0.75]), ...
+      dfdet_ltrend(8), dfdet_ltrend(20), dfdet_ltrend(25), dfdet_fdesign(@(r) [1, exp(20*r)]), dfdet_fdesign(@(r) [1, 1e8 + double(r > 0.5)],0.5)};
+e0 = zeros(1,0); JW = {e0, e0, 0.3, e0, 0.3, 0.3, e0, 0.3, e0, [0.25 0.5 0.75], e0, e0, e0, e0, 0.5};
 JN = {'trend(1)','trend(-1)','Perron A at 0.3','Perron B at 0.3','Perron C at 0.3','(1, r, 1{r > 0.3}, (r - 0.7)+) by fdesign', ...
       '(1, sin 2 pi r, cos 2 pi r) by fdesign (computational breaks)','detrend_first(Perron C at 0.3)','detrend_first(Perron B at 0.3)', ...
-      'Perron A at 0.25, 0.5, 0.75'};
+      'Perron A at 0.25, 0.5, 0.75','ltrend(8) (computational breaks)','ltrend(20) (computational breaks)','ltrend(25) (computational breaks)', ...
+      '(1, exp 20 r) by fdesign (computational breaks)','(1, 1e8 + 1{r > 0.5}) by fdesign'};
 for k = 1:numel(JD)
     lam = dfdet_jumps(JD{k}); P = dfdet_prep(JD{k});
     check(sprintf('dfdet_jumps: %s (and the jumps of the prepared design)',JN{k}), ...
@@ -377,7 +379,7 @@ for k = 1:numel(JD)
         check(sprintf('dfdet_jumps against the C engine (ltratio_mex(''jumps'', ...)): %s',JN{k}),double(~isequal(ltratio_mex('jumps',d{:}),lam)),0);
     end
 end
-check('dfdet_jumps: the computational breaks of the function design are there',double(numel(JD{7}.br) < 3),0);
+check('dfdet_jumps: the computational breaks of the function designs are there',double(any(cellfun(@(D) numel(D.br),JD([7 11:14])) < 3)),0);
 
 fprintf('\nlargest deviation by group (number of comparisons):\n');
 fn = keys(G);

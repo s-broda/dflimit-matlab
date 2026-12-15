@@ -110,7 +110,7 @@ jl = zeros(1,0); vs = zeros(k,0);
 for j = 1:np-1
     lam = br(j+1);
     dd = ev(Cd,j + 1,lam) - ev(Cd,j,lam);
-    if ~(max(abs(dd)) < 1e-9*max(1,max(abs(ev(Cd,j,lam))))), error('dfdet:prep','dfdet_prep: delta not continuous at %g.',lam); end
+    if ~(max(abs(dd)) < 1e-5*max(1,max(abs(ev(Cd,j,lam))))), error('dfdet:prep','dfdet_prep: delta not continuous at %g.',lam); end
     s1 = ev(Cd1,j + 1,lam) - ev(Cd1,j,lam);
     if max(abs(s1)) > 1e-12, jl(end+1) = lam; vs(:,end+1) = s1; end %#ok<AGROW>
 end

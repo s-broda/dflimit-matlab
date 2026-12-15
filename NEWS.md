@@ -2,11 +2,15 @@
 
 ## 0.6.0 (unreleased)
 
-### The breaks at which a design jumps; the distribution function in [0, 1] (14 December 2026)
+### The breaks at which a design jumps; the distribution function in [0, 1] (14 and 15 December 2026)
 
 - **`dfdet_jumps(D)`** (MATLAB), `ltratio('jumps', D)` (MEX file) and `dfl_design_jumps` (C) return the breaks at which
-  a design jumps, by the engine's own rule (a difference above 1e-12 between the two pieces for some regressor); kinks
-  and computational breaks are left out. `dfdet_prep` now calls `dfdet_jumps` for the rule.
+  a design jumps, by the engine's own rule (some regressor's values on
+  its two sides differ by more than 1e-6 of that regressor's range); kinks and computational breaks are left out, also
+  those of a Legendre basis of high degree (`dfdet_ltrend(p)` with p >= 8) and of a regressor with large values, which the
+  engine's earlier rule (1e-12 in absolute value) took for jumps. The law of the one-step statistic does not change by
+  that (to 1e-11); the GLS law of `dfdet_ltrend(16)`, an error before, is computed.
+  `dfdet_prep` now calls `dfdet_jumps` for the rule.
 - **The distribution function is returned in [0, 1].** Far in the tails the rounding left values up to about 1e-10
   below 0 or above 1 (1 + 1.1e-10 with a fixed start at c = -300); `dfl_det_dist`, `dfl_engine_dist(_ext)`, `dfdet_cdf`
   and `ltratio_cdf` now set them to 0 or 1. `par_mex_check.m` compares F with the reference of DFLimit.jl set into
