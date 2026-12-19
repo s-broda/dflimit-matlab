@@ -3,9 +3,10 @@
  * dist_quantile and ltratio_cdf, ltratio_pdf, ltratio_icdf at full precision, Psi itself, the refusals), and those of a
  * normal component by the shift of the argument in c/test/shift_ref.txt, written by c/test/shift_ref.jl (the same records
  * with H <id> <rho>: dist_cdf, dist_pdf, dist_quantile with rho, method auto), and the behaviour of the interface: the
- * refusal above c = 12, the removed engine and method, verified = 1, the guard's count, the point x*, a vector of points
- * over the threads against the scalar calls, the cache of laws (and of shifted laws), the rule of a normal component and
- * the parabola region on the formula.
+ * refusal above c = 12, the removed engine and method, verified = 1 (NaN where the two evaluations differ by more than vtol),
+ * the guard's count, the point x*, a vector of points over the threads against the scalar calls, the cache of laws (and of
+ * shifted laws), the rule of a normal component, the parabola region on the formula, and the guard's checks at the nodes
+ * with a fixed start (node_checks: with the one circle of before restored by par_test_set the guard trips).
  * Agreement required (laws whose values the guard hands to the old engines: 1e-8, quantiles 1e-6): F within 1e-10, the density within 1e-10 max(1, |f|), the quantiles within 1e-9; Psi is reported
  * (an intermediate check) and required within 1e-8 max(1, |Psi|).
  *   ./dfl_test_par [ref file (default test/par_ref.txt)] [workers (default: the machine's)] [shift ref file (default:
@@ -365,6 +366,25 @@ static void interface_checks(void)   /* (not "interface": a macro of the Windows
     dfl_det_defaults(&o); o.verified = 1; double q;
     if (dfl_det_quantile(&T1, 1, &p5, -5, NAN, NAN, &o, &q, err, sizeof err)) fail("verified quantile: %s", err);
     else { dfl_det_defaults(&o); double Fq; dfl_det_dist_old(2, &T1, 1, &q, -5, &o, &Fq, err, sizeof err); printf("  verified quantile, linear trend, c = -5: F_old(q) - 0.05 = %.3g\n", Fq - 0.05); if (!(fabs(Fq - 0.05) < 1e-9)) fail("verified quantile: F_old(q) - p = %g", Fq - 0.05); }
+    /* verified = 1 where the two differ by more than vtol (vtol = 1e-30): NaN there and a warning that names the largest
+     * difference and the count (until 19 December 2026 the formula's values with the warning); a NaN argument stays NaN and is
+     * not counted; a quantile whose check fails is NaN */
+    {
+        double xn[4] = {-3.0, -2.0, NAN, -1.0}, Fn[4], qn;
+        dfl_det_defaults(&o); o.verified = 1; o.vtol = 1e-30; det_warn_clear();
+        if (dfl_det_dist(2, &T0, 4, xn, -5, &o, Fn, err, sizeof err)) fail("verified, vtol = 1e-30: %s", err);
+        else {
+            const char *w = dfl_det_warning();
+            if (!(isnan(Fn[0]) && isnan(Fn[1]) && isnan(Fn[2]) && isnan(Fn[3]))) fail("verified, vtol = 1e-30: not NaN: %g %g %g %g", Fn[0], Fn[1], Fn[2], Fn[3]);
+            else if (!has(w, "verified = 1: the formula along parabolas and the classical engine (case DU, verified = 1) differ by") || !has(w, "NaN is returned at the 3 arguments where they differ by more"))
+                fail("verified, vtol = 1e-30: the warning %s", w ? w : "(none)");
+            else printf("  verified = 1 with vtol = 1e-30 (intercept, c = -5): NaN at the 3 finite arguments and at NaN, the warning: %s\n", w);
+        }
+        det_warn_clear();
+        if (dfl_det_quantile(&T1, 1, &p5, -5, NAN, NAN, &o, &qn, err, sizeof err)) fail("verified quantile, vtol = 1e-30: %s", err);
+        else if (!isnan(qn) || !has(dfl_det_warning(), "NaN is returned")) fail("verified quantile, vtol = 1e-30: %g, %s", qn, dfl_det_warning() ? dfl_det_warning() : "no warning");
+        else printf("  verified quantile with vtol = 1e-30 (linear trend, c = -5): NaN with the warning\n");
+    }
     dfl_spec DK25 = {NULL, 1, 0, 2.5, NAN};
     if (!dfl_engine_dist(2, 1, &x2, &DK25, 0, 0, 0, 0, 1, out, err, sizeof err) || !has(err, "no second evaluation")) fail("verified DK g0 = 2.5 not refused: %s", err);
     else printf("  verified, case DK with g0 = 2.5: %s\n", err);
@@ -534,6 +554,86 @@ static void interface_checks(void)   /* (not "interface": a macro of the Windows
     dfl_design_free(&T0); dfl_design_free(&T1); dfl_design_free(&Tm); dfl_design_free(&PCd);
 }
 
+/* ---- the guard's checks at the nodes (expchk) and verified = 1 where the two evaluations differ (the Julia testset of that
+ * name, test/parabola.jl): the table's indicator measures the smoothness of Psi and was zero in Raymond Kan's laws of
+ * 19 December 2026 while F was off by order one; with a fixed start each node compares the exponent from its stored
+ * coefficients with the linear system's (par_chk) and looks at the transform's modulus (par_lphi).  With the numerator from
+ * the one circle again (par_test_set(0, ...)) the guard trips with a warning that names the reason, and the old engine's
+ * value is returned; with the node checks switched off as well (the engine before 19 December 2026), verified = 1 returns
+ * NaN and a warning with both values instead of the formula's wrong value ---- */
+static void node_checks(void)
+{
+    char err[2048]; dfl_design A3, C6, T0; dfl_det_opts o; par_law *Q;
+    double l3[3] = {0.05, 0.5, 0.95}, l6[6] = {0.05, 0.1, 0.15, 0.2, 0.25, 0.3};
+    dfl_design_perron('A', 3, l3, &A3, err, sizeof err); dfl_design_perron('C', 6, l6, &C6, err, sizeof err); dfl_design_trend(0, &T0, err, sizeof err);
+    const double Fr = 0.013386465893; double x1 = -2.455, F, xv[2] = {-2.455, NAN}, Fv[2], p = 0.0134, q;
+    const char *REASON = "does not reproduce the fixed start's exponent at its nodes";
+    par_args_t a = {2.99, DFL_START_FIXED, 2.0, NAN, NULL}, a0 = {0, DFL_START_ZERO, 0, NAN, NULL};
+    dfl_det_empty_caches();
+    /* (a) the shipped rule: Perron A, breaks 0.05, 0.5, 0.95, c = c0 = 2.99, gamma0 = 2 */
+    if (par_law_build(&A3, 2.99, &a, &Q, err, sizeof err)) fail("node checks: %s", err);
+    else {
+        double ck = par_chk(Q), lp = par_lphi(Q);
+        printf("  the nodes' checks, Perron A at 0.05, 0.5, 0.95, c = c0 = 2.99, gamma0 = 2: chk %.3g, lphi %.3g\n", ck, lp);
+        if (!(ck > 0 && ck < 1e-10 && lp <= 0)) fail("node checks (A3): chk %g, lphi %g", ck, lp);
+        par_law_free(Q);
+    }
+    dfl_det_defaults(&o); o.c0 = 2.99; o.start = DFL_START_FIXED; o.gamma0 = 2.0; det_warn_clear();
+    if (dfl_det_dist(2, &A3, 1, &x1, 2.99, &o, &F, err, sizeof err)) fail("node checks (A3): %s", err);
+    else if (dfl_det_warning() || !(fabs(F - Fr) < 1e-9)) fail("node checks (A3): F(-2.455) = %.12f (%s)", F, dfl_det_warning() ? dfl_det_warning() : "no warning");
+    else printf("  F(-2.455) = %.12f, no warning\n", F);
+    /* a law without a fixed start: nothing is checked */
+    if (par_law_build(&C6, -5.0, &a0, &Q, err, sizeof err)) fail("node checks (Perron C): %s", err);
+    else { if (par_chk(Q) != 0 || par_lphi(Q) != 0) fail("node checks, no fixed start: chk %g, lphi %g", par_chk(Q), par_lphi(Q)); par_law_free(Q); }
+    /* thresholds below zero: every law with a fixed start trips both checks, and the warning names both (case DU, g0 = 1) */
+    par_test_set(1, -1.0, -1.0); dfl_det_empty_caches();
+    {
+        dfl_det_opts o1; dfl_det_defaults(&o1); o1.start = DFL_START_FIXED; o1.gamma0 = 1.0; double x2 = -2.0, v; det_warn_clear();
+        if (dfl_det_dist(2, &T0, 1, &x2, -5.0, &o1, &v, err, sizeof err)) fail("node checks, thresholds -1: %s", err);
+        else if (!has(dfl_det_warning(), "the formula along parabolas does not reproduce the fixed start's exponent at its nodes and has a transform of modulus above one here, and values are taken from the classical engine"))
+            fail("node checks, thresholds -1: the warning %s", dfl_det_warning() ? dfl_det_warning() : "(none)");
+    }
+    /* (b) the one circle of before: the guard trips, the old engine's value (the inversion on paths) */
+    par_test_set(0, NAN, NAN); dfl_det_empty_caches();
+    if (par_law_build(&A3, 2.99, &a, &Q, err, sizeof err)) fail("node checks, one circle: %s", err);
+    else {
+        printf("  with the numerator from the one circle: chk %.3g, lphi %.3g\n", par_chk(Q), par_lphi(Q));
+        if (!(par_chk(Q) > 1e-8)) fail("node checks, one circle: chk %g", par_chk(Q));
+        par_law_free(Q);
+    }
+    det_warn_clear();
+    if (dfl_det_dist(2, &A3, 1, &x1, 2.99, &o, &F, err, sizeof err)) fail("node checks, one circle: %s", err);
+    else {
+        const char *w = dfl_det_warning(); int ne = par_cache_neng(&A3, 2.99, &a);
+        if (!has(w, REASON) || !(fabs(F - Fr) < 1e-6) || ne != 1) fail("node checks, one circle: F(-2.455) = %.12f, %d handed on, %s", F, ne, w ? w : "no warning");
+        else printf("  the guard trips: F(-2.455) = %.12f from the old engine (%.3g from the reference), the warning: %s\n", F, F - Fr, w);
+    }
+    /* the node checks switched off as well (the engine before 19 December 2026): the formula's wrong value without a warning;
+     * verified = 1: NaN and the warning with both values; the quantile NaN */
+    par_test_set(0, INFINITY, INFINITY); dfl_det_empty_caches(); det_warn_clear();
+    if (dfl_det_dist(2, &A3, 1, &x1, 2.99, &o, &F, err, sizeof err)) fail("node checks off: %s", err);
+    else if (dfl_det_warning() || !(fabs(F - Fr) > 1e-4)) fail("node checks off: F(-2.455) = %.12f (%s)", F, dfl_det_warning() ? dfl_det_warning() : "no warning");
+    else printf("  checks off: F(-2.455) = %.12f (as before 19 December 2026), no warning\n", F);
+    o.verified = 1; det_warn_clear();
+    if (dfl_det_dist(2, &A3, 2, xv, 2.99, &o, Fv, err, sizeof err)) fail("node checks off, verified: %s", err);
+    else {
+        const char *w = dfl_det_warning();
+        if (!(isnan(Fv[0]) && isnan(Fv[1])) || !has(w, "differ by") || !has(w, "NaN is returned at the 1 argument where")) fail("node checks off, verified: %g %g, %s", Fv[0], Fv[1], w ? w : "no warning");
+        else printf("  verified = 1: NaN, NaN; the warning: %s\n", w);
+    }
+    det_warn_clear();
+    if (dfl_det_quantile(&A3, 1, &p, 2.99, NAN, NAN, &o, &q, err, sizeof err)) fail("node checks off, verified quantile: %s", err);
+    else if (!isnan(q) || !has(dfl_det_warning(), "NaN is returned")) fail("node checks off, verified quantile: %g, %s", q, dfl_det_warning() ? dfl_det_warning() : "no warning");
+    else printf("  verified quantile at p = 0.0134: NaN with the warning\n");
+    /* the shipped rule again: verified = 1 agrees, the formula's value, NaN at NaN, no warning */
+    par_test_set(1, NAN, NAN); dfl_det_empty_caches(); det_warn_clear();
+    if (dfl_det_dist(2, &A3, 2, xv, 2.99, &o, Fv, err, sizeof err)) fail("node checks, verified: %s", err);
+    else if (dfl_det_warning() || !(fabs(Fv[0] - Fr) < 1e-9) || !isnan(Fv[1])) fail("node checks, verified: %.12f %g (%s)", Fv[0], Fv[1], dfl_det_warning() ? dfl_det_warning() : "no warning");
+    else printf("  the shipped rule, verified = 1: %.12f and NaN at NaN, no warning\n", Fv[0]);
+    dfl_det_empty_caches();
+    dfl_design_free(&A3); dfl_design_free(&C6); dfl_design_free(&T0);
+}
+
 int main(int argc, char **argv)
 {
     const char *path = argc > 1 ? argv[1] : "test/par_ref.txt";
@@ -595,6 +695,7 @@ int main(int argc, char **argv)
     }
     refusals();
     interface_checks();
+    node_checks();
     printf("%s: %d failures\n", NFAIL ? "FAILED" : "PASSED", NFAIL);
     return NFAIL ? 1 : 0;
 }

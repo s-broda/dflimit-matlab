@@ -228,8 +228,9 @@ static void paropts(const mxArray *a, dfl_det_opts *o)
     o->phi = v[1];
 }
 /* the warnings of the t-ratio's new functions, one for each message of the engine: dfdet:parabola where the guard handed
- * values to the old engines, dfdet:verified where verified = 1 found the old engines beyond vtol (the identifiers of
- * DFDET_PAR of the MATLAB programs), ltratio:det otherwise */
+ * values to the old engines (a table left unresolved, or with a fixed start the nodes' checks failed; and where those have
+ * no value either, NaN), dfdet:verified where verified = 1 found the old engines beyond vtol or without a value (NaN is
+ * returned there; the identifiers of DFDET_PAR of the MATLAB programs), ltratio:det otherwise */
 static void par_warnings(void)
 {
     const char *w = dfl_det_warning();
@@ -239,7 +240,8 @@ static void par_warnings(void)
         const char *e = strchr(w, '\n'); size_t len = e ? (size_t) (e - w) : strlen(w);
         if (len >= sizeof buf) len = sizeof buf - 1;
         memcpy(buf, w, len); buf[len] = 0;
-        const char *id = strstr(buf, "leaves its table unresolved") ? "dfdet:parabola" : strstr(buf, "verified = 1: the formula along parabolas and") ? "dfdet:verified" : "ltratio:det";
+        const char *id = strstr(buf, ", verified = 1: ") ? "dfdet:verified"
+                       : (strstr(buf, "and values are taken from") || strstr(buf, "returns no value here either")) ? "dfdet:parabola" : "ltratio:det";
         mexWarnMsgIdAndTxt(id, "%s", buf);
         if (!e) break;
         w = e + 1;

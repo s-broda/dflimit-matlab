@@ -25,9 +25,10 @@ function varargout = dfdet_cov(op,varargin)
 %   a stationary start; every rho, c0 and start), and outside that range and
 %   with opts.verified the rule of before December 2026: the lines for
 %   0.1 <= rho^2 <= 0.99 with a zero or stationary start at c <= 0, the
-%   mixture otherwise.  Where the formula leaves the law's table unresolved,
-%   the shift of the argument hands its values to the normal average with the
-%   warning dfdet:parabola.  opts.verified: both routes, where they differ by
+%   mixture otherwise.  Where the formula's guard trips (the law's table
+%   unresolved, or with a fixed start the nodes' checks of the transform
+%   failed), the shift of the argument hands its values to the normal average
+%   with the warning dfdet:parabola.  opts.verified: both routes, where they differ by
 %   more than opts.vtol (1e-9) the mixture with half its step on the checked
 %   distribution function, with a warning.  Least squares detrending and the
 %   one-step regression only (DFDet_cov.jl).

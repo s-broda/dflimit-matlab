@@ -59,19 +59,30 @@ function varargout = dfdet_par(op,varargin)
 %   are cached as the laws are ('parslaw', eight).
 %
 %   The values: |q| < 0.1 by the Chebyshev series of F and f through the
-%   formula on [-0.2, 0.2] (gapfit); elsewhere the formula.  Where the table
-%   of q's side is left unresolved beyond 5e-9 (a fixed start with a large
-%   |c g0|), the value is taken from the old engines by the fixed rule of
-%   DFPar.jl (handval): the classical engine (LTRATIO_DIST with engine
-%   'classical') for a classical case, the general engine's inversion on
-%   paths (DFDET_CDF_OLD, DFDET_PDF_OLD) otherwise or where the classical
-%   one refuses, with the warning dfdet:parabola once for each case.
+%   formula on [-0.2, 0.2] (gapfit); elsewhere the formula.  The guard: where
+%   the table of q's side is left unresolved beyond 5e-9 (a fixed start with a
+%   large |c g0|), or, with a fixed start, where the exponent s N(s)/P(s) from
+%   the coefficients stored at a node differs from the direct evaluation by
+%   more than 1e-9 or the transform from them has a modulus above exp(1e-8)
+%   (the nodes' checks at s = +-i u from below the smallest pole to far
+%   beyond the largest, made when the law is set up), the value is taken
+%   from the old engines by the fixed rule of DFPar.jl (handval): the
+%   classical engine (LTRATIO_DIST with engine 'classical') for a classical
+%   case, the general engine's inversion on paths (DFDET_CDF_OLD,
+%   DFDET_PDF_OLD) otherwise or where the classical one refuses, with the
+%   warning dfdet:parabola once for each case, naming the check that failed;
+%   where the inversion on paths has no value either, NaN with a second
+%   warning dfdet:parabola.
 %   verified = true computes every value a second time by the old checked
 %   evaluation (the classical engine with verified = true for a classical
-%   case without vol, the general engine's checked inversion otherwise),
-%   warns (dfdet:verified) where the two differ by more than vtol (1e-9;
-%   the density relative to max(1, f)) and returns the formula's values;
-%   where the old engines refuse the case, an error.
+%   case without vol, the general engine's checked inversion otherwise).
+%   Where the two agree within vtol (1e-9; the density relative to
+%   max(1, f)) the formula's values are returned; where they differ by more,
+%   or the second evaluation has no value, NaN is returned there with the
+%   warning dfdet:verified, which names the largest difference and both
+%   values (until 19 December 2026 the formula's value was returned); a
+%   quantile whose check fails is NaN.  Where the old engines refuse the
+%   case, an error.
 %
 %   With the folder of the MEX file of the C engine ahead of these programs on
 %   the path (LTRATIO_CROUTE('on'), as for the old functions), 'dist' and
@@ -108,6 +119,21 @@ switch op
         S = varargin{1}; L = varargin{2}; sg = varargin{3}; [v,d] = svalv(S,reshape(L,1,[]),sg); varargout = {reshape(v,size(L)),reshape(d,size(L))};
     case 'consts', varargout = {kc()};
     case 'warnreset', handwarn([],'',''); varargout = {};     % (the warnings dfdet:parabola given again, for the tests)
+    case 'dev'
+        % (for the tests: old = DFDET_PAR('dev',name,v) sets the switch NCIRC (false: the fixed start's numerator from the one
+        % circle, as before 19 December 2026; NCIRC of DFPar.jl) or the guard's thresholds of the nodes' checks CHKMAX,
+        % PHIMAX (1e-9, 1e-8) and returns the value before; v = [] the default; DFDET_CACHE('clear') after it, as the laws
+        % built keep their nodes)
+        nm = upper(char(varargin{1})); K = kc();
+        if ~any(strcmp(nm,{'NCIRC','CHKMAX','PHIMAX'})), error('dfdet:args','dfdet_par: the switches are NCIRC, CHKMAX and PHIMAX.'); end
+        old = K.(nm);
+        if numel(varargin) > 1
+            v = varargin{2};
+            if isempty(v), dflt = struct('NCIRC',true,'CHKMAX',1e-9,'PHIMAX',1e-8); v = dflt.(nm); end
+            if strcmp(nm,'NCIRC'), v = logical(v); else, v = double(v); end
+            K.(nm) = v; kc(K);
+        end
+        varargout = {old};
     otherwise, error('dfdet:args','dfdet_par: unknown operation %s.',op);
 end
 end
@@ -267,7 +293,12 @@ Q = law_get(D,c,c0,start,g0,gls,vol);
 n0 = Q.neng;
 [v,Q] = pvals(Q,x,which);
 law_put(Q);
-if verified, par_verify(fn,which,v(:),D,x(:),c,c0,start,g0,gls,vol,vtol,opts,errid); end
+if verified
+    % (the finite arguments, and not the density's infinite value at x*, as the C engine: NaN where the check fails)
+    k = find(isfinite(x(:)) & ~(which == 2 & isinf(v(:))));
+    bad = par_verify(fn,which,v(k),D,x(k),c,c0,start,g0,gls,vol,vtol,opts,errid);
+    v(k(bad)) = NaN;
+end
 info = struct('method','parabola','engine','MATLAB','nhanded',Q.neng - n0,'time',toc(t0));
 end
 
@@ -310,7 +341,10 @@ end
 if nargout > 1, for k = 1:numel(p), [Fq(k),Q] = pcdf(Q,q(k)); end, end
 law_put(Q);
 if verified
-    for k = 1:numel(p), par_verify(fn,1,double(p(k)),D,q(k),c,c0,start,g0,gls,vol,vtol,opts,errid); end
+    % (F at the quantile by the old checked evaluation against p: NaN for a quantile whose check fails)
+    for k = 1:numel(p)
+        if par_verify(fn,1,double(p(k)),D,q(k),c,c0,start,g0,gls,vol,vtol,opts,errid), q(k) = NaN; Fq(k) = NaN; end
+    end
 end
 info = struct('method','parabola','engine','MATLAB','F',Fq,'conv',abs(Fq - p) < 1e-6,'nhanded',Q.neng - n0,'time',toc(t0));
 end
@@ -351,9 +385,14 @@ m = strrep(strrep(strrep(m,'gamma0 != 0','g0 ~= 0'),'(gamma0 = ','(g0 = '),'veri
 error(errid,'%s',m);
 end
 
-function par_verify(fn,which,v,D,xs,c,c0,start,g0,gls,vol,vtol,opts,errid)
-% verified = true: the values a second time by the old checked evaluation, a warning beyond vtol, an error where the old
-% engines refuse the case
+function bad = par_verify(fn,which,v,D,xs,c,c0,start,g0,gls,vol,vtol,opts,errid)
+% verified = true: the values v (which = 1 the distribution function, 2 the density) at xs a second time by the old checked
+% evaluation.  Where the two differ by more than vtol (the density relative to max(1, f)), or the second evaluation has no
+% value (NaN), the value is not verified: bad is true there (the caller returns NaN), and the warning dfdet:verified names
+% the largest difference with both values, and one the arguments at which the second evaluation has no value.  (Until
+% 19 December 2026 the formula's value was returned with the warning; in the laws with a fixed start and two breaks or
+% more that were wrong then, it was the wrong one of the two.  Neither value is the checked one when they differ, so none
+% is returned; a larger vtol accepts a looser agreement.)  Where the old engines refuse the case, an error
 cas = '';
 if isempty(vol) && isscalar(c)
     S = ltratio_spec(D,struct('start',start,'g0',g0,'gls',gls)); cas = S.case;
@@ -377,20 +416,29 @@ catch ME
     if ~(strncmp(ME.identifier,'ltratio:',8) || strncmp(ME.identifier,'dfdet:',6) || strncmp(ME.identifier,'dfx:',4)), rethrow(ME); end
     error(errid,'%s: verified = true: there is no second evaluation of this case (the old engines refuse it: %s)',fn,ME.message);
 end
-w = w(:); v = v(:);
+w = w(:); v = v(:); xs = xs(:);
 if which == 2, d = abs(v - w)./max(1,abs(w)); else, d = abs(v - w); end
-[dm,k] = max(d);
-if dm > vtol
+bad = ~(d <= vtol) & ~(isnan(v) & isnan(w) & isnan(xs));     % (a NaN argument stays NaN)
+kb = find(bad & ~isnan(d));
+if ~isempty(kb)
+    [dm,i] = max(d(kb)); k = kb(i); s = ''; if numel(kb) > 1, s = 's'; end
     warning('dfdet:verified',['%s, verified = true: the formula along parabolas and %s differ by %.3g at x = %.17g (%.17g and %.17g), ' ...
-        'more than vtol = %g; the formula''s value is returned'],fn,eng,dm,xs(k),v(k),w(k),vtol);
+        'more than vtol = %g; NaN is returned at the %d argument%s where they differ by more'],fn,eng,dm,xs(k),v(k),w(k),vtol,numel(kb),s);
+end
+kn = find(bad & isnan(w) & ~isnan(v));
+if ~isempty(kn)
+    s = ''; if numel(kn) > 1, s = 's'; end
+    warning('dfdet:verified','%s, verified = true: %s has no value at %d argument%s (the first: x = %.17g); NaN is returned there',fn,eng,numel(kn),s,xs(kn(1)));
 end
 end
 
 % =====================================================================================================================
 % Constants of the rules
 % =====================================================================================================================
-function K = kc()
+function K = kc(Kn)
+% the constants (kc(K) replaces them: the development switches of DFDET_PAR('dev', ...))
 persistent KK
+if nargin > 0, KK = Kn; K = KK; return, end
 if ~isempty(KK), K = KK; return, end
 K = struct;
 K.NG = 16;
@@ -444,6 +492,12 @@ K.NHMAX = 512; K.NGC2 = 12; K.ADEPH = 0.5; K.YBPAR = [1 0 10; 2 2 16; 3 6 24; 4 
 [K.DExc,K.DEwc,K.DExs,K.DEws] = derule(0.125);
 [K.GA8x,K.GA8w] = gauss(8);
 K.QG = 0.2; K.NGAP = 16; K.UNRESMAX = 5e-9;
+% (the guard's checks at the nodes with a fixed start, expchk: the exponent from the stored coefficients against the linear
+% system's at most CHKMAX (624 laws with a fixed start, c from -30 to 4, up to eight breaks: 1.5e-11 at most in DFLimit.jl;
+% the ten laws that were wrong until 19 December 2026 by the one circle: 3.9e-8 to 3.4e-3), the log of the transform's
+% modulus at most PHIMAX (the weaker check: above it in three of those ten laws only); NCIRC false takes the start's
+% numerator from the one circle, as before 19 December 2026, for the tests: DFDET_PAR('dev', ...))
+K.CHKMAX = 1e-9; K.PHIMAX = 1e-8; K.NCIRC = true;
 % (a normal component by the shift of the argument: the expansion in i eta/x above log(eta) + SLTAY, the real tables read
 % from log(eta) - SLLOW, the window of half-width SW_R in L about log|x| from |x| = SW_X eta, the chirp's phase on a fixed
 % panel at most SPHMAX)
@@ -696,13 +750,13 @@ zs = zs(:).';
 nG = numel(zs);
 lD = complex(zeros(1,nG)); Cz = complex(zeros(r+1,nG)); Nz = complex(zeros(r,nG)); cfz = complex(zeros(1,nG));
 ji = find(zs.^2 <= taum); jd = find(zs.^2 > taum);
-nint = 0;
+nint = 0; ck = [0 0];                                    % (the nodes' checks, expchk: the exponent, log of the modulus)
 fz = zeros(1,0); fE = complex(zeros(1,0)); fC = complex(zeros(r+1,0)); fN = complex(zeros(r,0)); fp = zeros(1,0);
 if taum > 0
     kk = 1:ntau;
     tn = taum*(1 - cos(pi*(kk - 0.5)/ntau))/2;              % increasing
     tz = sqrt(tn);
-    [Lv,Cv,Nv,cfv] = nodedata(Mo,cc,tz.^2,r,fixed);
+    [Lv,Cv,Nv,cfv,ck] = nodedata(Mo,cc,tz.^2,r,fixed,ck);
     Lv = unwrapim(Lv,0);                                   % (from D_V(0) = 1)
     bw = (-1).^kk.*sin(pi*(kk - 0.5)/ntau);
     [lD(ji),Cz(:,ji),Nz(:,ji),cfz(ji)] = tauinterp(zs(ji),tn,bw,Lv,Cv,Nv,cfv,r);
@@ -721,7 +775,7 @@ if taum > 0
 end
 fslot = zeros(1,numel(edges) + 400);
 fslot(fp) = 1:numel(fp);
-[lD(jd),Cz(:,jd),Nz(:,jd),cfz(jd)] = nodedata(Mo,cc,zs(jd).^2,r,fixed);
+[lD(jd),Cz(:,jd),Nz(:,jd),cfz(jd),ck] = nodedata(Mo,cc,zs(jd).^2,r,fixed,ck);
 ndirect = numel(jd);
 [lD,prev] = unwrapim(lD,0);
 % the panels above z_g, one at a time: ratio <= ratio_up, the phase of D_V^{-1/2} below phmax a panel
@@ -733,7 +787,7 @@ while true
     h = min(zlo*(ratio_up - 1),phmax/rate);
     zhi = zlo + h;
     zn = (zlo + zhi)/2 + h/2*GX.';
-    [lb,cb,nb,fb] = nodedata(Mo,cc,zn.^2,r,fixed);
+    [lb,cb,nb,fb,ck] = nodedata(Mo,cc,zn.^2,r,fixed,ck);
     ndirect = ndirect + NG;
     [lb,prev] = unwrapim(lb,prev);
     zz = [zz zn]; LL = [LL lb]; CF = [CF fb]; CC = [CC cb]; NN = [NN nb]; %#ok<AGROW>
@@ -744,12 +798,14 @@ while true
 end
 LEv = -LL/2 + g02*CF;
 G = struct('edges',edges,'z',zz,'E',exp(LEv)./zz,'LE',LEv,'C',CC,'N',NN,'r',r,'Rt',Rt,'mumax',mumax,'taum',taum, ...
-    'nint',nint,'ndirect',ndirect,'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:));
+    'nint',nint,'ndirect',ndirect,'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',ck(1),'lphi',ck(2));
 end
 
-function [lD,C,N,cf] = nodedata(Mo,cc,taus,r,fixed)
+function [lD,C,N,cf,ck] = nodedata(Mo,cc,taus,r,fixed,ck)
 % the data at t = i tau from the engine: (log D_V, C, N, cf); P(s) = prod_k (1 - mu_k s) = sum_m C(m+1) s^m, and with a
-% fixed start E1(s) = s sum_m N(m+1) s^m / P(s) (the r-point transform of P E1 / s on a circle inside the roots)
+% fixed start E1(s) = s sum_m N(m+1) s^m / P(s) (the r-point transform of P E1 / s on a circle inside the roots, then the
+% circles below), and the nodes' checks raise ck = [chk lphi] (expchk; a NaN stays)
+K = kc();
 n = numel(taus);
 lD = complex(zeros(1,n)); C = complex(zeros(r+1,n)); N = complex(zeros(r,n)); cf = complex(zeros(1,n));
 for j = 1:n
@@ -784,7 +840,8 @@ for j = 1:n
         % root, where N vanishes with c).  Each coefficient is taken from the circle on which e(R)/R^m is smallest.
         M = 2*r + 2; th = 2*pi*((0:M-1)' + 0.5)/M; best = inf(r,1);
         am = sort(abs(mu(:)),'descend');
-        for k = 0:r
+        if K.NCIRC, kmax = r; else, kmax = -1; end         % (NCIRC false, a test switch: the one circle)
+        for k = 0:kmax
             if k == 0
                 R = rs;
             else
@@ -807,10 +864,47 @@ for j = 1:n
                 if e < best(m+1), best(m+1) = e; N(m+1,j) = fc(m+1)/pw; end
             end
         end
+        ck = expchk(fx,Cj,N(:,j),mu,r,ld,cf(j),Mo.g0^2,ck);
     elseif fixed
         cf(j) = fx.cf;
     end
 end
+end
+
+function ck = expchk(fx,C,N,mu,r,ld,cf,g02,ck)
+% the checks of a node's coefficients with a fixed start (expchk of DFPar.jl), at s = +-i u (the sign alternating), u on a
+% geometric grid from below the smallest pole 1/|mu_1| to above the largest (ratio 4, 14 points at most) and far beyond it
+% (where the leading coefficients alone are left):
+% (1) the exponent s N(s)/P(s) from the stored coefficients (Horner, as the panels evaluate it) against E1(s) from the
+%     linear system (DFDET_FIXE1): the largest g0^2 |s N/P - E1| min(1, |phi(s)|), phi the transform there (the error that
+%     the difference leaves in the transform; near a pole of E1 on the far side the difference is large and phi is zero);
+% (2) the modulus of the transform from the stored coefficients, which is a characteristic function at these arguments: the
+%     largest log |phi(s)| (at most zero up to rounding).
+% A wrong coefficient of N or of P shows here whatever its cause; the table's own indicator (unres) measures the smoothness
+% of Psi and does not see an error that varies smoothly.  The cost is one r x r linear system a point, at the set-up of the
+% law and with a fixed start only; nothing is added to the panels' sums.  The two raise ck(1) and ck(2) (a NaN stays)
+if g02 == 0, return, end
+a = abs(mu(:)); amax = max(a);
+if any(isnan(a)) || ~(amax > 0), return, end              % (Julia's maximum: NaN, and no check)
+amin = min(a(a > 1e-12*amax));
+le = -real(ld)/2 + g02*real(cf);                          % log |E z| of the node
+u = 0.25/amax; top = 64/amin; us = zeros(14,1); n = 0;
+while true
+    n = n + 1; last = u >= top || n >= 14;
+    if last, u = max(u,top)*1e3; end
+    us(n) = u;
+    if last, break, end
+    u = u*4;
+end
+sg = ones(n,1); sg(2:2:n) = -1;
+s = complex(0,sg.*us(1:n));
+Pv = C(r+1)*ones(n,1); for m = r:-1:1, Pv = Pv.*s + C(m); end
+Nv = N(r)*ones(n,1); for m = r-1:-1:1, Nv = Nv.*s + N(m); end
+X = s.*Nv./Pv; E1 = dfdet_fixe1(fx,s);
+lp = le - log(abs(Pv))/2;
+e = g02*abs(X - E1).*exp(min(lp + g02*real(E1),0,'includenan'));
+ck(1) = max([ck(1); e],[],'includenan');
+ck(2) = max([ck(2); lp + g02*real(X)],[],'includenan');  % log |phi(s)| from the coefficients
 end
 
 function [x,prev] = unwrapim(x,prev)
@@ -2552,16 +2646,37 @@ y = x*b1 - b2 + c(1);
 end
 
 function tf = unresolved(Q,q)
-% has the table of q's side left Psi unresolved beyond UNRESMAX?
+% the guard: has the table of q's side left Psi unresolved beyond UNRESMAX (a fixed start with |c g0| above about 30), or,
+% with a fixed start, has a node's exponent from the stored coefficients differed from the linear system's by more than
+% CHKMAX, or the transform's modulus from them exceeded one by more than PHIMAX (EXPCHK)?  The first measures the
+% smoothness of the table and does not see an error of the transform that varies smoothly (a fixed start with two breaks
+% or more until 19 December 2026: errors of order one in F at an indicator of zero); the other two look at the transform
+% itself, at the set-up of the law
 K = kc();
 if side(q) > 0, T = Q.tabs{1}; else, T = Q.tabs{2}; end
-tf = ~isempty(T) && ~(T.unres <= K.UNRESMAX);           % (a NaN in the table trips it)
+tf = ~nodesok(Q) || (~isempty(T) && ~(T.unres <= K.UNRESMAX));   % (a NaN trips it)
+end
+
+function tf = nodesok(Q)
+% the nodes' checks within their thresholds (a NaN trips it)
+K = kc();
+tf = Q.chk <= K.CHKMAX && Q.lphi <= K.PHIMAX;
+end
+
+function w = guardwhy(Q)
+% which of the guard's checks failed (for the warning)
+K = kc(); w = {};
+for k = 1:2, T = Q.tabs{k}; if ~isempty(T) && ~(T.unres <= K.UNRESMAX), w{end+1} = 'leaves its table unresolved'; break, end, end %#ok<AGROW>
+if ~(Q.chk <= K.CHKMAX), w{end+1} = 'does not reproduce the fixed start''s exponent at its nodes'; end
+if ~(Q.lphi <= K.PHIMAX), w{end+1} = 'has a transform of modulus above one'; end
+if isempty(w), w = 'does not pass its checks'; else, w = strjoin(w,' and '); end
 end
 
 function [v,Q] = handval(Q,q,kind)
-% a value the formula does not take (its guard: a table left unresolved beyond UNRESMAX), by the fixed rule: the classical
-% (low-rank) engine for a classical design, the general engine's inversion on paths otherwise or where the classical one
-% refuses; the warning dfdet:parabola once for each case
+% a value the formula does not take (its guard, UNRESOLVED), by the fixed rule: the classical (low-rank) engine for a
+% classical design, the general engine's inversion on paths otherwise or where the classical one refuses; the warning
+% dfdet:parabola once for each case, naming which of the guard's checks failed; where the inversion on paths has no value
+% either (NaN), NaN with a second warning dfdet:parabola, once for each case
 Q.neng = Q.neng + 1;
 cas = '';
 if isempty(Q.vol) && isscalar(Q.c)
@@ -2583,23 +2698,30 @@ if kind == 1, v = dfdet_cdf_old(q,Q.D,Q.c,o); else, v = dfdet_pdf_old(q,Q.D,Q.c,
 eng = 'the general engine''s inversion on paths';
 if strcmp(Q.start,'fixed') && isscalar(Q.c) && Q.c > 0, eng = [eng ' (documented to 3.2e-6 only for a fixed start above the unit root)']; end
 handwarn(Q,eng,cas);
+if isnan(v), handwarn(Q,'the general engine''s inversion on paths',cas,q); end
 end
 
-function handwarn(Q,eng,cas)
+function handwarn(Q,eng,cas,q)
+% the warning dfdet:parabola of the guard, once for each case and engine; with q, the one that the inversion on paths has
+% no value at q either (NaN returned), once for each case
 persistent seen
 if isempty(seen) || isempty(Q), seen = containers.Map('KeyType','char','ValueType','logical'); end
 if isempty(Q), return, end
-key = [Q.key '|' eng];
+if nargin > 3, key = [Q.key '|nan']; else, key = [Q.key '|' eng]; end
 if isKey(seen,key), return, end
 seen(key) = true;
 nm = 'a design'; if isfield(Q.D,'name') && ~isempty(Q.D.name), nm = char(Q.D.name); end
+if nargin > 3
+    warning('dfdet:parabola','the t-ratio''s distribution, %s, c = %s, x = %.15g: %s returns no value here either; NaN is returned',nm,mat2str(Q.c),q,eng);
+    return
+end
 m = sprintf('the t-ratio''s distribution, %s',nm);
 if ~isempty(cas), m = [m sprintf(' (case %s)',cas)]; end
 m = [m sprintf(', c = %s',mat2str(Q.c))];
 if Q.c0 ~= 0, m = [m sprintf(', c0 = %g',Q.c0)]; end
 if ~strcmp(Q.start,'zero'), m = [m sprintf(', start = ''%s''',Q.start)]; end
 if strcmp(Q.start,'fixed'), m = [m sprintf(', g0 = %g',Q.g0)]; end
-m = [m sprintf(': the formula along parabolas leaves its table unresolved here, and values are taken from %s',eng)];
+m = [m sprintf(': the formula along parabolas %s here, and values are taken from %s',guardwhy(Q),eng)];
 warning('dfdet:parabola','%s',m);
 end
 

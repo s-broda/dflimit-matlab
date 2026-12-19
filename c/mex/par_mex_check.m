@@ -10,7 +10,7 @@ function nfail = par_mex_check(ref)
 %   return noise of order 1e-8 for a density of 1e-40), quantiles within 1e-9 max(1, |q|); the refusals of the file; the
 %   guard's count of the values handed to the old engines, law by law (LTRATIO('handed')); then the options (method and
 %   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 4, a case string with
-%   opts.start), verified (agreement, the warning dfdet:verified beyond vtol, the error where the old engines refuse), the
+%   opts.start), verified (agreement, NaN with the warning dfdet:verified beyond vtol, the error where the old engines refuse), the
 %   warning dfdet:parabola of the guard, the info outputs, opts.rho ~= 1 as the old functions, the old functions under
 %   'cdf_old', 'pdf_old', 'icdf_old'; the turning side (c0 x < 0) against the classical engine in five classical cases,
 %   among them c0 > c > 0 with no value handed on; and, with the MATLAB programs on the path behind this folder, their functions
@@ -152,11 +152,12 @@ lastwarn('');
 Fv = ltratio('cdf', xs, 'DU', -5, struct('verified', true)); [~, wid] = lastwarn;
 ok(isequal(Fv, F) && isempty(wid), 'verified: the formula''s values, no warning (case DU)');
 lastwarn(''); ws = warning('on', 'dfdet:verified');
-ltratio('cdf', xs, PC, -5, struct('verified', true, 'vtol', 1e-30)); [~, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:verified'), ['verified with vtol = 1e-30: the warning dfdet:verified (' wid ')']);
+Fw = ltratio('cdf', [xs NaN], PC, -5, struct('verified', true, 'vtol', 1e-30)); [msg, wid] = lastwarn; warning(ws);
+ok(strcmp(wid, 'dfdet:verified') && all(isnan(Fw)) && contains(msg, 'NaN is returned at the'), ...
+    ['verified with vtol = 1e-30: NaN with the warning dfdet:verified (' wid ': ' msg ')']);
 lastwarn(''); ws = warning('on', 'dfdet:verified');
-ltratio('icdf', 0.05, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:verified'), ['icdf, verified with vtol = 1e-30: the warning dfdet:verified (' wid ')']);
+qw = ltratio('icdf', 0.05, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~, wid] = lastwarn; warning(ws);
+ok(strcmp(wid, 'dfdet:verified') && isnan(qw), ['icdf, verified with vtol = 1e-30: NaN with the warning dfdet:verified (' wid ')']);
 msg = ''; try, ltratio('cdf', -2, 'DK', 0, struct('g0', 2.5, 'verified', true)); catch e, msg = e.message; end
 ok(contains(msg, 'no second evaluation'), ['verified where the old engines refuse: ' msg]);
 % the guard: values handed to the old engines with the warning dfdet:parabola (case DK with a fixed start g0 = 6 at c = -60,

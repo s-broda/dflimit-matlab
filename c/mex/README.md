@@ -151,11 +151,12 @@ thread, as in the first table); the line integral uses the noncentral kernel, wr
 **The t-ratio's distribution (unreleased).** `ltratio('cdf' | 'pdf' | 'icdf', ...)`, with a case string or a design,
 computes by the form along parabolas (`c/dfl_par.c`; the repository README, "One method for the t-ratio's
 distribution"), with the interface of `ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf` of `matlab/`: `opts.method` and
-`opts.engine` are an error, c > 12 is refused, a fixed start (g0 not zero) above c = 4 is refused, `opts.verified` is a second evaluation by the old engines, and the
+`opts.engine` are an error, c > 12 is refused, a fixed start (g0 not zero) above c = 4 is refused, `opts.verified` is a second evaluation by the old engines (NaN with the warning `dfdet:verified` where the two differ by more than `opts.vtol`), and the
 quantile search starts at `x0 = -1.5` and stops at `tol = 1e-11` (1e-10 before). The old computation is `'cdf_old'`,
 `'pdf_old'`, `'icdf_old'`, and it is what `opts.rho ~= 1` uses; `ltratio('clear')` empties the caches and
 `ltratio('handed', cas, c, opts)` returns how many values a cached law took from the old engines (warning
-`dfdet:parabola`). What this file says below about the router, `opts.engine`, the automatic method and one evaluation
+`dfdet:parabola`, which names the guard's check that failed: the table left unresolved or, with a fixed start, the
+transform's checks at the nodes). What this file says below about the router, `opts.engine`, the automatic method and one evaluation
 by default now describes the `_old` functions, and its timing tables are those of the old representations (the new
 method's: `c/test/par_timing_c_t1.txt`). With this folder ahead of `matlab/` on the path, `ltratio_cdf`, `ltratio_pdf`,
 `ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf` and `dfdet_icdf` of `matlab/` hand their calls to the C formula as well

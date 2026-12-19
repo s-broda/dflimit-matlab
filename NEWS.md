@@ -20,6 +20,27 @@
 - Eight such laws are in the reference values (`c/test/par_ref.txt`, cases 289 to 296;
   `matlab/validation/par_ref.txt`, laws L214 to L221, group 16 of `par_test`): the tests passed with the error before,
   and fail with it now.
+- **The guard now checks the transform at the nodes.** With a fixed start, when a law is set up, the exponent of the
+  start's term is evaluated at each node of the grid from the stored coefficients and directly, at up to fourteen
+  points s = ±iu from below the smallest pole to far beyond the largest (`expchk` in `c/dfl_par.c` and
+  `matlab/dfdet_par.m`). Where the two differ by more than 1e-9 (weighted by the modulus of the transform there), or
+  where the transform from the stored coefficients has a modulus above exp(1e-8), the values are taken from the old
+  engines by the fixed rule, as where a table is left unresolved, and the warning (`dfdet:parabola` in MATLAB and the
+  MEX file) names the check that failed. The first check trips on the error of the one circle in all ten laws above that were wrong, the second in some of
+  them only; in 720
+  other laws with a fixed start (sixteen designs with up to six breaks, c from -30 to 4, gamma0 from 0.5 to 5) the
+  largest difference was 2e-11 and none tripped. The thresholds are compile-time constants of the C engine
+  (`PAR_CHKMAX`, `PAR_PHIMAX`). The checks cost 4 to 6 per cent of the set-up of a law with a fixed start in the C
+  engine (one linear system of the start's order per point and node) and nothing for the other laws; values do not
+  change.
+- Where the old engines' inversion on paths has no value either at an argument the guard hands on, the result is NaN,
+  with a second warning that says so.
+- **`verified = true` returns NaN where the two evaluations differ.** Until now it warned where the formula along
+  parabolas and the old checked evaluation differed by more than `vtol` and returned the formula's value, which in the
+  laws above was the wrong one. Now the value is NaN wherever the two differ by more than `vtol` (the density relative
+  to max(1, f)) or the second evaluation has no value; one warning (`dfdet:verified`) names the largest difference,
+  both values, `vtol` and the number of arguments set to NaN. A quantile whose check fails is NaN. Where the two
+  agree, nothing changes; a NaN argument stays NaN without a warning.
 
 ### The breaks at which a design jumps; the distribution function in [0, 1] (14 and 15 December 2026)
 

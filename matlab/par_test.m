@@ -26,13 +26,19 @@ function nfail = par_test(quick,strict)
 %       of the old evaluation without verified, a vector c without vol, no
 %       second evaluation for verified, a fixed start g0 ~= 0 above c = 4);
 %    9. the behaviour of the Julia tests (test/parabola.jl): verified = true
-%       (no warning where the old engines agree, the formula's values; the
-%       warning dfdet:verified with vtol = 1e-17; a variance path), a vector of
+%       (no warning where the old engines agree, the formula's values; NaN
+%       with the warning dfdet:verified with vtol = 1e-17, also for a
+%       quantile; a variance path), a vector of
 %       arguments against scalar calls, the tangency x* (Inf), non-finite x,
 %       F in [0, 1] far in the tails,
 %       the cache of eight laws and DFDET_CACHE('clear'), the guard (a table
 %       marked unresolved hands its values to the old engines, with the
-%       warning dfdet:parabola), the old functions, rho ~= 1;
+%       warning dfdet:parabola; with a fixed start the nodes' checks of the
+%       transform, which the numerator from the one circle of before
+%       19 December 2026 trips, and verified = true returning NaN where the
+%       checks are off and the value wrong; the two evaluations of the old
+%       engine there are left out with PAR_TEST(true)), the old functions,
+%       rho ~= 1;
 %   10. the reference values of the old general engine that DFDET_TEST
 %       checks (validation/det_ref.txt: distribution functions, densities,
 %       quantiles, also through LTRATIO_* with designs and case strings), by
@@ -259,9 +265,13 @@ check('ltratio_cdf case DU, c = 3, g0 = 1.5: computed',double(~isfinite(ltratio_
 check('dfdet_cdf, an intercept at c = 4 (the limit), g0 = 2: computed',double(~isfinite(dfdet_cdf(30,dfdet_trend(0),4,struct('start','fixed','g0',2)))),0);
 check('dfdet_cdf, start fixed with g0 = 0 at c = 9: the zero start',max(abs(dfdet_cdf(x,dfdet_trend(0),9,struct('start','fixed','g0',0)) - dfdet_cdf(x,dfdet_trend(0),9))),0);
 check('dfdet_cdf_old at c = 5 with g0 = 1 (the old range): computed',double(~isfinite(dfdet_cdf_old(-2,dfdet_trend(0),5,struct('g0',1)))),0);
-% verified with vtol below the agreement: the warning dfdet:verified; with a variance path (the general engine's check)
-warning('on','dfdet:verified'); lastwarn(''); ltratio_cdf(-2,'DU',-5,struct('verified',true,'vtol',1e-17)); [~,wid] = lastwarn;
-check('verified, vtol = 1e-17: the warning dfdet:verified',double(~strcmp(wid,'dfdet:verified')),0);
+% verified with vtol below the agreement: NaN with the warning dfdet:verified (the formula's value until 19 December 2026),
+% a NaN argument NaN; a quantile whose check fails NaN; with a variance path (the general engine's check)
+warning('on','dfdet:verified'); lastwarn(''); Fw = ltratio_cdf([-2 NaN -1],'DU',-5,struct('verified',true,'vtol',1e-17)); [msg,wid] = lastwarn;
+check('verified, vtol = 1e-17: NaN with the warning dfdet:verified, which counts the arguments', ...
+    double(~strcmp(wid,'dfdet:verified')) + sum(~isnan(Fw)) + ~contains(msg,'NaN is returned at the 2 arguments'),0);
+lastwarn(''); qw = dfdet_icdf(0.05,dfdet_trend(1),-5,struct('verified',true,'vtol',1e-30)); [~,wid] = lastwarn;
+check('dfdet_icdf, verified, vtol = 1e-30: NaN with the warning dfdet:verified',double(~strcmp(wid,'dfdet:verified')) + ~isnan(qw),0);
 V3 = volpath([0.2 0.7],[1 0.4 2.5]);
 lastwarn(''); Fv = dfdet_cdf([-3 -2],dfdet_trend(1),[-2 -15 -6],struct('vol',V3,'verified',true)); [~,wid] = lastwarn;
 check('verified with a variance path (the general engine''s checked inversion): no warning, the formula''s values', ...
@@ -315,6 +325,40 @@ for k = 1:2
     check(sprintf('the guard, %s: the old engine''s values, nhanded = 2, the warning dfdet:parabola',char(D.name)), ...
         max(abs(F - Fo)) + abs(info.nhanded - 2) + ~strcmp(wid,'dfdet:parabola'),0);
 end
+% the guard's checks at the nodes with a fixed start (EXPCHK of DFDET_PAR; the Julia testset "the guard's checks at the
+% nodes, and verified = true where the two evaluations differ"): model A with breaks at 0.05, 0.5, 0.95, c = c0 = 2.99,
+% g0 = 2 (a law of group 16), F(-2.455) = 0.013386465893 by DFLimit.jl.  The shipped rule passes them; the numerator
+% from the one circle (as before 19 December 2026, DFDET_PAR('dev','NCIRC',false)) trips them and the value comes from the
+% old engine with the warning that names them; with the checks off as well (thresholds Inf) the wrong value of before
+% comes back without a warning, and verified = true returns NaN there with the warning dfdet:verified
+A3 = dfdet_perron('A',[0.05 0.5 0.95]); oA = struct('c0',2.99,'start','fixed','g0',2); FA = 0.013386465893; xA = -2.455;
+dfdet_cache('clear'); dfdet_par('warnreset'); warning('on','dfdet:parabola'); warning('on','dfdet:verified');
+Q = dfdet_par('law',A3,2.99,oA);
+check(sprintf('the nodes'' checks, %s, c = c0 = 2.99, g0 = 2: chk below 1e-10 (%.3g), lphi at most 0 (%.3g)',char(A3.name),Q.chk,Q.lphi), ...
+    double(~(Q.chk < 1e-10 && Q.lphi <= 0)),0);
+lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [~,wid] = lastwarn;
+check('the shipped rule: F(-2.455) as in DFLimit.jl, nothing handed on, no warning',abs(F - FA) + info.nhanded + ~isempty(wid),1e-9);
+Q = dfdet_par('law',dfdet_perron('C',[0.05 0.1 0.15 0.2 0.25 0.3]),-5,struct());
+check('a law without a fixed start (Perron C, six breaks, c = -5): chk = lphi = 0, no checks made',abs(Q.chk) + abs(Q.lphi),0);
+dfdet_par('dev','NCIRC',false); dfdet_cache('clear'); dfdet_par('warnreset');
+Q = dfdet_par('law',A3,2.99,oA);
+check(sprintf('the numerator from the one circle: the nodes'' checks trip (chk %.3g, lphi %.3g)',Q.chk,Q.lphi),double(~(Q.chk > 1e-9 || Q.lphi > 1e-8)),0);
+if ~quick                                                % (the old engine's two evaluations of this law, about two minutes each)
+    lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [msg,wid] = lastwarn;
+    check('the one circle: the guard trips, the old engine''s value, the warning dfdet:parabola names the check', ...
+        double(~(info.nhanded == 1 && strcmp(wid,'dfdet:parabola') && contains(msg,'does not reproduce the fixed start''s exponent at its nodes'))) + abs(F - FA),1e-6);
+end
+dfdet_par('dev','CHKMAX',Inf); dfdet_par('dev','PHIMAX',Inf); dfdet_cache('clear'); dfdet_par('warnreset');
+lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [~,wid] = lastwarn;
+check('the one circle with the checks off: the wrong value of before (off by more than 1e-4), no warning', ...
+    double(~(abs(F - FA) > 1e-4 && info.nhanded == 0 && isempty(wid))),0);
+if ~quick
+    lastwarn(''); Fw = dfdet_cdf([xA NaN],A3,2.99,setf_(oA,'verified',true)); [msg,wid] = lastwarn;
+    check('verified = true there: NaN with the warning dfdet:verified (a NaN argument NaN)', ...
+        double(~(all(isnan(Fw)) && strcmp(wid,'dfdet:verified') && contains(msg,'NaN is returned at the 1 argument where'))),0);
+end
+dfdet_par('dev','NCIRC',[]); dfdet_par('dev','CHKMAX',[]); dfdet_par('dev','PHIMAX',[]); dfdet_cache('clear');
+warning('off','dfdet:parabola');
 dfdet_cache('clear');
 ltratio_switch('mex',mexsw);
 % with the folder of the MEX file ahead on the path: the calls go to the C engine (info.engine), the MATLAB route stays

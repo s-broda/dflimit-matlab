@@ -93,8 +93,9 @@ function varargout = ltratio(what,varargin)
 %   the old engines are documented to 3e-6 only there) and at least -550, and opts with the
 %   fields c0 (0), g0 (0), start and gls (a design), vol, verified (false; true: every value a second time by the old
 %   checked engines, the classical engine with verified = 1 for a classical case without vol, the general engine's
-%   checked inversion on paths otherwise, a warning dfdet:verified where the two differ by more than vtol, 1e-9, the
-%   density relative to max(1, f), the formula's values returned; an error where the old engines refuse the case; with
+%   checked inversion on paths otherwise: the formula's values where the two agree within vtol, 1e-9, the density
+%   relative to max(1, f); NaN with the warning dfdet:verified where they differ by more or the second evaluation has no
+%   value, and NaN for a quantile whose check fails; an error where the old engines refuse the case; with
 %   it phi, hfac and rule, the rules of the old inversion on paths, are allowed), vtol, rho (1), and for 'icdf' x0 (-1.5,
 %   the start of a bracket by doubling steps, then Newton's method safeguarded by bisection) and tol (1e-11, |dx| <
 %   tol max(1, |x|)).  The options method and engine were removed (an error names them, unless opts.rho ~= 1); other

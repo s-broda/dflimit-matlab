@@ -42,14 +42,17 @@ function [F,info] = ltratio_cdf(x,cas,c,opts)
 %   opts.verified = true: every value a second time by the classical programs'
 %   checked evaluation (LTRATIO_CDF_OLD with engine 'classical' and
 %   verified = true; for a design that is not a classical case, or with vol,
-%   the general engine's checked inversion), a warning dfdet:verified where the
-%   two differ by more than opts.vtol (1e-9), the formula's value returned; an
-%   error where the old programs refuse the case.  The options method and
+%   the general engine's checked inversion): the formula's values where the
+%   two agree within opts.vtol (1e-9), NaN with the warning dfdet:verified where
+%   they differ by more or the second has no value; an error where the old
+%   programs refuse the case.  The options method and
 %   engine were removed (an error names them): the representations of the
 %   classical programs, their options and the router remain in
 %   LTRATIO_CDF_OLD, LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD.  Where the method's
-%   table is left unresolved (a few fixed starts with a large |c g0|), the
-%   value is taken from the old engines with the warning dfdet:parabola.
+%   guard trips (its table left unresolved: a few fixed starts with a large
+%   |c g0|; or, with a fixed start, the exponent of the transform not
+%   reproduced at a node of its grid), the value is taken from the old
+%   engines with the warning dfdet:parabola.
 %   Non-finite x: 0 at -Inf, 1 at Inf, NaN at NaN.  F is returned in [0, 1]
 %   (far in the tails the rounding left values up to about 1e-10 outside, which
 %   are set to 0 or 1, as in the C engine).  With the folder of the

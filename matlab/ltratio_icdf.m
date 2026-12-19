@@ -6,7 +6,8 @@ function [q,info] = ltratio_icdf(p,cas,c,opts)
 %   (DFDET_PAR, as DFDET_ICDF computes it for the case's design): a bracket by
 %   steps that double from opts.x0 (-1.5), then Newton's method safeguarded
 %   by bisection, to |dx| < opts.tol (1e-11).  verified = true checks
-%   F(q) = p by the classical programs' checked evaluation.  The other
+%   F(q) = p by the classical programs' checked evaluation (NaN with the
+%   warning dfdet:verified where they differ by more than opts.vtol).  The other
 %   arguments and options as in LTRATIO_CDF (the options method and engine
 %   were removed; the old search: LTRATIO_ICDF_OLD).  info.F holds the
 %   distribution function at q, info.conv |F - p| < 1e-6.

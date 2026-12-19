@@ -6,7 +6,8 @@ function [q,info] = dfdet_icdf(p,D,c,opts)
 %   bracket by steps that double from opts.x0 (-1.5), then Newton's method on
 %   DFDET_CDF with DFDET_PDF, safeguarded by bisection, to |dx| < opts.tol
 %   (1e-11).  verified = true checks F(q) = p by the old checked evaluation
-%   (as in DFDET_CDF).  The other options as in DFDET_CDF; a normal component
+%   (as in DFDET_CDF; NaN with the warning dfdet:verified where they differ
+%   by more than vtol).  The other options as in DFDET_CDF; a normal component
 %   (rho ~= 1) through DFDET_ICDF_OLD (with its own defaults of x0 and tol
 %   where they are not given; by the same formula with the shift of the
 %   argument wherever it covers the law, DFDET_COV).  info.F holds the

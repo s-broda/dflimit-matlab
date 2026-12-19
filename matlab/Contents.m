@@ -43,8 +43,8 @@
 %   case, design, c <= 12 (c <= 4 with a fixed start) and c0; options c0 (the
 %   local null value, 0), g0 (fixed start, 0), vol (volpath), rho (a normal component, by the same
 %   formula with the shift of the argument wherever it covers the law, dfdet_cov), verified (false: one evaluation; true: every value a second time
-%   by the old checked engines, with a warning where they differ by more than
-%   vtol, 1e-9).  The options method and engine were removed (an error names
+%   by the old checked engines; where they differ by more than vtol, 1e-9,
+%   NaN with a warning).  The options method and engine were removed (an error names
 %   them); the classical programs' representations, their router and their
 %   options remain in ltratio_cdf_old, ltratio_pdf_old, ltratio_icdf_old.
 %   The cases are DK, DU, DT (zero or fixed start), SK, SU, ST (stationary
@@ -166,7 +166,8 @@
 %                   parabolas w = omega u^2 - c0 u, tabulated once for a law in log|omega| (Filon panels in z,
 %                   lazy Chebyshev tables, on the side where the parabola turns the split by a ray from the turn), a value one integral
 %                   of a fixed kernel in y; the checks, the cache of eight laws (dfdet_cache('clear')), verified
-%                   and the values handed to the old engines where its table is unresolved (a port of
+%                   and the values handed to the old engines where its guard trips (a table unresolved, or with a
+%                   fixed start the nodes' checks of the transform failed; a port of
 %                   src/DFPar.jl of DFLimit.jl); a normal component by the shift of the argument (the
 %                   transform on the line Im omega = (1 - rho^2)/(2 rho^2) as the Poisson average of the law's
 %                   real-axis table; dfdet_par('shift', ...), the cache of eight shifted laws)

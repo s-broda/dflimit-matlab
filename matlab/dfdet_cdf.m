@@ -31,10 +31,10 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   covers the law, DFDET_COV); verified (false: one evaluation; true: every value a second
 %   time by the old checked evaluation, the classical engine with
 %   verified = true for the classical cases DK, DU, DT, SK, SU, ST, DG, the
-%   general engine's checked inversion on paths otherwise, a warning
-%   dfdet:verified where the two differ by more than vtol, 1e-9, and the
-%   formula's values returned; an error where the old engines refuse the
-%   case), vtol, and with verified = true the rules phi, hfac, rule of the old
+%   general engine's checked inversion on paths otherwise: the formula's
+%   values where the two agree within vtol, 1e-9, NaN with the warning
+%   dfdet:verified where they differ by more or the second has no value; an
+%   error where the old engines refuse the case), vtol, and with verified = true the rules phi, hfac, rule of the old
 %   evaluation.  c must be at most 12 (every element of a vector c): beyond,
 %   the transform is not resolved in double precision and an error is raised;
 %   with a fixed start (g0 ~= 0) at most 4 (beyond, the method's table is not
@@ -42,10 +42,12 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   intercept from c = 6, and the old engines are not reliable there: an
 %   error); at least -550.  The
 %   options method and engine were removed (an error names them; the old
-%   engines with their options: DFDET_CDF_OLD).  Where the method's table is
-%   left unresolved (a few fixed starts with a large |c g0|), the value is
-%   taken from the old engines by a fixed rule, with the warning
-%   dfdet:parabola that names the case (DFDET_PAR).
+%   engines with their options: DFDET_CDF_OLD).  Where the method's guard
+%   trips (its table left unresolved: a few fixed starts with a large
+%   |c g0|; or, with a fixed start, the exponent of the transform not
+%   reproduced at a node of its grid), the value is taken from the old
+%   engines by a fixed rule, with the warning dfdet:parabola that names the
+%   case and the reason (DFDET_PAR).
 %   Non-finite x: F = 0 at -Inf, 1 at +Inf, NaN at NaN.  F is returned in
 %   [0, 1] (far in the tails the rounding left values up to about 1e-10 outside,
 %   which are set to 0 or 1, as in the C engine).
