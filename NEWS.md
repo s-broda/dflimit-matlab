@@ -2,6 +2,25 @@
 
 ## 0.6.0 (unreleased)
 
+### A fixed start with two breaks or more: wrong values without a warning (19 December 2026)
+
+- With a fixed start (`g0` not zero) and a design with two breaks or more, `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf`, the
+  functions `ltratio_*` with a design and the C functions behind them could return wrong values without a warning.
+  With two or three breaks the errors sit in a window above the unit root, c from about 3 to 4, and reach order one:
+  for model A with breaks at 0.05, 0.5 and 0.95, c = c0 = 2.99 and a start of 2, the 1% point came out as -2.337 (C
+  engine) where it is -2.567, and the density was negative near it. With four breaks or more they also occur at and
+  below the unit root, there in the upper part of the distribution and small (with six breaks up to 1e-6 in F and
+  2.5e-4 in f in the examples found), so that they looked plausible.
+- The cause: the coefficients of the numerator of the fixed start's exponent were interpolated on one circle inside
+  the poles, where the leading ones are lost to rounding, and the formula along parabolas uses them at arguments in
+  the hundreds. `nodedata` (in `c/dfl_par.c` and in `matlab/dfdet_par.m`) now samples several circles and takes each
+  coefficient from the one on which its measured error is smallest. The guard did not see the error, since it measures
+  the smoothness of the table. Found and repaired by Raymond Kan.
+- Laws with a zero or a stationary start do not change. The other laws with a fixed start change by less than 1e-10.
+- Eight such laws are in the reference values (`c/test/par_ref.txt`, cases 289 to 296;
+  `matlab/validation/par_ref.txt`, laws L214 to L221, group 16 of `par_test`): the tests passed with the error before,
+  and fail with it now.
+
 ### The breaks at which a design jumps; the distribution function in [0, 1] (14 and 15 December 2026)
 
 - **`dfdet_jumps(D)`** (MATLAB), `ltratio('jumps', D)` (MEX file) and `dfl_design_jumps` (C) return the breaks at which

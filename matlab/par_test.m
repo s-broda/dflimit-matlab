@@ -84,6 +84,15 @@ function nfail = par_test(quick,strict)
 %       before, the refusal of 'shift' outside the formula's range), a vector
 %       against scalar calls, the cache of eight shifted laws, the lines and
 %       the parabola region (DFDET_REGION) on the formula.
+%   16. a fixed start with two breaks or more (the last eight laws of
+%       validation/par_ref.txt; they are Raymond Kan's): model A with breaks
+%       at 0.05, 0.5, 0.95 at c = 2.99 and 3, at 0.25, 0.5, 0.75 at c = 3.37
+%       and at 0.3, 0.7 at c = 3.95; model B with three breaks at c = -1;
+%       models A and C with six breaks at c = 0 and -5.  Until 19 December
+%       2026 the programs returned other values in these laws, most of them
+%       without a warning (the coefficients of the start's numerator in
+%       nodedata of DFDET_PAR came from one circle and lost their leading
+%       terms to rounding).
 %   And for every law: the guard hands values on to the old engines for the
 %   same laws as in Julia (info.nhanded > 0 where Julia's count is).
 %   Groups 7, 10 and 11 are left out with PAR_TEST(true).
@@ -463,7 +472,8 @@ switch func
         elseif id <= 87, g = '5. above the unit root';
         elseif id <= 131, g = '12. the turning side by the ray';
         elseif id <= 168, g = '13. the fixes after the turning side';
-        else, g = '14. nothing handed to the old engines';
+        elseif id <= 213, g = '14. nothing handed to the old engines';
+        else, g = '16. a fixed start with two breaks or more';
         end
     case {'lcdf','lpdf','licdf'}, g = '6. case strings';
     case 'psi', g = '7. Psi';

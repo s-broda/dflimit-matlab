@@ -186,10 +186,11 @@ if ~(ischar(start) || isstring(start)), error(errid,'%s: start must be ''zero'',
 start = lower(char(start));
 if ~any(strcmp(start,{'zero','fixed','stationary'})), error(errid,'%s: start must be ''zero'', ''fixed'' or ''stationary''.',fn); end
 if strcmp(start,'stationary') && g0 ~= 0, error(errid,'%s: g0 (a fixed start) and start = ''stationary'' exclude each other.',fn); end
-% (a fixed start, g0 ~= 0, above c = 4: up to there every law tried resolves, with the peak scaled by the start's
+% (a fixed start, g0 ~= 0, above c = 4: up to there the ten designs tried resolve, with the peak scaled by the start's
 % essential singularity, the turn's step capped by its scale and the panels summed to the grid's first edge above the
-% unit root; beyond, some designs' tables are not resolved, and the old engines are not reliable there; PAR_CMAX_FIXED of
-% DFPar.jl)
+% unit root; with two breaks or more that also takes the coefficients of the start's numerator from several circles,
+% nodedata below, since 19 December 2026; beyond, some designs' tables are not resolved, and the old engines are not
+% reliable there; PAR_CMAX_FIXED of DFPar.jl)
 if strcmp(start,'fixed') && g0 ~= 0 && max(c(:)) > 4
     error(errid,['%s: c = %s with a fixed start (g0 = %g): with a fixed start the distribution is computed for c <= 4 ' ...
         '(beyond, the formula''s table is not resolved and the old engines are not reliable).'],fn,mat2str(c(:).'),g0);
@@ -771,6 +772,40 @@ for j = 1:n
         for m = 0:r-1
             ac = sum(vals.*exp(-2i*pi*((0:r-1)' + 0.5)*m/r));
             N(m+1,j) = ac/(r*rs^m);
+        end
+        % The coefficients of N from more than one circle.  N = P E1/s is a polynomial of degree r - 1, and its values on
+        % a circle of any radius R give all its coefficients, the m-th with the absolute error e(R)/R^m, e(R) the error
+        % of the values there: on the one circle inside the poles (rs) a coefficient whose term is 1e-14 of the largest
+        % there has no digit left, and at |s| = u in the hundreds, where the stretches near u* evaluate N, those are the
+        % leading terms.  So also the circles between the moduli of consecutive poles 1/|mu_k| that are a factor 2.25
+        % apart, and one outside them all.  Each circle is sampled at M = 2r + 2 points: the Fourier coefficients of the
+        % indices r, ..., M - 1 of a polynomial of degree r - 1 vanish, so that what is found there measures e(R) (it is
+        % far above the rounding of the values where E1 itself is a difference of large terms, at and near the unit
+        % root, where N vanishes with c).  Each coefficient is taken from the circle on which e(R)/R^m is smallest.
+        M = 2*r + 2; th = 2*pi*((0:M-1)' + 0.5)/M; best = inf(r,1);
+        am = sort(abs(mu(:)),'descend');
+        for k = 0:r
+            if k == 0
+                R = rs;
+            else
+                if ~(am(k) > 1e-12), break, end
+                if k < r
+                    if ~(am(k+1) > 1e-12) || am(k)/am(k+1) < 2.25, continue, end
+                    R = 1/sqrt(am(k)*am(k+1));
+                else
+                    R = 2/am(k);
+                end
+            end
+            s = R*exp(1i*th);
+            Ps = complex(ones(M,1)); for q = 1:r, Ps = Ps.*(1 - mu(q)*s); end
+            va = Ps.*dfdet_fixe1(fx,s)./s; vm = max(abs(va));
+            if ~(vm > 0) || ~isfinite(vm), continue, end
+            fc = (exp(-1i*th*(0:M-1)).'*va)/M;           % fc(m+1) = (1/M) sum_j va(j) exp(-i th(j) m)
+            eta = max([8.9e-16*vm; abs(fc(r+1:M))]);     % (at least the rounding of the values)
+            for m = 0:r-1
+                pw = R^m; e = eta/pw;
+                if e < best(m+1), best(m+1) = e; N(m+1,j) = fc(m+1)/pw; end
+            end
         end
     elseif fixed
         cf(j) = fx.cf;

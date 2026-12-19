@@ -483,4 +483,21 @@ for (Dt, c, kw) in W12
     law11(Dt, c, kw, xs)
 end
 println("(12) done ", round(time() - t0; digits = 1)); flush(stdout)
+
+# ---- (13) a fixed start with two breaks or more (19 December 2026; the laws are Raymond Kan's): the coefficients of the
+# fixed start's numerator from several circles (nodedata).  Before that change the formula returned other values in these
+# laws, most of them without a warning, in the three programs.  Per law the points of his examples and the nine quantiles;
+# at those points the inversion on paths agrees to 1e-12 ----
+FB = Any[
+ (PA(0.05, 0.5, 0.95), 2.99, (; fx(2.0)..., c0 = 2.99), [-2.6, -2.455, -2.0]),      # (F = 2.98, f = -550 in the C engine)
+ (PA(0.05, 0.5, 0.95), 3.0, (; fx(2.0)..., c0 = 3.0), [-2.455]),                    # (the guard tripped)
+ (PA(0.05, 0.5, 0.95), 2.99, (; fx(2.0)..., c0 = 1.0), [-1.41]),
+ (PA(0.25, 0.5, 0.75), 3.37, (; fx(1.0)..., c0 = 3.37), [-2.5]),                    # (off by 1.5e-4 in F: looked plausible)
+ (PA(0.3, 0.7), 3.95, (; fx(1.0)..., c0 = 3.95), [-2.9]),                           # (two breaks)
+ (PB(0.05, 0.1, 0.15), -1.0, fx(2.0), [0.0]),                                       # (below the unit root)
+ (PA(0.05, 0.1, 0.15, 0.2, 0.25, 0.3), 0.0, fx(2.0), [-1.0]),                       # (six breaks, at the unit root)
+ (PC(0.05, 0.1, 0.15, 0.2, 0.25, 0.3), -5.0, fx(2.0), [-0.3]),
+]
+for (Dt, c, kw, xs) in FB; law11(Dt, c, (; c0 = 0.0, kw...), vcat(xs, qpts(Dt, c, kw, PS9)); brk = false); end
+println("(13) done ", round(time() - t0; digits = 1)); flush(stdout)
 close(out)

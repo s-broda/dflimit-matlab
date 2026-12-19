@@ -388,5 +388,20 @@ for (tok, c, c0) in (("t-1", 0.0, 15.0), ("t-1", -2.0, 8.0), ("t0", 0.0, 10.0), 
 end
 # (no deterministic terms, c = 0, c0 = 15, on 401 points across x = -36 to -33: par_test also checks that F does not fall)
 values(law("t-1", 0.0, (; c0 = 15.0)), "t-1", 0.0, (; c0 = 15.0), collect(range(-36.0, -33.0, length = 401)))
+# (13) a fixed start with two breaks or more (group 16 of par_test; 19 December 2026, the laws are Raymond Kan's): the
+# coefficients of the fixed start's numerator from several circles (nodedata).  Before that change the formula returned
+# other values in these laws, most of them without a warning.  Per law the points of his examples and the nine quantiles;
+# at those points the inversion on paths agrees to 1e-12
+for (tok, c, kw, xs) in (("pA0.05,0.5,0.95", 2.99, (; fx(2.0)..., c0 = 2.99), [-2.6, -2.455, -2.0]),
+                         ("pA0.05,0.5,0.95", 3.0, (; fx(2.0)..., c0 = 3.0), [-2.455]),
+                         ("pA0.05,0.5,0.95", 2.99, (; fx(2.0)..., c0 = 1.0), [-1.41]),
+                         ("pA0.25,0.5,0.75", 3.37, (; fx(1.0)..., c0 = 3.37), [-2.5]),
+                         ("pA0.3,0.7", 3.95, (; fx(1.0)..., c0 = 3.95), [-2.9]),
+                         ("pB0.05,0.1,0.15", -1.0, fx(2.0), [0.0]),
+                         ("pA0.05,0.1,0.15,0.2,0.25,0.3", 0.0, fx(2.0), [-1.0]),
+                         ("pC0.05,0.1,0.15,0.2,0.25,0.3", -5.0, fx(2.0), [-0.3]))
+    Q = quiet(() -> DP.parab2(design(tok), c; kw...))
+    values(law(tok, c, kw), tok, c, kw, vcat(xs, [quiet(() -> DP.pquantile(Q, p)) for p in PS9]))
+end
 close(io)
 println("wrote ", OUT)
