@@ -608,14 +608,15 @@ static void node_checks(void)
         if (!has(w, REASON) || !(fabs(F - Fr) < 1e-6) || ne != 1) fail("node checks, one circle: F(-2.455) = %.12f, %d handed on, %s", F, ne, w ? w : "no warning");
         else printf("  the guard trips: F(-2.455) = %.12f from the old engine (%.3g from the reference), the warning: %s\n", F, F - Fr, w);
     }
-    /* the node checks switched off as well (the engine before 19 December 2026): the value of the one circle without a
-     * warning.  How wrong it is depends on the rounding of the machine (at this argument from 3e-9 to order one on those
-     * tried), so that its size is printed and not tested; verified = 1 where the two evaluations differ is tested above
-     * with a tolerance that cannot be met */
+    /* the node checks switched off as well (the engine before 19 December 2026): the one circle with the table's check
+     * alone.  What that returns depends on the rounding of the machine: at this argument a value off by 3e-9 to order one
+     * without a warning on the Unix machines tried, and on Windows the table's check trips (the old engine's value, with
+     * its warning).  So this is printed and not tested (the call must not fail); verified = 1 where the two evaluations
+     * differ is tested above with a tolerance that cannot be met */
     par_test_set(0, INFINITY, INFINITY); dfl_det_empty_caches(); det_warn_clear();
     if (dfl_det_dist(2, &A3, 1, &x1, 2.99, &o, &F, err, sizeof err)) fail("node checks off: %s", err);
-    else if (dfl_det_warning()) fail("node checks off: F(-2.455) = %.12f (%s)", F, dfl_det_warning());
-    else printf("  checks off: F(-2.455) = %.12f (%.3g from the reference on this machine), no warning\n", F, F - Fr);
+    else printf("  checks off: F(-2.455) = %.12f (%.3g from the reference on this machine), %s\n", F, F - Fr,
+                dfl_det_warning() ? "the table's check trips" : "no warning");
     o.verified = 1;
     /* the shipped rule again: verified = 1 agrees, the formula's value, NaN at NaN, no warning */
     par_test_set(1, NAN, NAN); dfl_det_empty_caches(); det_warn_clear();

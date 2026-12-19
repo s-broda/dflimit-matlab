@@ -329,10 +329,10 @@ end
 % nodes, and verified = true where the two evaluations differ"): model A with breaks at 0.05, 0.5, 0.95, c = c0 = 2.99,
 % g0 = 2 (a law of group 16), F(-2.455) = 0.013386465893 by DFLimit.jl.  The shipped rule passes them; the numerator
 % from the one circle (as before 19 December 2026, DFDET_PAR('dev','NCIRC',false)) trips them and the value comes from the
-% old engine with the warning that names them; with the checks off as well (thresholds Inf) the value of the one circle
-% comes back without a warning.  How wrong that value is depends on the rounding of the machine (at this argument from
-% 3e-9 to order one on the machines tried), so that its size is printed and not tested; verified = true where the two
-% evaluations differ is tested in group 9 with a tolerance that cannot be met
+% old engine with the warning that names them; with the checks off as well (thresholds Inf) the table's check is alone.
+% What the one circle then returns depends on the rounding of the machine (at this argument a value off by 3e-9 to order
+% one without a warning, or the table's check trips: the C engine on Windows), so that it is printed and not tested;
+% verified = true where the two evaluations differ is tested in group 9 with a tolerance that cannot be met
 A3 = dfdet_perron('A',[0.05 0.5 0.95]); oA = struct('c0',2.99,'start','fixed','g0',2); FA = 0.013386465893; xA = -2.455;
 dfdet_cache('clear'); dfdet_par('warnreset'); warning('on','dfdet:parabola'); warning('on','dfdet:verified');
 Q = dfdet_par('law',A3,2.99,oA);
@@ -352,8 +352,7 @@ if ~quick                                                % (the old engine's two
 end
 dfdet_par('dev','CHKMAX',Inf); dfdet_par('dev','PHIMAX',Inf); dfdet_cache('clear'); dfdet_par('warnreset');
 lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [~,wid] = lastwarn;
-check(sprintf('the one circle with the checks off: nothing handed on, no warning (F off by %.3g on this machine)',abs(F - FA)), ...
-    double(~(info.nhanded == 0 && isempty(wid))),0);
+fprintf('  ----  the one circle with the checks off (not tested): F off by %.3g on this machine, %d handed on, warning ''%s''\n',abs(F - FA),info.nhanded,wid);
 dfdet_par('dev','NCIRC',[]); dfdet_par('dev','CHKMAX',[]); dfdet_par('dev','PHIMAX',[]); dfdet_cache('clear');
 warning('off','dfdet:parabola');
 dfdet_cache('clear');
