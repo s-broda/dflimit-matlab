@@ -1,5 +1,5 @@
 % The exact limiting distribution of the Dickey-Fuller t-ratio
-% Version 0.6.0 02-Dec-2026
+% Version 0.6.0 20-Dec-2026
 %
 % MATLAB programs accompanying
 %
