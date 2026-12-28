@@ -216,7 +216,9 @@ int main(int argc, char **argv)
             read_law(&p, &l); int rc = 0, n = 1; double at = 1e-10, rt = 0;
             char k = tag[0];
             if (strchr("FfCSZ", k)) { n = inum(&p); for (int i = 0; i < n; i++) x[i] = num(&p); }
-            if (k == 'F' || k == 'f') { rc = dfl_det_dist(k == 'F' ? 2 : 1, l.D, n, x, l.c, &l.o, v, err, sizeof err); if (k == 'f') rt = 1e-10; }
+            if (k == 'F' || k == 'f') { rc = dfl_det_dist(k == 'F' ? 2 : 1, l.D, n, x, l.c, &l.o, v, err, sizeof err); if (k == 'f') rt = 1e-10;
+                /* a fixed start g multiplies the rounding of the exponent by g^2: the differences between compilers reach 1e-9 at g = 130 */
+                if (l.o.start == DFL_START_FIXED) at *= fmax(1.0, l.o.gamma0 * l.o.gamma0 / 100.0); }
             else if (k == 'Q') { x[0] = num(&p); rc = dfl_det_quantile(l.D, 1, x, l.c, -2.0, 1e-9, &l.o, v, err, sizeof err); at = 1e-9; }
             else if (k == 'T') {
                 det_prep *P = det_prep_cached(l.D, l.o.gls, err, sizeof err); det_model Mo; int mult; at = 0; rt = 1e-10;
