@@ -4,7 +4,8 @@ function F = msb_cdf(x,D,c,opts)
 %   F = MSB_CDF(x,D,c,opts) is the limit of P(MSB <= x) for Stock's modified
 %   Sargan-Bhargava statistic with the data GLS-detrended at cbar = opts.gls
 %   (-13.5): MSB => sqrt(V_g), so that F(x) = P(V_g <= x^2) (DFDET_V_CDF) for
-%   x > 0 and 0 for x <= 0.
+%   x > 0 and 0 for x <= 0.  opts.start 'stationary' (c < 0) and opts.g0 as in
+%   DFDET_CDF.
 %
 %   Example: msb_cdf(0.144, dfdet_perron('B', 0.5), 0, struct('gls', -17.8))   % 0.0491
 %

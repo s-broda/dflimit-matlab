@@ -20,6 +20,9 @@ step_ref.txt   the reference values of the regimes by two sweeps (the transform 
                of regimes, at 18 and 55 regimes) and of the variance profile of a series (variance_profile; its
                p-values at the Treasury bill series) of the Julia engine, written by c/test/step_ref.jl (the same
                file as c/test/step_ref.txt), read by ../ext_test.m
+start_ref.txt  the reference values of the starts of the three t-ratios with and without regimes, of GLS detrending with
+               the first observation weighted and of the point-optimal statistic under a stationary start of the Julia
+               engine, written by c/test/start_ref.jl (the same file as c/test/start_ref.txt), read by ../start_test.m
 tb3ms.txt      the three-month Treasury bill rate, April 1951 to December 2007 (681 monthly observations), the
                series of the lead paper's illustration (the same file as c/test/tb3ms.txt), read by ../ext_test.m
 python_exact_reference.json   the twelve stored reference values of the Julia engine (computed

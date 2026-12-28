@@ -1,6 +1,8 @@
 function q = msb_quantile(p,D,c,opts)
 %MSB_QUANTILE  Quantiles of the limit of MSB with GLS detrending (by bisection on its distribution function, 60 steps).
 %
+%   opts.start 'stationary' and opts.g0 as in MSB_CDF.
+%
 %   Example: msb_quantile(0.05, dfdet_perron('B', 0.5), 0, struct('gls', -17.8))   % 0.14427
 %
 %   See also MSB_CDF.

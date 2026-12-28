@@ -1,5 +1,5 @@
 % The exact limiting distribution of the Dickey-Fuller t-ratio
-% Version 0.6.0 20-Dec-2026
+% Version 0.7.0 28-Dec-2026
 %
 % MATLAB programs accompanying
 %
@@ -150,11 +150,12 @@
 % several known dates, smooth functions of t/n; the joint moment generating function of U and V through a small
 % determinant, its roots in the argument of U followed along an outer contour in t, and the inversion on paths
 % around the roots, a double integral of functions in closed form; a port of the Julia engine DFLimit.DFDet)
-%   dfdet_trend, dfdet_perron, dfdet_fdesign, dfdet_ltrend, dfdet_design_from_matrix, dfdet_detrend_first, dfdet_determ
+%   dfdet_trend, dfdet_perron, dfdet_fdesign, dfdet_ltrend, dfdet_design_from_matrix, dfdet_detrend_first, dfdet_weight_first, dfdet_determ
 %                 - the designs: polynomial trends, Perron's models A, B, C with one or several breaks, regressors
 %                   given by a function (Chebyshev interpolants per piece), the orthonormal Legendre trend, the
-%                   design of a regressor matrix (its breaks detected), the statistic that detrends first, and
-%                   any piecewise polynomial regressors
+%                   design of a regressor matrix (its breaks detected), the statistic that detrends first, GLS
+%                   detrending with the first observation weighted (Elliott, 1999), and any piecewise polynomial
+%                   regressors
 %   dfdet_jumps   - the breaks at which a design jumps (the regressors discontinuous there; the engine's rule, a
 %                   difference above 1e-12 between the pieces), as against kinks and computational breaks
 %   dfdet_cdf, dfdet_pdf, dfdet_icdf, dfdet_mom
@@ -185,7 +186,8 @@
 %                   linear trend), local power of the left-tailed tests, regions bounded by lines and parabolas
 %   pt_cdf, pt_pdf, pt_quantile, pt_power, pt_envelope
 %                 - the point-optimal statistic of Elliott, Rothenberg and Stock and the Gaussian power envelope
-%                   for any design (one inversion of its characteristic function: by default up to c = 4 the
+%                   for any design, and with dfdet_weight_first(D) those of Elliott (1999) under a stationary
+%                   start (one inversion of its characteristic function: by default up to c = 4 the
 %                   single inversion of Bao and Kan with the branch from the pivots, dfdet_kan; opts.method 'grid'
 %                   the fixed grid of Gil-Pelaez, dfdet_qgrid)
 %   dfdet_kan     - the general engine's transform with the branch of the square root of its determinant from the
@@ -198,8 +200,8 @@
 % ltratio_cdf, ltratio_pdf, ltratio_icdf)
 %   volpath       - volatility (and persistence) regimes between known dates: opts.vol, with c a number or a
 %                   vector of one value per regime (every c in [-480, 0]; least squares or GLS detrending, the
-%                   statistic that detrends first, a zero or a stationary start, that of the first regime; a
-%                   fixed start refused with more than one regime; the inversion on paths of the volatility
+%                   statistic that detrends first, a zero, a stationary, that of the first regime, or a fixed
+%                   start, this by the formula along parabolas alone; the volatility
 %                   transform, from six regimes on by two sweeps over the regimes, at a cost linear in their
 %                   number, dfdet_step)
 %   variance_profile - the variance profile of a series estimated with one regime per observation, as a
@@ -220,10 +222,16 @@
 %                   six regimes on (dfdet_step('min')): a path with one regime per observation is practical
 %   ext_test      - the extensions against the Julia engine (validation/ext_ref.txt; the regimes by two
 %                   sweeps and the variance profile, validation/step_ref.txt) and the MEX file
+%   start_test    - the starts of the three t-ratios with and without regimes, the first observation weighted and
+%                   the point-optimal statistic under a stationary start (validation/start_ref.txt)
 %   dfdet_prep    - the prepared design: the functionals ell, the matrices A, B of U + 1/2 and V - int J^2, the
 %                   roots and their signs (least squares, GLS, the point-optimal and the LM statistics)
 %   dfdet_model, dfdet_startmodel - the design with its start (the shift of the fixed start, the extended
 %                   matrices of the stationary start), cached
+%   dfdet_gls     - GLS detrending: its directions and matrices, how the trend functions meet the origin, and the
+%                   matrices of the starts that are not zero
+%   dfdet_gram, dfdet_span_has_constant - the Gram matrix of piecewise polynomials, and whether a constant lies in
+%                   the span of a design
 %   dfdet_sigma   - the covariance Sigma(theta) of ell under the tilted Ornstein-Uhlenbeck law
 %   dfdet_mgf, dfdet_dval, dfdet_logmgf, dfdet_fixe1 - the joint moment generating function: log D_V(t), the
 %                   roots, the data of the fixed start, the determinant, its value at points (s, t)

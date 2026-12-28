@@ -5,7 +5,7 @@ function F = mza_cdf(y,D,c,opts)
 %   coefficient statistic of Ng and Perron with the data GLS-detrended at
 %   cbar = opts.gls (-13.5): its limit is that of the coefficient statistic of
 %   the GLS-detrended regression, (U - c0 V)/V (DFDET_COEF_CDF).  Other options
-%   as in DFDET_COEF_CDF.
+%   (opts.start 'stationary' with c < 0 among them) as in DFDET_COEF_CDF.
 %
 %   Example: mza_cdf(-23.659, dfdet_perron('B', 0.5), 0, struct('gls', -17.8))   % 0.05
 %

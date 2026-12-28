@@ -231,9 +231,8 @@ if ~isempty(gls)
     if ~(isnumeric(gls) && isscalar(gls) && isreal(gls) && isfinite(gls) && gls < 0), error(errid,'%s: GLS detrending needs opts.gls = cbar < 0 (a finite number).',fn); end
     gls = double(gls);
     if strcmp(D.detrend,'first'), error(errid,'%s: %s.',fn,dfdet_msg('first_gls')); end
-    if ~strcmp(start,'zero'), error(errid,'%s: %s.',fn,dfdet_msg('gls_start')); end
 end
-if strcmp(D.detrend,'first') && ~strcmp(start,'zero'), error(errid,'%s: %s.',fn,dfdet_msg('first_start')); end
+if isempty(gls) && strcmp(D.detrend,'weighted'), error(errid,'%s: %s.',fn,dfdet_msg('weight_gls')); end
 if isempty(vol)
     % (the range of the model: with deterministic terms and a fixed start c <= 10, DFDET_CMAX; startmodel of DFDet.jl; no
     % longer reached, as c <= 12, and c <= 4 with a fixed start, are checked before)
@@ -464,6 +463,9 @@ K.BARYG = zeros(1,NG);
 for g = 1:NG, K.BARYG(g) = 1/prod(K.GX(g) - K.GX([1:g-1, g+1:NG])); end
 K.PKW = [1 6]; K.PKWM = 0.25; K.PKDOM = 0.25; K.PKD = 16; K.RESMAX = 0.5; K.ZSF = 5e-3; K.FPF = 0.25; K.KG = 40; K.NTAU = 20;
 K.CP2MAX = 12;
+% (the range of GLS detrending with a fixed start and trend functions that do not vanish at the origin, see PARAB2: found
+% against the sum over the nodes itself, 19 December 2026, DFLimit.jl)
+K.GLSCG = 200; K.GLSCG0 = 50;
 K.TFP = true; K.TFPZ = 0.5; K.TFPH = 1;
 % (the turning side by the ray at the turn, psid_ray of DFPar.jl: the turn's step in z at most TZSTEP grid panels, its
 % panels at most THMAX wide in theta; no split where lam u* <= THB; a zero of P near the ray where |P(sc)| < BRK_TAU
@@ -654,7 +656,7 @@ function Q = parab2(D,c,c0,start,g0,gls,vol)
 K = kc();
 VM = [];
 if ~isempty(vol)
-    [VM,c1] = dfdet_vol('args','dfdet_par',D,c,struct('vol',vol),start,g0,gls);
+    [VM,c1] = dfdet_vol('args','dfdet_par',D,c,struct('vol',vol),start,g0,gls,false,true);
     if isempty(VM), c = c1; end
 end
 if isempty(VM)
@@ -662,15 +664,36 @@ if isempty(VM)
 else
     Mo = VM; cc = 0;
 end
-fixed = isempty(VM) && strcmp(Mo.start,'fixed');
+fixed = strcmp(Mo.start,'fixed');
 if fixed, g02 = Mo.g0^2; lam = 0.5 + Mo.kappa*g02; else, g02 = 0; lam = 0.5; end
-% (a fixed start: finer panels from |c g0| = 25 and from |c g0| = 80, the transforms at every node from 25; DFPar.jl)
-if fixed, cg = abs(min(c)*Mo.g0); else, cg = 0; end
-lvl = (cg >= 25) + (cg >= 80);
+% (a fixed start: finer panels from |c g0| = 25 and from |c g0| = 80, the transforms at every node from 25; with regimes the
+% start counts in units of the standard deviation of the first one, the finer panels are taken always and the finest from 60
+% on, since by the thresholds above some laws of moderate size were left unresolved, with F off by up to 7e-2; DFPar.jl)
+cg = 0; cs = [25 80];
+if fixed, cg = abs(min(c)*Mo.g0); if ~isempty(VM), cg = cg/VM.om(1); cs = [0 60]; end, end
+lvl = fixed*((cg >= cs(1)) + (cg >= cs(2)));
+% (GLS detrending with the start in the denominator, DFDET_GLS: its range, |c g0| (int delta_0^2)^{1/2}; the norm of B y - bq/2
+% = s is that of delta_0)
+shifted = fixed && Mo.cq ~= 0;
+if shifted
+    cgd = cg*norm(Mo.B*Mo.yb - Mo.bq/2);
+    if c0 == 0, cgm = K.GLSCG; else, cgm = K.GLSCG0; end
+    if ~(cgd <= cgm*(1 + 1e-12))                            % (a value at the limit itself, up to rounding)
+        error('dfdet:args',['GLS detrending with a fixed start and trend functions that do not vanish at the origin: the largest |c| times ' ...
+            '|g0| (int delta_0^2)^{1/2}, delta_0 the function of the span that is one at the origin (with regimes over omega_1), must be ' ...
+            'at most %g, and %g with c0 ~= 0; it is %.4g here.'],K.GLSCG,K.GLSCG0,cgd);
+    end
+end
 if ~fixed, gsub = 1; else, gs3 = [2 4 6]; gsub = gs3(lvl+1); end
-ru3 = [1.5 1.2 1.1]; ph3 = [4 2 1];
+ru3 = [1.5 1.2 1.1]; ph3 = [4 2 1]; zg = 2;
 ratio_up = ru3(lvl+1); phmax = ph3(lvl+1); interp = lvl == 0;
-G = grid2(K,Mo,cc,fixed,g02,1e-13,2.0,ratio_up,phmax,K.NTAU,interp,gsub);
+if shifted
+    % the start adds Vm = g0^2 Im cf'(0) to the mean of V, and the transform the factor exp(i z^2 Vm) about: the geometric
+    % panels end at z = 1 (above it GRID2 counts that phase), the last of them with at most 6 radians of it
+    [~,~,~,f1] = dfdet_mgf(Mo,cc,complex(0,1e-4)); Vm = g02*abs(imag(f1.cf))/1e-4;
+    zg = 1; gsub = min(max(ceil(2*log(2)*Vm/6),gsub),40);
+end
+G = grid2(K,Mo,cc,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,shifted);
 Q = G;
 Q.g02 = g02; Q.lam = lam; Q.c0 = double(c0);
 Q.tabs = {[],[]}; Q.gap = [];
@@ -681,7 +704,7 @@ if isempty(VM), Q.cpk = max(double(c),0); else, Q.cpk = 0; end
 Q.zm = sqrt(G.taum);
 Q.neng = 0;
 Q.cmin = min(c(:))*max(1,g02);
-Q.fixed = fixed;
+Q.fixed = fixed; Q.invol = ~isempty(VM);
 [Q.pkY,Q.pkR,Q.pkok] = peakroots(K,G.C,G.z,G.r,isempty(VM) && isscalar(c) && c > 0);
 Q.key = '';
 end
@@ -728,7 +751,7 @@ for m = r:-1:1, Pd = Pd.*s + Pv; Pv = Pv.*s + C(m,:); end
 ds = Pv./Pd;
 end
 
-function G = grid2(K,Mo,cc,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub)
+function G = grid2(K,Mo,cc,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub,shifted)
 % the grid in z and the data at its nodes
 NG = K.NG; GX = K.GX;
 tp = 1e-6; [~,ld1,mu1] = dfdet_mgf(Mo,cc,complex(0,tp)); r = numel(mu1);
@@ -784,6 +807,9 @@ zlo = edges(end);
 while true
     n = numel(zz);
     rate = abs(imag(LL(n)) - imag(LL(n-1)))/(2*(zz(n) - zz(n-1))) + 0.05;
+    % (GLS detrending with a fixed start in the denominator: far below the unit root V is concentrated near g0^2 int
+    % delta_0^2, and the phase g0^2 Im cf of the start's mean shift is the larger one)
+    if shifted, rate = rate + g02*abs(imag(CF(n)) - imag(CF(n-1)))/(zz(n) - zz(n-1)); end
     h = min(zlo*(ratio_up - 1),phmax/rate);
     zhi = zlo + h;
     zn = (zlo + zhi)/2 + h/2*GX.';
@@ -797,6 +823,7 @@ while true
     if zhi > 1e4, break, end
 end
 LEv = -LL/2 + g02*CF;
+fslot(end+1:numel(edges)) = 0;
 G = struct('edges',edges,'z',zz,'E',exp(LEv)./zz,'LE',LEv,'C',CC,'N',NN,'r',r,'Rt',Rt,'mumax',mumax,'taum',taum, ...
     'nint',nint,'ndirect',ndirect,'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',ck(1),'lphi',ck(2));
 end
@@ -1983,7 +2010,9 @@ for j = 1:nbs
 end
 acc = cell(1,nbs);
 lev = {1:4:33, K.CC9, 1:4:33, 9; 3:4:31, K.CC17, 1:2:33, 17; 2:2:32, K.CC33, 1:33, 33};
-NBATCH = 64;
+% (values of Psi evaluated together: 64, fewer on a grid of more than 8192 nodes, as GLS detrending with a large fixed start
+% has it, up to 2e5 nodes, where 64 at a time took several gigabytes)
+NBATCH = max(1,min(64,floor(64*8192/numel(Q.z))));
 nev = 0;
 while ~isempty(pend)
     n = size(pend,1);
@@ -2673,6 +2702,11 @@ if isempty(w), w = 'does not pass its checks'; else, w = strjoin(w,' and '); end
 end
 
 function [v,Q] = handval(Q,q,kind)
+if nosecond(Q)
+    % (a fixed start under regimes, or with GLS detrending in the denominator (kappa = 0, lam = 1/2): the inversion on paths
+    % does not compute the first and fails for the second where the guard trips, so there is no value)
+    v = NaN; nohandwarn(Q); return
+end
 % a value the formula does not take (its guard, UNRESOLVED), by the fixed rule: the classical (low-rank) engine for a
 % classical design, the general engine's inversion on paths otherwise or where the classical one refuses; the warning
 % dfdet:parabola once for each case, naming which of the guard's checks failed; where the inversion on paths has no value
@@ -2701,6 +2735,17 @@ handwarn(Q,eng,cas);
 if isnan(v), handwarn(Q,'the general engine''s inversion on paths',cas,q); end
 end
 
+function tf = nosecond(Q)
+% whether the law has no second method where the guard trips: a fixed start under regimes, or in the denominator
+tf = Q.fixed && (Q.invol || (~isempty(Q.gls) && Q.lam == 0.5));
+end
+
+function nohandwarn(Q)
+% the warning dfdet:parabola where the guard trips and there is no second method: NaN, once for each case
+if isempty(Q.vol) || ~Q.invol, w = ''; else, w = ', with regimes'; end
+handwarn(Q,w,'',NaN);
+end
+
 function handwarn(Q,eng,cas,q)
 % the warning dfdet:parabola of the guard, once for each case and engine; with q, the one that the inversion on paths has
 % no value at q either (NaN returned), once for each case
@@ -2711,6 +2756,13 @@ if nargin > 3, key = [Q.key '|nan']; else, key = [Q.key '|' eng]; end
 if isKey(seen,key), return, end
 seen(key) = true;
 nm = 'a design'; if isfield(Q.D,'name') && ~isempty(Q.D.name), nm = char(Q.D.name); end
+if nargin > 3 && isnan(q)
+    m = sprintf('the t-ratio''s distribution, %s, c = %s',nm,mat2str(Q.c));
+    if Q.c0 ~= 0, m = [m sprintf(', c0 = %g',Q.c0)]; end
+    m = [m sprintf(', start = ''fixed'', g0 = %g',Q.g0) eng];
+    if ~isempty(Q.gls), m = [m sprintf(', gls = %g',Q.gls)]; end
+    warning('dfdet:parabola','%s: the formula along parabolas %s here; NaN is returned',m,guardwhy(Q)); return
+end
 if nargin > 3
     warning('dfdet:parabola','the t-ratio''s distribution, %s, c = %s, x = %.15g: %s returns no value here either; NaN is returned',nm,mat2str(Q.c),q,eng);
     return
@@ -2773,7 +2825,7 @@ if n < 4
 end
 fo = isfinite(x) & abs(x) >= K.QG/2;
 if which == 2 && Q.c0 > 0 && Q.r == 1, fo = fo & ~(abs(x + 2*sqrt(Q.lam*Q.c0)) <= 1e-12*abs(x)); end
-mono = false(size(x)); lq = zeros(size(x));
+mono = false(size(x)); lq = zeros(size(x)); Q0 = Q;
 for k = find(fo(:)).'
     sg = side(x(k));
     [T,lqk,mode,Y,YS,mu,lqe,lo,hi,Q] = yplan(Q,x(k),sg);
@@ -2790,7 +2842,12 @@ for k = find(fo(:)).'
     Q = settab(Q,T);
     mono(k) = mode == 0; lq(k) = lqk;
 end
-if unresolved(Q,-1) || unresolved(Q,1), mono(:) = false; end
+if unresolved(Q,-1) || unresolved(Q,1)
+    mono(:) = false;
+    % (no second method: from the tables as they were, since those of the points together would trip at every point where
+    % DFLimit.jl gives the values that come before the one at which the guard trips)
+    if nosecond(Q), Q = Q0; end
+end
 for sg = [1 -1]
     k = find(mono(:) & (sg == 1) == (x(:) <= 0));
     if isempty(k), continue, end

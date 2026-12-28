@@ -1,7 +1,9 @@
 # The C engine (c/): compiled and checked against the reference values of the Julia engine (c/test/*_ref.txt) on
 # Linux, macOS and Windows, all the tests that c/build.sh builds (the applications, the linear form U - aV and the
 # power envelope: dfl_test_app; the general engine and the router: dfl_test_det; the devices of Bao and Kan: dfl_test_kan;
-# the extensions of the limit: dfl_test_ext; the regimes by two sweeps and the variance profile: dfl_test_step); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
+# the extensions of the limit: dfl_test_ext; the regimes by two sweeps and the variance profile: dfl_test_step; the starts of the three
+# t-ratios with and without regimes, the first observation weighted, the point-optimal statistic under a stationary
+# start: dfl_test_start); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
 # and by hand (Actions tab, "Run workflow", or gh workflow run c.yml).  The job musl does the same on Alpine Linux, whose
 # C library is musl and not glibc (CRAN checks the R package there; musl has no indirect functions, see DFL_CLONES in
 # dfl_gen.c).
@@ -31,7 +33,7 @@ jobs:
           c++ -std=c++11 -O2 -c faddeeva/faddeeva_shim.cpp -o faddeeva_shim.o
           OBJ="dfl_special.o dfl_mgf.o dfl_single.o dfl_batch.o dfl_gen.o dfl_moments.o dfl_double.o dfl_gilpelaez.o dfl_api.o dfl_threads.o tables.o Faddeeva.o faddeeva_shim.o"
           OBJ="$OBJ dfl_det_la.o dfl_det_design.o dfl_det_mgf.o dfl_det_path.o dfl_det_inner.o dfl_det_api.o dfl_det_paper2.o dfl_det_route.o dfl_det_line.o dfl_det_tables.o dfl_kan.o dfl_det_kan.o dfl_det_ext.o dfl_det_step.o dfl_par.o dfl_par_api.o"
-          for t in prim single batch gen fixed vmath mom dbl app bounds det kan ext step par; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
+          for t in prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
           ./dfl_test_prim test/prim_ref.txt
           ./dfl_test_single test/single_ref.txt
           ./dfl_test_batch test/single_ref.txt
@@ -47,6 +49,7 @@ jobs:
           ./dfl_test_ext test/ext_ref.txt
           ./dfl_test_step test/step_ref.txt
           ./dfl_test_par test/par_ref.txt
+          ./dfl_test_start test/start_ref.txt
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: build and test (Windows)
@@ -85,6 +88,8 @@ jobs:
           dfl_test_step.exe test\step_ref.txt
           cl /nologo /O2 /std:c11 /Fe:dfl_test_par.exe dfl_test_par.c %SRC%
           dfl_test_par.exe test\par_ref.txt
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_start.exe dfl_test_start.c %SRC%
+          dfl_test_start.exe test\start_ref.txt
   musl:
     runs-on: ubuntu-latest
     container: alpine:3
@@ -110,3 +115,4 @@ jobs:
           ./dfl_test_ext test/ext_ref.txt
           ./dfl_test_step test/step_ref.txt
           ./dfl_test_par test/par_ref.txt
+          ./dfl_test_start test/start_ref.txt

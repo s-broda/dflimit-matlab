@@ -35,7 +35,8 @@ ltratio('threads')                                    % the number of threads (a
 
 The general engine (`c/dfl_det_*.c`, any piecewise smooth deterministic design) is reached through designs:
 `D = ltratio('design', kind, ...)` makes one (`'trend'` p, `'perron'` model lam with several breaks, `'ltrend'` p,
-`'matrix'` X [TB] from the regressor matrix of a sample, `'first'` D for the statistic that detrends first, `'fun'` f K
+`'matrix'` X [TB] from the regressor matrix of a sample, `'first'` D for the statistic that detrends first, `'weight'` D
+for GLS detrending with the first observation weighted (Elliott 1999), `'fun'` f K
 [breaks] from a function handle), a structure with the break points `br` and the coefficient matrices `C` of the pieces
 side by side; `ltratio('jumps', D)` returns the breaks at which it jumps (`dfl_design_jumps`, the engine's rule, as
 `dfdet_jumps` of the MATLAB programs); `ltratio('cdf', x, D, c, opts)` (and `'pdf'`, `'icdf'`, `'mom'`) then takes the router over the two
@@ -163,6 +164,12 @@ method's: `c/test/par_timing_c_t1.txt`). With this folder ahead of `matlab/` on 
 (`info.engine` is `'C'`; `ltratio_switch('mex', false)` keeps them in MATLAB), and their `_old` forms, `ltratio_mom`
 and the other functions run on the C engine as before. `det_check.m` checks the old functions,
 `par_mex_check.m` the new ones against `par_ref.txt` (536 checks).
+
+The start and g0 of the point-optimal statistic and of MSB are the last two arguments of `ltratio('det', ...)`: with
+`W = ltratio('design', 'weight', ltratio('design', 'trend', 1))`, `ltratio('det', 'ptenvelope', W, -10, 0.05, [], [], [], [], 2, 0)`
+is the power envelope under a stationary start at c = -10 (start 0 zero, 1 fixed, 2 stationary).  A fixed start under
+volatility regimes, or with GLS detrending and an intercept, has no second method: where the guard's check fails the value
+is NaN, with the warning `dfdet:parabola`.
 
 ## Downloading a built MEX file
 

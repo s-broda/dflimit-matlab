@@ -12,12 +12,15 @@ function [q,err] = pt_quantile(p,D,cbar,opts)
 %   safeguarded by bisection on [1e-3, 400] from opts.q0 (6) to |F - p| <
 %   1e-12 on the fixed grid (err NaN).
 %
+%   With DFDET_WEIGHT_FIRST(D) the statistic of Elliott (1999), whose critical
+%   value is that of every start.
+%
 %   Example: pt_quantile(0.05, dfdet_perron('B', 0.1), -16)   % 6.0936
 %
 %   See also PT_CDF, PT_POWER.
 if nargin < 4 || isempty(opts), opts = struct; end
 if ~(isnumeric(p) && isreal(p) && all(p(:) > 0 & p(:) < 1)), error('dfdet:args','pt_quantile: p must lie in (0, 1).'); end
-[grid,tol] = dfdet_ptmethod(opts,0,'pt_quantile');
+[grid,tol,~] = dfdet_ptmethod(opts,-1,'pt_quantile',D);   % (at c = 0, where the law of the weighted statistic does not depend on the start)
 q = zeros(size(p)); err = NaN(size(p));
 if grid
     G = dfdet_qgrid(D,double(cbar),0,getf(opts,'N',60000),getf(opts,'umax',4000));

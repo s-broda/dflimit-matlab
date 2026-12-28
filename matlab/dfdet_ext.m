@@ -19,8 +19,9 @@ function varargout = dfdet_ext(op,varargin)
 %   the step limited to 1, then the safeguarded search.  With opts.vol the
 %   start ('zero' or 'stationary', that of the first regime), GLS detrending
 %   (opts.gls) and the statistic that detrends first (DFDET_DETREND_FIRST)
-%   as without it (DFDET_VOL 'args'); a fixed start is refused with more than
-%   one regime.
+%   as without it (DFDET_VOL 'args'); a fixed start with more than one regime
+%   is refused here, on the engine's paths (DFDET_CDF, DFDET_PDF, DFDET_ICDF
+%   compute it, DFDET_PAR).
 %
 %   See also VOLPATH, DFDET_VOL, DFDET_COV, DFDET_CDF.
 switch op

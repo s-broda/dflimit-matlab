@@ -1,4 +1,4 @@
-function G = dfdet_qgrid(D,cbar,c,N,umax)
+function G = dfdet_qgrid(D,cbar,c,N,umax,start)
 %DFDET_QGRID  The characteristic function of the limit of the point-optimal statistic on the grid of Gil-Pelaez.
 %
 %   G = DFDET_QGRID(D,cbar,c,N,umax): Q = cbar^2 V_g + ell' A ell (DFDET_PREP,
@@ -16,16 +16,20 @@ function G = dfdet_qgrid(D,cbar,c,N,umax)
 %   -13.5 from about c = 3.7; the distribution function came out between
 %   -0.1 and 3.4 at c = 5).  G.h is the step h.
 %
+%   DFDET_QGRID(D,cbar,c,N,umax,start): start 'zero' (the default) or, with
+%   DFDET_WEIGHT_FIRST, 'stationary'.
+%
 %   See also PT_CDF.
 if nargin < 4 || isempty(N), N = 60000; end
 if nargin < 5 || isempty(umax), umax = 4000; end
+if nargin < 6 || isempty(start), start = 'zero'; end
 % (c = +-Inf did not return in the C and Julia engines, and umax = Inf gives an infinite step)
 if ~(isnumeric(c) && isscalar(c) && isreal(c) && isfinite(c)), error('dfdet:args','the point-optimal statistic: c must be a finite real scalar.'); end
 if ~(isnumeric(umax) && isscalar(umax) && umax > 0 && isfinite(umax)), error('dfdet:args','the point-optimal statistic: umax must be a positive finite number.'); end
-key = sprintf('%s|pt%.17g|%.17g|%d|%.17g',dfdet_key(D),cbar,c,N,umax);
+key = sprintf('%s|pt%.17g|%.17g|%d|%.17g|%s',dfdet_key(D),cbar,c,N,umax,start);
 G = dfdet_cache('get','qgrid',key);
 if ~isempty(G), return, end
-P = dfdet_prep(D,'pt',cbar); Mo = dfdet_model(P);
+P = dfdet_prep(D,'pt',cbar); Mo = dfdet_model(P,start);
 h = asinh(umax)/N;
 d = qedge(Mo,cbar,c);
 if ~(d/h >= 3.3)

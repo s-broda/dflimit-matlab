@@ -40,7 +40,9 @@ function varargout = ltratio(what,varargin)
 %                                      variance path"; VARIANCE_PROFILE of the MATLAB programs, the same rule
 %   D = LTRATIO('design',kind,...)     a design of the general engine (any deterministic terms): kind 'trend' p,
 %                                      'perron' model lam ('A', 'B', 'C', breaks lam), 'ltrend' p, 'matrix' X [TB],
-%                                      'first' D (the statistic that detrends first), 'fun' f K [breaks]
+%                                      'first' D (the statistic that detrends first), 'weight' D (GLS
+%                                      detrending with the first observation weighted, Elliott, 1999: with
+%                                      opts.gls = cbar), 'fun' f K [breaks]
 %   lam = LTRATIO('jumps',D)           the breaks at which the design D jumps, the regressors discontinuous there (a
 %                                      row, increasing, empty if none; the others are kinks or computational breaks),
 %                                      by the engine's rule: the polynomials of the two pieces differ at the break by
@@ -74,8 +76,8 @@ function varargout = ltratio(what,varargin)
 %   deviations; VOLPATH of the MATLAB programs makes one), c then a number or a vector of one value per regime (cdf,
 %   pdf, icdf: every c at most 12; the _old forms: every c in [-480, 0], opts.method 'auto' or 'paths'); opts.gls, a
 %   design that detrends first and the stationary start, cases SU, ST and opts.start = 'stationary', as without it, the
-%   stationary start being that of the first regime, which needs c < 0 there; a fixed start, g0 ~= 0, is refused with
-%   more than one regime; opts.rho a normal component, the limit rho tau_c0 + sqrt(1 - rho^2) Z of the
+%   stationary start being that of the first regime, which needs c < 0 there; a fixed start, g0 ~= 0, with more
+%   than one regime by cdf, pdf, icdf alone (the _old forms and verified refuse it); opts.rho a normal component, the limit rho tau_c0 + sqrt(1 - rho^2) Z of the
 %   covariate-augmented t-ratio (c0 = CADF_C0(c, rho, R)) and of the predictive regression (c0 = PREDICTIVE_C0(c, rho,
 %   b)), rho in [-1, 1] (cdf, pdf, icdf with opts.rho ~= 1 are their _old forms, with every option of these,
 %   opts.method 'auto', 'shift', 'lines' or 'mixture'; 'auto' takes the shift of the argument, the formula along
@@ -228,8 +230,9 @@ if strcmpi(what,'design')                             % a design of the general 
             [br,C,loc,first] = ltratio_mex('design', 'perron', m, double(a{2}));
         case 'matrix', TB = []; if numel(a) > 1, TB = double(a{2}); end; [br,C,loc,first] = ltratio_mex('design', 'matrix', double(a{1}), TB);
         case 'first', D = a{1}; [br,C,loc,first] = ltratio_mex('design', 'first', D.br, D.C, D.loc, D.first);
+        case 'weight', D = a{1}; [br,C,loc,first] = ltratio_mex('design', 'weight', D.br, D.C, D.loc, D.first);
         case 'fun', b = []; if numel(a) > 2, b = double(a{3}); end; [br,C,loc,first] = ltratio_mex('design', 'fun', a{1}, double(a{2}), b);
-        otherwise, error('ltratio:args','the kind of design must be trend, perron, ltrend, matrix, first or fun.');
+        otherwise, error('ltratio:args','the kind of design must be trend, perron, ltrend, matrix, first, weight or fun.');
     end
     varargout{1} = struct('br',br,'C',C,'loc',loc,'first',first); return
 end
@@ -248,8 +251,8 @@ if strcmpi(what,'det')                                % a function of the genera
     cv = []; if numel(args) >= 2 && any(strcmp(fn,{'cdf','pdf','icdf','cdf_old','pdf_old','icdf_old','t3cdf','t3pdf','t3icdf'})) && numel(args{2}) > 1, cv = args{2}; args{2} = cv(1); end
     ev = extvec(eo,cv); if ~isempty(ev), o = [o ev]; end
     nexp = struct('t3cdf',2,'t3pdf',2,'t3icdf',4,'cdf',2,'pdf',2,'icdf',4,'cdf_old',2,'pdf_old',2,'icdf_old',4,'coefcdf',2,'coefpdf',2,'coeficdf',4,'mom',2,'lincdf',3,'linpdf',3,'linicdf',5, ...
-        'adfcdf',2,'adfpdf',2,'adficdf',4,'power',3,'envelope',2,'ptcdf',7,'ptpdf',7,'pticdf',6,'ptpower',7,'ptenvelope',6,'coefgp',6, ...
-        'lmcdf',2,'lmicdf',2,'mzacdf',3,'mzaicdf',3,'msbcdf',3,'msbicdf',3);
+        'adfcdf',2,'adfpdf',2,'adficdf',4,'power',3,'envelope',2,'ptcdf',9,'ptpdf',9,'pticdf',8,'ptpower',9,'ptenvelope',8,'coefgp',6, ...
+        'lmcdf',2,'lmicdf',2,'mzacdf',3,'mzaicdf',3,'msbcdf',5,'msbicdf',5);
     if ~isfield(nexp,fn), error('ltratio:args','unknown function %s of the general engine.',fn); end
     for k = 1:numel(args), args{k} = double(args{k}); end
     args(end+1:nexp.(fn)) = {[]};

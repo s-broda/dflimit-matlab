@@ -85,7 +85,8 @@ argument (see "Extensions of the limit" below), and by the old engines only with
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
 case. And where the table of a law is not resolved (in a sweep of the programs' range only at arguments within
 1e-7 of zero for a fixed start with c0 = 0 and |c g0| of 750 and more), the value is taken from those engines with the warning
-`dfdet:parabola`, which names the case. Above c = 12 the functions stop with an error: the transform is not resolved in
+`dfdet:parabola`, which names the case (for a fixed start under variance regimes, or with GLS detrending and an
+intercept, there is no such value, and the result is NaN with the warning). Above c = 12 the functions stop with an error: the transform is not resolved in
 double precision there. With a fixed start (g0 not zero) they stop above c = 4: beyond, the
 tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an intercept), and the old engines are documented to 3e-6 only and refuse some of the cases; g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
 `dfdet_cdf_old`, `dfdet_pdf_old`, `dfdet_icdf_old` in `matlab/`, as `dfl_det_dist_old`, `dfl_det_quantile_old`,
@@ -135,7 +136,8 @@ speed: power curves, confidence belts, anything with many values. Both give the 
 `c/` also holds the general engine (`c/dfl_det_*.c`), a port of the general engine of DFLimit.jl (`DFDet.jl`): any
 piecewise smooth deterministic design, given as the break points and the coefficient matrices of its pieces
 (`dfl_design`, with constructors for polynomial trends, Perron's models with several breaks, designs given by a function
-or by the regressor matrix of a sample, and the statistic that detrends first), with a zero, fixed or stationary start,
+or by the regressor matrix of a sample, the statistic that detrends first and GLS detrending with the first observation
+weighted), with a zero, fixed or stationary start,
 a local null value and GLS detrending, by the inversion formula on paths around the roots of the joint moment generating
 function; and the companions of the lead paper (the point-optimal statistic and its envelope,
 the LM statistic, MZ_alpha, MSB). For the designs whose numerator has rank one or two (polynomial trends of any order, an
@@ -184,7 +186,7 @@ trends of any order, breaks in level and slope at several known dates, smooth fu
 stationary start, GLS detrending, a local null value and the statistic that detrends first; and the companions of
 that paper, the point-optimal statistic and the Gaussian power envelope for any design (`pt_*`), the LM statistic
 (`lm_*`; for trend functions whose span contains the constant and a linear trend, an error otherwise), MZ_alpha and MSB (`mza_*`, `msb_*`). A design is built by a constructor (`dfdet_trend`, `dfdet_perron`,
-`dfdet_fdesign`, `dfdet_ltrend`, `dfdet_design_from_matrix`, `dfdet_detrend_first`, `dfdet_determ`); the joint moment
+`dfdet_fdesign`, `dfdet_ltrend`, `dfdet_design_from_matrix`, `dfdet_detrend_first`, `dfdet_weight_first`, `dfdet_determ`); the joint moment
 generating function of the numerator and the denominator is a small determinant, its roots are followed along an
 outer contour, and the distribution function and the density are the inversion on paths around the roots, a double
 integral of functions in closed form (`dfdet_contour`).
@@ -194,9 +196,31 @@ D = dfdet_perron('C', 0.3);                       % a break in level and slope a
 dfdet_icdf([0.01 0.05 0.10], D)                   % critical values
 dfdet_cdf(-4.2, D, -10)                           % local power at c = -10
 dfdet_cdf(-2.9, dfdet_trend(1), -5, struct('gls', -13.5))      % DF-GLS
+dfdet_cdf(-2.9, dfdet_trend(1), -5, struct('gls', -13.5, 'start', 'stationary'))   % the same, a stationary start
 dfdet_icdf(0.05, dfdet_detrend_first(dfdet_perron('B', 0.5)))  % a slope break, detrended first
+pt_envelope(-10, dfdet_weight_first(dfdet_trend(1)), struct('start', 'stationary'))   % the envelope of Elliott (1999)
 ltratio_cdf(-2.86157, 'DU', -5, struct('engine', 'general'))   % a classical case by the general engine
 ```
+
+The three starts are available for each of the three statistics, the one-step regression, GLS detrending (`opts.gls =
+cbar`) and the statistic that detrends first. With GLS detrending the start enters in the two cases of the proposition
+on GLS detrending in the lead paper. If the span of the trend functions contains a continuous function delta_0 that is
+one at the origin (an intercept is the main instance, delta_0 = 1), the limit is that of the zero start at the path J -
+J(0) delta_0; with an intercept the critical values, those at c = 0, do not change. For trend functions that vanish at
+the origin, such as a trend through the origin, the start remains in the limit, and the numerator is {J_g(1)^2 - J(0)^2
+- 1}/2. A design with a level that is present only before a break raises an error with `opts.gls` and a start that is
+not zero (that limit is not derived). GLS detrending with a fixed start and trend functions that do not vanish at the
+origin takes |c g0| (int delta_0^2)^{1/2} (|c g0| for an intercept; with regimes over omega_1) up to 200, and up to 50
+with c0 not zero (an error beyond), and returns NaN with the warning `dfdet:parabola` where a guard of the formula trips.
+
+`dfdet_weight_first(D)` in place of D, together with `opts.gls = cbar`, weights the first observation of the regression
+of GLS detrending by (1 - abar^2)^{1/2}, as under a stationary start (Elliott 1999), instead of one. It takes any design,
+also a level that is present only before a break, with a zero and with the stationary start, and with regimes; a fixed
+start is refused. The point-optimal functions take it as well: the test of Elliott (1999), whose power at c = cbar,
+`pt_envelope(c, dfdet_weight_first(D), struct('start', 'stationary'))`, is the Gaussian power envelope under a stationary
+start, for every design with an intercept. Without an intercept it is refused (the law at the unit root would depend on
+the first observation), as is a fixed start. For another design the point-optimal functions have the zero start only.
+`start_test` checks the starts and these statistics against the Julia engine (`matlab/validation/start_ref.txt`).
 
 The user-level routines of the classical programs (`ltratio_cdf`, `ltratio_pdf`, `ltratio_icdf`, `ltratio_mom`,
 `coef_cdf`, `coef_icdf`, `adfmax_*`, `ltratio_lincdf`, `power_envelope`, `ltratio_region`) take `opts.engine`:
@@ -246,12 +270,14 @@ paths in `c/dfl_det_path.c`) and to the plain MATLAB programs, with the same nam
   the default rule lost up to 3.8e-4 at every x. Every `c` in [-480, 0], `opts.method` `'auto'` or
   `'paths'`; one regime is the engine itself. The detrending and the start are those of the engine: least squares or GLS
   detrending (`opts.gls = cbar`), the one-step regression or the statistic that detrends first
-  (`dfdet_detrend_first(D)`), and a zero start or, with least squares in the one-step regression, the stationary start
+  (`dfdet_detrend_first(D)`), each with a zero start, the stationary start
   of the first regime (`opts.start = 'stationary'`: J(0) ~ N(0, omega_1^2/(-2 c_1)), which needs c < 0 on the first
-  regime); the case strings `'SU'`, `'ST'` and `'DG'` take `opts.vol` with their start and detrending. A fixed start
-  (`opts.g0 ~= 0`) is refused with more than one regime: the engine's paths of a fixed start are laid for a constant
-  variance and persistence, and under regimes they fail or lose accuracy for starts of moderate size.
-  From six regimes on the same transform is computed by two sweeps over the regimes, with the design's own functionals
+  regime) or a fixed start (`opts.g0`); the case strings `'SU'`, `'ST'` and `'DG'` take `opts.vol` with their start and
+  detrending. A fixed start with more than one regime is computed by the formula along parabolas alone: the engine's
+  paths of a fixed start are laid for a constant variance and persistence, and under regimes they fail or lose accuracy
+  for starts of moderate size, so that `opts.verified = true` and the `_old` functions raise an error, as does a start
+  with the largest |c| times |g0|/omega_1 above 500; where a guard of the formula trips the value is NaN, with a warning.
+  From six regimes on, but for a fixed start, the same transform is computed by two sweeps over the regimes, with the design's own functionals
   only (`c/dfl_det_step.c`, `dfdet_step`; the model `StepModel` of `src/DFDet_step.jl` of DFLimit.jl): the linear system
   of the lead paper's section on the joint moment generating function (its differential equation) is solved backward
   and forward by the 2 x 2 transfer matrix of each regime, and the covariance kernel of the functionals is the Green's
@@ -449,7 +475,7 @@ reference values of the Julia engine in `c/test/`:
 
 ```sh
 cd c
-for t in prim single gen fixed mom dbl app det kan ext step; do ./dfl_test_$t test/${t}_ref.txt; done
+for t in prim single gen fixed mom dbl app det kan ext step par start; do ./dfl_test_$t test/${t}_ref.txt; done
 ./dfl_test_batch test/single_ref.txt    # the fixed node layouts against the adaptive rules
 ./dfl_test_vmath
 ./dfl_test_bounds
@@ -458,7 +484,8 @@ for t in prim single gen fixed mom dbl app det kan ext step; do ./dfl_test_$t te
 Every program ends with a line that counts the checks and the failures (`dfl_test_fixed` also reads
 `test/contour_ref.txt`, the reference values of the contour integral; `dfl_test_step` reads `test/tb3ms.txt`, the
 Treasury bill series of the lead paper's illustration, and checks the regimes by two sweeps against the model with a
-functional per regime as well; `dfl_test_bounds` has its reference values in
+functional per regime as well; `dfl_test_start` checks the starts of the three t-ratios with and without regimes, the
+first observation weighted and the point-optimal statistic under a stationary start; `dfl_test_bounds` has its reference values in
 the source: the points of the repairs of 0.5.0, where the line integral exceeds the bounds of the engine or, with a
 fixed start, climbed, and those of the upper tail above the unit root of November 23, 2026). The workflow "C engine" (`.github/workflows/c.yml`)
 runs the same tests on Linux, macOS and Windows, on a push that changes `c/`, on a tag `v*` and by hand.
@@ -469,7 +496,9 @@ the line integral against stored values of the Julia engine (`matlab/validation/
 DFLimit.jl in `matlab/validation/kan_ref.txt` (a copy of `c/test/kan_ref.txt`); `ext_test` checks the extensions of the
 limit against `matlab/validation/ext_ref.txt` (a copy of `c/test/ext_ref.txt`), the regimes by two sweeps and the
 variance profile against `matlab/validation/step_ref.txt` (a copy of `c/test/step_ref.txt`) and, where it finds the MEX
-file, against the C engine (1071 checks in about five minutes). Start
+file, against the C engine (1071 checks in about five minutes); `start_test` checks the starts and the weighted first
+observation against `matlab/validation/start_ref.txt` (a copy of `c/test/start_ref.txt`; `start_test(false, 40)` takes
+every fortieth law of it). Start
 MATLAB in a folder other than `matlab/`. With the folder of the MEX file ahead of `matlab/` on the path the same
 `ltratio_test` runs on the C engine, in about 35 seconds, which is the check of a built MEX file.
 

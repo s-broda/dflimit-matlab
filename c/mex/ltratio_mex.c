@@ -42,7 +42,8 @@
  *                     (dfl_ctr_rule: r the nodes, n the factor of the outer step), 'conditional' model c c0 g0 stat
  *                     (dfl_cond_rule: the nodes)
  *   [br, C, loc, first] = ltratio_mex('design', kind, ...)               a design of the general engine (dfl_design): kind
- *                     'trend' p, 'perron' model lam (1 A, 2 B, 3 C), 'ltrend' p, 'matrix' X TB, 'first' br C loc first,
+ *                     'trend' p, 'perron' model lam (1 A, 2 B, 3 C), 'ltrend' p, 'matrix' X TB, 'first' br C loc first (detrends
+ *                     first, first = 1), 'weight' br C loc first (the first observation of GLS detrending weighted, first = 2),
  *                     'fun' f K breaks (a function handle); br the break points, C the coefficient matrices side by side
  *   lam = ltratio_mex('jumps', br, C, loc, first)                        the breaks at which the design jumps (a row, empty
  *                     if none; dfl_design_jumps: some regressor's values on the two sides differ by more than 1e-6 of its range)
@@ -118,7 +119,7 @@ static void design_in(const mxArray *const *a, dfl_design *D)
     if (mxGetNumberOfElements(a[1]) == 0) { D->deg = 0; cols = 0; }
     if (cols % D->np) mexErrMsgIdAndTxt("ltratio:args", "the coefficient matrix of a design has K np columns");
     D->K = cols / D->np; D->br = mxGetPr(a[0]); D->C = mxGetPr(a[1]);
-    D->loc = scalar(a[2], "loc") != 0; D->first = scalar(a[3], "first") != 0;
+    D->loc = scalar(a[2], "loc") != 0; { double f = scalar(a[3], "first"); D->first = f == 2 ? 2 : f != 0; }
 }
 static void design_out(int nlhs, mxArray *plhs[], const dfl_design *D)
 {
@@ -137,7 +138,7 @@ static void mfun(double r, double *out, void *v)
     memcpy(out, mxGetPr(res[0]), m->K * sizeof(double));
 }
 /* [br, C, loc, first] = ltratio_mex('design', kind, ...): 'trend' p | 'perron' model lam (model 1 A, 2 B, 3 C) | 'ltrend' p |
- * 'matrix' X TB (TB empty: the breaks detected) | 'first' br C loc first | 'fun' f K breaks (f a function handle of r returning
+ * 'matrix' X TB (TB empty: the breaks detected) | 'first' br C loc first | 'weight' br C loc first | 'fun' f K breaks (f a function handle of r returning
  * the K regressors) */
 static void det_design_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
@@ -166,13 +167,17 @@ static void det_design_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *pr
         need(nrhs, 6, "ltratio_mex('design', 'first', br, C, loc, first)");
         dfl_design B; design_in(prhs + 2, &B);
         rc = dfl_design_detrend_first(&B, &D, err, sizeof err);
+    } else if (!strcmp(kind, "weight")) {
+        need(nrhs, 6, "ltratio_mex('design', 'weight', br, C, loc, first)");
+        dfl_design B; design_in(prhs + 2, &B);
+        rc = dfl_design_weight_first(&B, &D, err, sizeof err);
     } else if (!strcmp(kind, "fun")) {
         need(nrhs, 4, "ltratio_mex('design', 'fun', f, K, breaks)");
         mfun_ctx m = {prhs[2], intarg(prhs[3], "K"), 0}; int nb = 0; const double *b = NULL;
         if (nrhs > 4) { vecarg(prhs[4], "breaks", &nb); b = mxGetPr(prhs[4]); }
         rc = dfl_design_fdesign(mfun, &m, m.K, nb, b, NAN, 0, 0, &D, err, sizeof err);
         if (!rc && m.bad) { dfl_design_free(&D); mexErrMsgIdAndTxt("ltratio:args", "the function of the design must return a real vector of K values"); }
-    } else mexErrMsgIdAndTxt("ltratio:args", "the kind of design must be trend, perron, ltrend, matrix, first or fun");
+    } else mexErrMsgIdAndTxt("ltratio:args", "the kind of design must be trend, perron, ltrend, matrix, first, weight or fun");
     if (rc) mexErrMsgIdAndTxt("ltratio:engine", "%s", err);
     design_out(nlhs, plhs, &D);
     dfl_design_free(&D);
@@ -229,7 +234,7 @@ static void paropts(const mxArray *a, dfl_det_opts *o)
 }
 /* the warnings of the t-ratio's new functions, one for each message of the engine: dfdet:parabola where the guard handed
  * values to the old engines (a table left unresolved, or with a fixed start the nodes' checks failed; and where those have
- * no value either, NaN), dfdet:verified where verified = 1 found the old engines beyond vtol or without a value (NaN is
+ * no value either, or are not asked, NaN), dfdet:verified where verified = 1 found the old engines beyond vtol or without a value (NaN is
  * returned there; the identifiers of DFDET_PAR of the MATLAB programs), ltratio:det otherwise */
 static void par_warnings(void)
 {
@@ -241,7 +246,7 @@ static void par_warnings(void)
         if (len >= sizeof buf) len = sizeof buf - 1;
         memcpy(buf, w, len); buf[len] = 0;
         const char *id = strstr(buf, ", verified = 1: ") ? "dfdet:verified"
-                       : (strstr(buf, "and values are taken from") || strstr(buf, "returns no value here either")) ? "dfdet:parabola" : "ltratio:det";
+                       : (strstr(buf, "and values are taken from") || strstr(buf, "returns no value here either") || strstr(buf, " here; NaN is returned")) ? "dfdet:parabola" : "ltratio:det";
         mexWarnMsgIdAndTxt(id, "%s", buf);
         if (!e) break;
         w = e + 1;
@@ -254,10 +259,11 @@ static void par_warnings(void)
  *   'pdf_old' x c | 'icdf_old' p c x0 tol (the old functions dfl_det_dist_old, dfl_det_quantile_old, x0 -2, tol 1e-9) |
  *   'coefcdf' 'coefpdf' y c | 'coeficdf' p c y0 tol | 'mom' pmax c |
  *   'lincdf' 'linpdf' b a c (a = NaN: the law of V) | 'linicdf' p a c b0 tol | 'adfcdf' 'adfpdf' x c | 'adficdf' p c x0 tol |
- *   'power' cs level statistic (0 t-ratio, 1 coefficient) | 'envelope' cs level | 'ptcdf' 'ptpdf' q cbar c method tol N umax |
- *   'pticdf' p cbar method tol N umax | 'ptpower' cbar c level method tol N umax | 'ptenvelope' cs level method tol N umax |
+ *   'power' cs level statistic (0 t-ratio, 1 coefficient) | 'envelope' cs level | 'ptcdf' 'ptpdf' q cbar c method tol N umax start g0 |
+ *   'pticdf' p cbar method tol N umax start g0 | 'ptpower' cbar c level method tol N umax start g0 | 'ptenvelope' cs level method tol
+ *   N umax start g0 (start 0 zero, the default, 1 fixed, 2 stationary) |
  *   'coefgp' y c method tol N umax (coef_cdf_gp) | 'lmcdf' x c | 'lmicdf' p c | 'mzacdf' y c gls | 'mzaicdf' p c gls | 'msbcdf' x c
- *   gls | 'msbicdf' p c gls | 't3cdf' 't3pdf' x c | 't3icdf' p c x0 tol (the first seasonal t-ratio, dfl_hegy_t3: opts supplies
+ *   gls start g0 | 'msbicdf' p c gls start g0 | 't3cdf' 't3pdf' x c | 't3icdf' p c x0 tol (the first seasonal t-ratio, dfl_hegy_t3: opts supplies
  *   c0, verified and the volatility path) | 'profile' y lags residuals (0 null, the default, 1 level): [breaks, omega] =
  *   ltratio_mex('det', 'profile', br, C, loc, first, y, lags, residuals), the variance profile of the series y with one regime
  *   per observation (dfl_variance_profile; omega scaled as a volatility path has them)
@@ -307,17 +313,17 @@ static void det_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     else if (!strcmp(what, "envelope")) { plhs[0] = like(xa); rc = dfl_det_power_envelope(&D, n, mxGetPr(xa), SC(1, "level", 0.05), mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "ptcdf") || !strcmp(what, "ptpdf")) {
         plhs[0] = like(xa); mxArray *e = like(xa);
-        rc = dfl_det_pt_x(what[2] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "cbar", -7.0), SC(2, "c", 0.0), (int) SC(3, "method", 0.0), (int) SC(5, "N", 0.0), SC(6, "umax", 0.0), SC(4, "tol", NAN), mxGetPr(plhs[0]), mxGetPr(e), err, sizeof err);
+        rc = dfl_det_pt_start(what[2] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "cbar", -7.0), SC(2, "c", 0.0), (int) SC(7, "start", 0.0), SC(8, "g0", 0.0), (int) SC(3, "method", 0.0), (int) SC(5, "N", 0.0), SC(6, "umax", 0.0), SC(4, "tol", NAN), mxGetPr(plhs[0]), mxGetPr(e), err, sizeof err);
         if (nlhs > 1) plhs[1] = e;   /* (an array not returned is destroyed by MATLAB at the end of the call) */
     } else if (!strcmp(what, "pticdf")) {
         plhs[0] = like(xa); mxArray *e = like(xa); rc = 0;
-        for (int k = 0; k < n && !rc; k++) rc = dfl_det_pt_quantile_x(&D, mxGetPr(xa)[k], SC(1, "cbar", -7.0), (int) SC(2, "method", 0.0), (int) SC(4, "N", 0.0), SC(5, "umax", 0.0), SC(3, "tol", NAN), mxGetPr(plhs[0]) + k, mxGetPr(e) + k, err, sizeof err);
+        for (int k = 0; k < n && !rc; k++) rc = dfl_det_pt_quantile_start(&D, mxGetPr(xa)[k], SC(1, "cbar", -7.0), (int) SC(6, "start", 0.0), SC(7, "g0", 0.0), (int) SC(2, "method", 0.0), (int) SC(4, "N", 0.0), SC(5, "umax", 0.0), SC(3, "tol", NAN), mxGetPr(plhs[0]) + k, mxGetPr(e) + k, err, sizeof err);
         if (nlhs > 1) plhs[1] = e;   /* (an array not returned is destroyed by MATLAB at the end of the call) */
     } else if (!strcmp(what, "ptpower")) {
-        /* [b, power] = ltratio_mex('det', 'ptpower', br, C, loc, first, cbar, c, level, method, tol, N, umax) */
-        double b, P; rc = dfl_det_pt_power_x(&D, mxGetScalar(a[0]), SC(1, "c", 0.0), SC(2, "level", 0.05), (int) SC(3, "method", 0.0), (int) SC(5, "N", 0.0), SC(6, "umax", 0.0), SC(4, "tol", NAN), &b, &P, err, sizeof err);
+        /* [b, power] = ltratio_mex('det', 'ptpower', br, C, loc, first, cbar, c, level, method, tol, N, umax, start, g0) */
+        double b, P; rc = dfl_det_pt_power_start(&D, mxGetScalar(a[0]), SC(1, "c", 0.0), SC(2, "level", 0.05), (int) SC(7, "start", 0.0), SC(8, "g0", 0.0), (int) SC(3, "method", 0.0), (int) SC(5, "N", 0.0), SC(6, "umax", 0.0), SC(4, "tol", NAN), &b, &P, err, sizeof err);
         plhs[0] = mxCreateDoubleScalar(b); if (nlhs > 1) plhs[1] = mxCreateDoubleScalar(P);
-    } else if (!strcmp(what, "ptenvelope")) { plhs[0] = like(xa); rc = dfl_det_pt_envelope_x(&D, n, mxGetPr(xa), SC(1, "level", 0.05), (int) SC(2, "method", 0.0), (int) SC(4, "N", 0.0), SC(5, "umax", 0.0), SC(3, "tol", NAN), mxGetPr(plhs[0]), err, sizeof err); }
+    } else if (!strcmp(what, "ptenvelope")) { plhs[0] = like(xa); rc = dfl_det_pt_envelope_start(&D, n, mxGetPr(xa), SC(1, "level", 0.05), (int) SC(6, "start", 0.0), SC(7, "g0", 0.0), (int) SC(2, "method", 0.0), (int) SC(4, "N", 0.0), SC(5, "umax", 0.0), SC(3, "tol", NAN), mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "coefgp")) {
         /* [P, err] = ltratio_mex('det', 'coefgp', br, C, loc, first, y, c, method, tol, N, umax, opts): coef_cdf_gp */
         dfl_det_opts o = OPTS(6); plhs[0] = like(xa); mxArray *e = like(xa);
@@ -332,10 +338,10 @@ static void det_op(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     else if (!strcmp(what, "mzaicdf")) {
         dfl_det_opts o = OPTS(3); plhs[0] = like(xa); rc = 0;
         for (int k = 0; k < n && !rc; k++) rc = dfl_det_mza_quantile(&D, mxGetPr(xa)[k], SC(1, "c", 0.0), SC(2, "gls", -13.5), NAN, 1e-9, &o, mxGetPr(plhs[0]) + k, err, sizeof err);
-    } else if (!strcmp(what, "msbcdf")) { plhs[0] = like(xa); rc = dfl_det_msb_cdf(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "gls", -13.5), mxGetPr(plhs[0]), err, sizeof err); }
+    } else if (!strcmp(what, "msbcdf")) { plhs[0] = like(xa); rc = dfl_det_msb_cdf_start(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "gls", -13.5), (int) SC(3, "start", 0.0), SC(4, "g0", 0.0), mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "msbicdf")) {
         plhs[0] = like(xa); rc = 0;
-        for (int k = 0; k < n && !rc; k++) rc = dfl_det_msb_quantile(&D, mxGetPr(xa)[k], SC(1, "c", 0.0), SC(2, "gls", -13.5), mxGetPr(plhs[0]) + k, err, sizeof err);
+        for (int k = 0; k < n && !rc; k++) rc = dfl_det_msb_quantile_start(&D, mxGetPr(xa)[k], SC(1, "c", 0.0), SC(2, "gls", -13.5), (int) SC(3, "start", 0.0), SC(4, "g0", 0.0), mxGetPr(plhs[0]) + k, err, sizeof err);
     } else if (!strcmp(what, "t3cdf") || !strcmp(what, "t3pdf")) { dfl_det_opts o = OPTS(2); plhs[0] = like(xa); rc = dfl_hegy_t3(what[2] == 'c' ? 2 : 1, &D, n, mxGetPr(xa), SC(1, "c", 0.0), &o, mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "t3icdf")) { dfl_det_opts o = OPTS(4); plhs[0] = like(xa); rc = dfl_hegy_t3_quantile(&D, n, mxGetPr(xa), SC(1, "c", 0.0), SC(2, "x0", -2.0), SC(3, "tol", 1e-10), &o, mxGetPr(plhs[0]), err, sizeof err); }
     else if (!strcmp(what, "profile")) {

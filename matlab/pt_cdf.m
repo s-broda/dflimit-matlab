@@ -30,27 +30,33 @@ function [F,err] = pt_cdf(q,D,cbar,c,opts)
 %   resolve e^{-iuq} (F came out as 3.0 at q = 1e5 at c = 0), and err is NaN.
 %   0, 1 and NaN at -Inf, Inf and NaN.
 %
+%   dfdet_weight_first(D) in place of D is the point-optimal statistic of
+%   Elliott (1999), whose GLS regression weights the first observation by
+%   (1 - abar^2)^{1/2}, for every design with an intercept: opts.start =
+%   'stationary' (c < 0) is then the start J(0) ~ N(0,-1/(2c)), and at the unit
+%   root the law does not depend on the start.  Other starts are refused.
+%
 %   Example: pt_cdf(6.789, dfdet_perron('B', 0.5), -17.8)   % 0.0455
 %
-%   See also PT_PDF, PT_QUANTILE, PT_POWER, PT_ENVELOPE, DFDET_PTF.
+%   See also PT_PDF, PT_QUANTILE, PT_POWER, PT_ENVELOPE, DFDET_WEIGHT_FIRST, DFDET_PTF.
 if nargin < 4 || isempty(c), c = 0; end
 if nargin < 5 || isempty(opts), opts = struct; end
-[grid,tol] = dfdet_ptmethod(opts,c,'pt_cdf');
+[grid,tol,start] = dfdet_ptmethod(opts,c,'pt_cdf',D);
 F = zeros(size(q)); err = NaN(size(q));
 if grid
-    G = dfdet_qgrid(D,double(cbar),double(c),getf(opts,'N',60000),getf(opts,'umax',4000));
+    G = dfdet_qgrid(D,double(cbar),double(c),getf(opts,'N',60000),getf(opts,'umax',4000),start);
     for k = 1:numel(q), F(k) = dfdet_ptf(G,q(k)); end
     return
 end
-K = pt_transform(D,cbar,c);
+K = pt_transform(D,cbar,c,start);
 for k = 1:numel(q), [F(k),err(k)] = dfdet_kan('pt_cdf1',K,double(cbar),q(k),tol); end
 pt_warn('pt_cdf',err,tol);
 end
 
-function K = pt_transform(D,cbar,c)
+function K = pt_transform(D,cbar,c,start)
 % the transform of the point-optimal statistic at c for the single inversion (the checks of DFDET_QGRID)
 if ~(isnumeric(c) && isscalar(c) && isreal(c) && isfinite(c)), error('dfdet:args','the point-optimal statistic: c must be a finite real scalar.'); end
-K = dfdet_kan('cf',dfdet_model(dfdet_prep(D,'pt',double(cbar))),double(c));
+K = dfdet_kan('cf',dfdet_model(dfdet_prep(D,'pt',double(cbar)),start),double(c));
 end
 
 function pt_warn(fn,err,tol)

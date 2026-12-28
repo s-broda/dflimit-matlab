@@ -26,11 +26,20 @@ function [P,err] = power_envelope(c,cas,opts)
 %   opts.method = 'engine' (and case DG, opts.engine 'classical' or 'general', the options N, umax) is the computation
 %   above (err NaN); opts.verified = true recomputes by it the values whose estimate exceeds the tolerance.
 %
+%   POWER_ENVELOPE(c,dfdet_weight_first(D),struct('start','stationary')) is the envelope under a stationary start
+%   (PT_ENVELOPE; Elliott, 1999).
+%
 %   Example: power_envelope(-7,'DK')    % 0.4994: at cbar = -7 the envelope has power one half
 %
 %   See also LTRATIO_LINCDF, LTRATIO_CDF, COEF_CDF.
 if nargin < 2 || isempty(cas), cas = 'DK'; end
 if nargin < 3 || isempty(opts), opts = struct; end
+if isstruct(cas) && isfield(cas,'detrend') && strcmp(cas.detrend,'weighted')
+    % (the point-optimal test with the first observation weighted, which takes the start: PT_ENVELOPE)
+    if isfield(opts,'engine') && strcmpi(char(opts.engine),'classical'), error('ltratio:args','power_envelope: engine = ''classical'': the envelope of the classical programs has the cases DK (DU) and DG only.'); end
+    if isfield(opts,'engine'), opts = rmfield(opts,'engine'); end
+    P = pt_envelope(c,cas,opts); err = NaN(size(c)); return
+end
 ltratio_route('case',cas,opts); ltratio_route('nostart','power_envelope',cas,opts);
 if ~(ischar(cas) || isstring(cas))
     % (the envelope is that of the zero start, with its own detrending: a start, g0 or gls was dropped without notice)

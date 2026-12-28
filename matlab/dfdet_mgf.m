@@ -25,7 +25,7 @@ function [theta,ld,mu,fx] = dfdet_mgf(Mo,c,t,light)
 %   See also DFDET_MODEL, DFDET_SIGMA, DFDET_DVAL.
 if nargin < 4, light = false; end
 if isfield(Mo,'step'), [theta,ld,mu] = step_parts(Mo,t,light); fx = []; return, end
-if isfield(Mo,'vm'), [theta,ld,mu] = vol_parts(Mo,t,light); fx = []; return, end
+if isfield(Mo,'vm'), [theta,ld,mu,fx] = vol_parts(Mo,t,light); return, end
 P = Mo.P;
 theta = sqrt(complex(c*c - 2*t)); gam = (c + theta)/2;
 fx = []; mu = [];
@@ -55,21 +55,28 @@ X = M0\L;
 H = 2*(Dv.*(L.'*(S*X)));
 mu = eig(H);
 if strcmp(Mo.start,'fixed')
-    yb = Mo.yb;
     Q0 = t*P.B; Q0(1,1) = Q0(1,1) + gam;
-    mt = h + yb;
-    v0 = Q0*(h - yb); qt = -2*(Q0*yb);
-    a0 = M0\v0; aq = M0\qt;
-    Sq = S*qt;
-    cf = -gam + yb.'*(Q0*yb) + mt.'*a0 + qt.'*(S*aq)/2;
-    Mt = M0.';
-    p1 = L.'*(Mt\mt);
-    w1 = 2*Dv.*(L.'*(S*a0)) + Dv.*(L.'*mt);
-    p2 = L.'*(Mt\Sq);
-    w2 = Dv.*(L.'*(S*aq));
-    mm = L.'*((Mt\h) + yb);
-    fx = struct('cf',cf,'H',H,'w1',w1,'p1',p1,'w2',w2,'p2',p2,'mt',mm);
+    fx = fixdata(S,h,Q0,M0,H,gam,L,Dv,Mo.yb,t,Mo.bq,Mo.cq);
 end
+end
+
+function fx = fixdata(S,h,Q0,M0,H,gam,L,Dv,yb,t,bq,cq)
+% the data of the fixed start at one t (fixdata of DFDet.jl) from the covariance S of ell under the tilted process, the mean
+% h of ell under that process started at one, the tilt Q0 of the zero start (t B + gamma E11; with regimes t B + Gamma), M0 =
+% I - 2 Q0 S and the coefficient -gam of J(0)^2 in Girsanov's exponent (gamma; with regimes that of the first piece); the
+% start in the denominator (bq, cq of DFDET_GLS) adds t bq to the linear term and t cq to the constant
+mt = h + yb; tb = t*bq;
+v0 = Q0*(h - yb) + tb; qt = -2*(Q0*yb) + tb;
+a0 = M0\v0; aq = M0\qt;
+Sq = S*qt;
+cf = -gam + t*cq + yb.'*(Q0*yb) + mt.'*a0 + qt.'*(S*aq)/2;
+Mt = M0.';
+p1 = L.'*(Mt\mt);
+w1 = 2*Dv.*(L.'*(S*a0)) + Dv.*(L.'*mt);
+p2 = L.'*(Mt\Sq);
+w2 = Dv.*(L.'*(S*aq));
+mm = L.'*((Mt\(h + S*tb)) + yb);
+fx = struct('cf',cf,'H',H,'w1',w1,'p1',p1,'w2',w2,'p2',p2,'mt',mm);
 end
 
 function M = buildM(P,S,c,s,t,theta)
@@ -113,18 +120,20 @@ if mod(odd,2) == 1, sg = -sg; end
 l = sum(log(a)) + log(sg);
 end
 
-function [thl,ld,mu] = vol_parts(VM,t,light)
+function [thl,ld,mu,fx] = vol_parts(VM,t,light)
 % the volatility transform at t (mgfparts of a VolModel): theta_j = sqrt(c_j^2 - 2 t omega_j^2), the tilt Gamma (g_last at
 % J(1), g_j - g_{j+1} at the boundary between pieces j and j + 1, g_j = (c_j + theta_j)/(2 omega_j^2)), log D_V(t) =
 % sum_j (c_j + theta_j) L_j + log det{I - 2 (t B + Gamma) Sigma} and the reciprocal roots mu, the eigenvalues of
-% 2 Dv L' Sigma M0^{-1} L (with the stationary start B, Gamma and Sigma those of (ell, J(0)): DFDET_VOL 'tilt')
-[th,gam,ex,S] = dfdet_vol('tilt',VM,t);
-M0 = eye(VM.N) - 2*((t*VM.B + diag(gam))*S);
-ld = ex + ldet(M0); thl = th(end); mu = [];
+% 2 Dv L' Sigma M0^{-1} L (with the stationary start B, Gamma and Sigma those of (ell, J(0)): DFDET_VOL 'tilt'); with
+% a fixed start its data (FIXDATA)
+[th,gam,ex,S,h] = dfdet_vol('tilt',VM,t);
+Q0 = t*VM.B + diag(gam); M0 = eye(VM.N) - 2*(Q0*S);
+ld = ex + ldet(M0); thl = th(end); mu = []; fx = [];
 if light, return, end
 X = M0\VM.Lx;
 H = 2*(VM.Dv.*(VM.Lx.'*(S*X)));
 mu = eig(H);
+if strcmp(VM.start,'fixed'), fx = fixdata(S,h,Q0,M0,H,(VM.c(1) + th(1))/(2*VM.om2(1)),VM.Lx,VM.Dv,VM.yb,t,VM.bq,VM.cq); end
 end
 
 function [thl,ld,mu] = step_parts(VM,t,light)

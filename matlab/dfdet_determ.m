@@ -43,6 +43,6 @@ for j = 1:numel(C)
     C{j} = Cj;
 end
 detrend = lower(char(detrend));
-if ~any(strcmp(detrend,{'onestep','first'})), error('dfdet:args','dfdet_determ: detrend must be ''onestep'' or ''first''.'); end
+if ~any(strcmp(detrend,{'onestep','first','weighted'})), error('dfdet:args','dfdet_determ: detrend must be ''onestep'', ''first'' or ''weighted''.'); end
 D = struct('br',br,'C',{reshape(C,1,[])},'name',char(name),'loc',logical(loc),'detrend',detrend);
 end

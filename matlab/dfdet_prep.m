@@ -23,20 +23,28 @@ function [P,a1] = dfdet_prep(D,kind,cbar)
 %   d(0)' b = 0 and Delta_i' b = 0 are estimated at the rate that matters; with
 %   delta = Z' d for a basis Z of that space, psi = delta' - cbar delta and
 %   eta = int psi (dJ - cbar J dr), J_g = J - delta' Psi^{-1} eta,
-%   U_g + 1/2 = J_g(1)^2/2 (rank one) and V_g = int J_g^2.  Zero start only.
+%   U_g + 1/2 = J_g(1)^2/2 (rank one) and V_g = int J_g^2.  These are the
+%   matrices of the zero start (the others: DFDET_GLS, DFDET_MODEL).  With
+%   DFDET_WEIGHT_FIRST(D) the first observation has the weight (1 - abar^2)^{1/2}
+%   (Elliott): U_g + 1/2 = {J_g(1)^2 - J_g(0)^2}/2, one root of each sign.
 %
 %   P = DFDET_PREP(D,'pt',cbar): the limit Q = cbar^2 V_g + ell' A ell of the
-%   point-optimal statistic against cbar (PT_CDF), A in the field A.
+%   point-optimal statistic against cbar (PT_CDF), A in the field A; with
+%   DFDET_WEIGHT_FIRST(D) that of Elliott's statistic, for a design with a
+%   constant in its span, P.Q the matrix with the row and column of J(0) (the
+%   stationary start) and B = 0.
 %   [P,a1] = DFDET_PREP(D,'lm'): the denominator V = int Sbar^2 of the LM
 %   statistic (LM_CDF; the numerator a placeholder), and the row a1 with
 %   J_0(1) = a1' ell.
 %
-%   See also DFDET_MODEL, DFDET_SIGMA, DFDET_CDF.
+%   See also DFDET_MODEL, DFDET_GLS, DFDET_SIGMA, DFDET_CDF.
 if nargin < 2 || isempty(kind), kind = 'ls'; end
-if ~strcmp(D.detrend,'onestep') && ~strcmp(D.detrend,'first'), error('dfdet:args','the statistic of the design must be ''onestep'' or ''first''.'); end
+if ~any(strcmp(D.detrend,{'onestep','first','weighted'})), error('dfdet:args','the statistic of the design must be ''onestep'', ''first'' or ''weighted''.'); end
 a1 = [];
 switch kind
-    case 'ls', P = prep_ls(D);
+    case 'ls'
+        if strcmp(D.detrend,'weighted'), error('dfdet:args','%s',dfdet_msg('weight_gls')); end
+        P = prep_ls(D);
     case 'gls'
         if strcmp(D.detrend,'first'), error('dfdet:args','%s',dfdet_msg('first_gls')); end
         if ~(cbar < 0 && isfinite(cbar)), error('dfdet:args','GLS detrending needs cbar < 0 (a finite number).'); end
@@ -57,7 +65,7 @@ if K == 0
     g = repmat({zeros(deg + 1,0)},1,np); p = 0; G = zeros(0);
 else
     F = cell(1,np); for j = 1:np, F{j} = [D.C{j}, dcoef(D.C{j})]; end
-    Gf = gram(F,br,D.loc);
+    Gf = dfdet_gram(F,br,D.loc);
     [U,lam] = symeig(Gf);
     keep = lam > 1e-11*max(lam);
     U = U(:,keep); lam = lam(keep); p = numel(lam);
@@ -92,57 +100,25 @@ P = mkprep(D,K,p,nj,N,deg,br,g,jl,A,B,L,Dv,G,bv,off,NaN,D.detrend);
 end
 
 function P = prep_gls(D,cbar)
-K = size(D.C{1},2); np = numel(D.br) - 1; deg = size(D.C{1},1) - 1; br = D.br; off = offs(D);
-[Z,~,~] = deltabasis(D);
-k = size(Z,2);
-if k == 0
-    P = mkprep(D,0,0,0,1,deg,br,repmat({zeros(deg + 1,0)},1,np),zeros(1,0),0.5,0,1,0.5,zeros(0),0,off,cbar,'onestep');
+% (the directions and matrices: DFDET_GLS; with the first observation weighted the matrices of the zero start, without the row
+% and column of J(0), and a numerator of rank two)
+np = numel(D.br) - 1; deg = size(D.C{1},1) - 1; off = offs(D);
+q = dfdet_gls('parts',D,cbar);
+if q.k == 0
+    P = mkprep(D,0,0,0,1,deg,D.br,repmat({zeros(deg + 1,0)},1,np),zeros(1,0),0.5,0,1,0.5,zeros(0),0,off,cbar,'onestep');
     return
 end
-Cd = cell(1,np); Cd1 = Cd; Cd2 = Cd; Cps = Cd;
-for j = 1:np, Cd{j} = D.C{j}*Z; Cd1{j} = dcoef(Cd{j}); Cd2{j} = dcoef(Cd1{j}); Cps{j} = Cd1{j} - cbar*Cd{j}; end
-ev = @(Cs,j,r) dfdet_peval(Cs{j},r - off(j)).';
-Psi = gram(Cps,br,D.loc);
-Gd = gram(Cd,br,D.loc);
-psi1 = ev(Cd1,np,1) - cbar*ev(Cd,np,1); delta1 = ev(Cd,np,1);
-% the jumps of delta' (slope breaks); delta itself is continuous
-jl = zeros(1,0); vs = zeros(k,0);
-for j = 1:np-1
-    lam = br(j+1);
-    dd = ev(Cd,j + 1,lam) - ev(Cd,j,lam);
-    if ~(max(abs(dd)) < 1e-5*max(1,max(abs(ev(Cd,j,lam))))), error('dfdet:prep','dfdet_prep: delta not continuous at %g.',lam); end
-    s1 = ev(Cd1,j + 1,lam) - ev(Cd1,j,lam);
-    if max(abs(s1)) > 1e-12, jl(end+1) = lam; vs(:,end+1) = s1; end %#ok<AGROW>
-end
-nj = numel(jl);
-% orthonormal basis of span{delta, delta''}
-F = cell(1,np); for j = 1:np, F{j} = [Cd{j}, Cd2{j}]; end
-Gf = gram(F,br,D.loc);
-[U,lv] = symeig(Gf);
-keep = lv > 1e-11*max(lv);
-U = U(:,keep); lv = lv(keep); p = numel(lv);
-g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lv)); end
-Phi = U*diag(sqrt(lv)); Phid = Phi(1:k,:); Phi2 = Phi(k+1:2*k,:);
-if ~(max(max(abs(Phid*Phid' - Gd))) < 1e-10*max(abs(Gd(:)))), error('dfdet:prep','dfdet_prep: basis does not reproduce G_d.'); end
-N = 1 + nj + p;
-H = zeros(k,N); H(:,1) = psi1;
-for i = 1:nj, H(:,1+i) = -vs(:,i); end
-iz = (2 + nj):N;
-H(:,iz) = -(Phi2 - cbar^2*Phid);
-PiH = Psi\H;
-av = zeros(N,1); av(1) = 1; av = av - H'*(Psi\delta1);
-A = av*av'/2;
-S = zeros(p,N); S(:,iz) = eye(p);
-B = -(H'*(Psi\(Phid*S)) + (S'*Phid')*PiH) + PiH'*Gd*PiH;
-B = (B + B')/2;
+a0 = []; if q.weighted, a0 = -(q.H'*(q.Psi\q.delta0)); end
+[A,B] = dfdet_gls('ab',q,q.H,a0);
 [L,Dv] = rangeeig(A);
-P = mkprep(D,k,p,nj,N,size(F{1},1) - 1,br,g,jl,A,B,L,Dv,Gd,zeros(N,1),off,cbar,'onestep');
+P = mkprep(D,q.k,q.p,q.nj,q.N,q.deg,D.br,q.g,q.jl,A,B,L,Dv,q.Gd,zeros(q.N,1),off,cbar,'onestep');
 end
 
 function P = prep_pt(D,cbar)
 % the limit of the point-optimal statistic against cbar, {S(abar) - abar S(1)}/s^2: Q = cbar^2 int J^2 - cbar J(1)^2
 % - eta' Xi^{-1} eta + eta_0' Xi_0^{-1} eta_0 = cbar^2 V_g + ell' A ell, V_g the denominator of the GLS-detrended statistic
 % and A = C - cbar^2 B_g (the construction of the GLS preparation with another numerator)
+if strcmp(D.detrend,'weighted'), P = prep_ptw(D,cbar); return, end
 np = numel(D.br) - 1; deg = size(D.C{1},1) - 1; br = D.br; off = offs(D);
 [Z,~,~] = deltabasis(D); k = size(Z,2);
 if k == 0                                               % only the path at one: Q = cbar^2 int J^2 - cbar J(1)^2
@@ -152,7 +128,7 @@ end
 Cd = cell(1,np); Cd1 = Cd; Cd2 = Cd; Cps = Cd;
 for j = 1:np, Cd{j} = D.C{j}*Z; Cd1{j} = dcoef(Cd{j}); Cd2{j} = dcoef(Cd1{j}); Cps{j} = Cd1{j} - cbar*Cd{j}; end
 ev = @(Cs,j,r) dfdet_peval(Cs{j},r - off(j)).';
-Xi = gram(Cps,br,D.loc); Xi0 = gram(Cd1,br,D.loc); Gd = gram(Cd,br,D.loc);
+Xi = dfdet_gram(Cps,br,D.loc); Xi0 = dfdet_gram(Cd1,br,D.loc); Gd = dfdet_gram(Cd,br,D.loc);
 psi1 = ev(Cd1,np,1) - cbar*ev(Cd,np,1); dot1 = ev(Cd1,np,1);
 jl = zeros(1,0); vs = zeros(k,0);
 for j = 1:np-1
@@ -161,7 +137,7 @@ for j = 1:np-1
 end
 nj = numel(jl);
 F = cell(1,np); for j = 1:np, F{j} = [Cd{j}, Cd2{j}]; end
-[U,lv] = symeig(gram(F,br,D.loc));
+[U,lv] = symeig(dfdet_gram(F,br,D.loc));
 keep = lv > 1e-11*max(lv); U = U(:,keep); lv = lv(keep); p = numel(lv);
 g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lv)); end
 Phi = U*diag(sqrt(lv)); Phid = Phi(1:k,:); Phi2 = Phi(k+1:2*k,:);
@@ -173,6 +149,28 @@ C = -(H'*(Xi\H)) + H0'*(Xi0\H0); C(1,1) = C(1,1) - cbar;
 Pg = prep_gls(D,cbar); C = C - cbar^2*Pg.B; C = (C + C')/2;
 [L,Dv] = rangeeig(C);
 P = mkprep(D,k,p,nj,N,size(F{1},1) - 1,br,g,jl,C,Pg.B,L,Dv,Gd,zeros(N,1),off,cbar,'onestep');
+end
+
+function P = prep_ptw(D,cbar)
+% the point-optimal statistic with the first observation weighted by (1 - abar^2)^{1/2} (DFDET_WEIGHT_FIRST; Elliott, 1999),
+% the test that is most powerful against a stationary start (pt_weighted of DFDet_paper2.jl): with H_x = [H, hx], Psi and
+% delta of DFDET_GLS, H_0 the matrix H_x at cbar = 0 and Psi_0 = int delta' delta'', the limit is cbar^2 int J^2 + ell_x' Q
+% ell_x, ell_x = (ell, J(0)),
+%    Q = -cbar (e_1 e_1' + e_0 e_0') - H_x' Psi^{-1} H_x + H_0' Psi_0^+ H_0,
+% the constant having no derivative (hence the pseudo-inverse).  A is Q without the row and column of J(0), the zero start's
+if ~dfdet_span_has_constant(D,1e-9), error('dfdet:args','%s; %s has no intercept.',dfdet_msg('pt_weight'),D.name); end
+q = dfdet_gls('parts',D,cbar);
+N = q.N + 1; iz = (2 + q.nj):q.N;
+Hx = [q.H, q.hx]; H0 = Hx;
+H0(:,1) = H0(:,1) + cbar*q.delta1; H0(:,iz) = H0(:,iz) - cbar^2*q.Phid; H0(:,N) = H0(:,N) + cbar*q.delta0;
+[U,lam] = symeig(dfdet_gram(q.Cd1,D.br,D.loc));
+keep = lam > 1e-9*max([1; abs(lam(:))]); Y = (U(:,keep)'*H0)./sqrt(reshape(lam(keep),[],1));
+Q = -(Hx'*(q.Psi\Hx)) + Y'*Y;
+Q(1,1) = Q(1,1) - cbar; Q(N,N) = Q(N,N) - cbar; Q = (Q + Q')/2;
+A = Q(1:q.N,1:q.N);
+[L,Dv] = rangeeig(A);
+P = mkprep(D,q.k,q.p,q.nj,q.N,q.deg,D.br,q.g,q.jl,A,zeros(q.N),L,Dv,q.Gd,zeros(q.N,1),offs(D),cbar,'onestep');
+P.Q = Q;
 end
 
 function [P,a1] = prep_lm(D)
@@ -194,7 +192,7 @@ for j = 1:np-1
 end
 nj = numel(jl);
 F = cell(1,np); for j = 1:np, F{j} = [Cd{j}, Cd1{j}, Cd2{j}]; end
-[U,lv] = symeig(gram(F,br,D.loc));
+[U,lv] = symeig(dfdet_gram(F,br,D.loc));
 keep = lv > 1e-11*max(lv); U = U(:,keep); lv = lv(keep); p = numel(lv);
 g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lv)); end
 Phi = U*diag(sqrt(lv)); Pd = Phi(1:k,:); P1 = Phi(k+1:2*k,:); P2 = Phi(2*k+1:3*k,:);
@@ -253,30 +251,6 @@ function Dm = dcoef(C)
 Dm = zeros(size(C));
 n = size(C,1);
 if n > 1, Dm(1:n-1,:) = (1:n-1)'.*C(2:n,:); end
-end
-
-function G = gram(F,br,loc)
-% the Gram matrix of the columns of the piecewise polynomials F{j} on [0, 1]
-n = size(F{1},2); deg = size(F{1},1) - 1;
-G = zeros(n);
-if loc
-    % local coefficients: Gauss-Legendre with deg + 2 nodes per piece (exact for the products), on the values (the sum of
-    % the products of the monomial coefficients would cancel quadratically at high degree)
-    [z,w] = glrule(deg + 2);
-    for j = 1:numel(F)
-        L = br(j+1) - br(j);
-        V = dfdet_peval(F{j},L*z);
-        G = G + V'*(V.*(L*w));
-    end
-    G = (G + G')/2;
-    return
-end
-kl = (0:deg)' + (0:deg) + 1;
-for j = 1:numel(F)
-    M = (br(j+1).^kl - br(j).^kl)./kl;
-    G = G + F{j}'*M*F{j};
-end
-G = (G + G')/2;
 end
 
 function [U,lam] = symeig(G)

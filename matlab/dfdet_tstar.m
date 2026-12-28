@@ -24,7 +24,7 @@ P = Mo.P;
 % (eigtop projects J orthogonally off the span of the design; the V of GLS detrending and of the LM statistic (detrend
 % 'lm') is no such norm, and eigtop_q takes its quadratic form: with eigtop the LM statistic's t_* came out up to 2.3 times
 % too large, above the unit root beyond twice the edge, where the path then failed)
-if isnan(P.cbar) && ~strcmp(P.detrend,'lm'), [l1,l2] = eigtop(P,c,16,strcmp(Mo.start,'stationary')); else, [l1,l2] = eigtop_q(P,c,48); end
+if isnan(P.cbar) && ~strcmp(P.detrend,'lm'), [l1,l2] = eigtop(P,c,16,strcmp(Mo.start,'stationary')); elseif strcmp(Mo.start,'stationary'), [l1,l2] = eigtop_q(P,c,48,[],Mo.B,-1/(2*c)); else, [l1,l2] = eigtop_q(P,c,48); end
 te = 1/(2*l1);
 grid = linspace(0.98*te,1.02*te,81);
 vals = zeros(size(grid));
@@ -124,23 +124,28 @@ ev = sort(eig((Kw + Kw')/2));
 l1 = ev(end); l2 = ev(end-1);
 end
 
-function [l1,l2] = eigtop_q(P,c,m,kern)
+function [l1,l2] = eigtop_q(P,c,m,kern,B,v0)
 % the two largest eigenvalues of the operator of the quadratic form V = int J^2 + ell' B ell for any prepared design
 % (GLS detrending): the vector X = (J at the nodes, J(1), J(lambda_i)) with its covariance C (zero start), ell = Lambda X
 % (z by the quadrature of int g J), V = X' (W + Lambda' B Lambda) X, and the eigenvalues of C^{1/2} (W + Lambda' B
 % Lambda) C^{1/2} (kern: another covariance kernel K(r, u) of a column r and a row u in place of the Ornstein-Uhlenbeck
-% one, the volatility model's)
+% one, the volatility model's).  With a stationary start the quadratic form is the model's, V = int J^2 + ell_x' B ell_x with
+% ell_x = (ell, J(0)): X gains J(0) = J at the point 0 as its last component, and the covariance the term of the start's
+% variance v0 (B and v0 given)
+if nargin < 4, kern = []; end
+if nargin < 6, B = P.B; v0 = 0; end
 [rs,ws,pj] = nystrom(P.br,m);
 n = numel(rs);
-pts = [rs; 1; P.jl(:)]; M = numel(pts);
-if nargin < 4, C = oukernel(c,pts,pts',0); else, C = kern(pts,pts'); end
-Lam = zeros(P.N,M); Lam(1,n+1) = 1;
+pts = [rs; 1; P.jl(:)]; if v0 > 0, pts(end+1) = 0; end
+M = numel(pts);
+if isempty(kern), C = oukernel(c,pts,pts',v0); else, C = kern(pts,pts'); end
+Lam = zeros(size(B,1),M); Lam(1,n+1) = 1; if v0 > 0, Lam(P.N+1,M) = 1; end
 for i = 1:P.nj, Lam(1+i,n+1+i) = 1; end
 for q = 1:n
     j = pj(q);
-    if P.p > 0, Lam(2+P.nj:end,q) = ws(q)*dfdet_peval(P.g{j},rs(q) - P.off(j)).'; end
+    if P.p > 0, Lam(2+P.nj:P.N,q) = ws(q)*dfdet_peval(P.g{j},rs(q) - P.off(j)).'; end
 end
-Q = Lam'*P.B*Lam;
+Q = Lam'*B*Lam;
 id = (0:n-1)*(M + 1) + 1; Q(id) = Q(id) + ws';
 [V,E] = eig((C + C')/2); sq = V*diag(sqrt(max(diag(E),0)))*V';
 Q = (Q + Q')/2; T = sq*Q*sq;
@@ -164,7 +169,7 @@ function [ts,mult] = vol_tstar(VM)
 % for its first change of sign or a double zero
 f = @(t) real(exp(ldv(VM,0,t)));
 kern = @(r,u) dfdet_vol('kernel',VM,r,u);
-if isnan(VM.P.cbar), [l1,l2] = eigtop(VM.P,min(VM.c),16,false,kern); else, [l1,l2] = eigtop_q(VM.P,min(VM.c),16,kern); end
+if isnan(VM.P.cbar), [l1,l2] = eigtop(VM.P,min(VM.c),16,false,kern); elseif strcmp(VM.start,'stationary'), [l1,l2] = eigtop_q(VM.P,min(VM.c),16,kern,VM.Mi.B,VM.v0); else, [l1,l2] = eigtop_q(VM.P,min(VM.c),16,kern); end
 te = 1/(2*l1);
 grid = linspace(0.98*te,1.02*te,81);
 vals = zeros(size(grid));

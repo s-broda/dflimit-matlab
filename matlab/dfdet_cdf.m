@@ -19,12 +19,25 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   one integral of a fixed kernel; the laws built are kept in a cache of
 %   eight, which DFDET_CACHE('clear') empties).
 %
+%   Every start is computed for the one-step regression, the statistic that
+%   detrends first and GLS detrending, with and without vol (the stationary
+%   start is that of the first regime), except: GLS detrending with a start
+%   that is not zero where the trend functions do not vanish at the origin
+%   while every continuous function of their span does (a level that is present
+%   only before a break); a fixed start with DFDET_WEIGHT_FIRST; GLS
+%   detrending with a fixed start and an intercept beyond |c g0| (int
+%   delta_0^2)^{1/2} = 200 (50 with c0 ~= 0), delta_0 the function of the span
+%   that is one at the origin; and a fixed start with vol beyond max |c| |g0| /
+%   omega_1 = 500, or with verified = true.  Where the formula's own check
+%   fails for a fixed start with vol or with GLS detrending the value is NaN,
+%   with the warning dfdet:parabola.
+%
 %   Options: c0 (the local null value, 0); start ('zero', the default, 'fixed'
 %   with J(0) = g0, y_0 = g0 sigma sqrt(n), or 'stationary', J(0) ~ N(0,
 %   -1/(2c)), c <= -1e-4); g0 (0; g0 ~= 0 implies the fixed start); gls (GLS
-%   detrending at abar = 1 + gls/n, gls = cbar < 0; zero start only); vol, a
-%   volatility path (VOLPATH; c a number or a vector of one value per regime,
-%   every c <= 0; a zero or a stationary start); rho, a normal component
+%   detrending at abar = 1 + gls/n, gls = cbar < 0; with DFDET_WEIGHT_FIRST(D)
+%   the first observation weighted, Elliott, 1999); vol, a volatility path
+%   (VOLPATH; c a number or a vector of one value per regime); rho, a normal component
 %   (rho ~= 1: the covariate-augmented t-ratio, the predictive regression;
 %   through DFDET_CDF_OLD, which takes its options, whose opts.method 'auto'
 %   computes by the same formula with the shift of the argument wherever it

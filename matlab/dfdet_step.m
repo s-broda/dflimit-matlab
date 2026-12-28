@@ -92,8 +92,7 @@ if isempty(gls), gk = 'NaN'; else, gls = double(gls); gk = sprintf('%.17g',gls);
 key = sprintf('%s|step%s|%s|%s|%s|%s',dfdet_key(D),sprintf('%.17g,',V.lam),sprintf('%.17g,',V.om),sprintf('%.17g,',cr),start,gk);
 VM = dfdet_cache('get','volmodel',key);
 if ~isempty(VM), return, end
-% the engine's model of the design as given with the start (DFDET_STARTMODEL refuses a start with GLS detrending or with the
-% statistic that detrends first; the model of the stationary start does not depend on c)
+% the engine's model of the design as given with the start (the model of the stationary start does not depend on c)
 Mi = dfdet_startmodel(D,-1,start,0,gls);
 P = Mi.P;
 % the steps: the regime boundaries and the breaks of the prepared design (a break within 1e-12 of a boundary is that boundary)
@@ -115,15 +114,7 @@ if strcmp(Mi.start,'stationary')
     v0 = om2(1)/(-2*c(1));
     if ~(isfinite(v0) && v0 > 0), error('dfdet:args','dfdet_step: the stationary start of the first regime needs c < 0 there'); end
     N = P.N + 1;
-    Ax = zeros(N); Bx = zeros(N);
-    Ax(1:P.N,1:P.N) = P.A; Bx(1:P.N,1:P.N) = P.B;
-    Ax(1:P.N,N) = P.b/2; Ax(N,1:P.N) = P.b'/2; Ax(N,N) = -0.5;
-    [U,E] = eig((Ax + Ax')/2); [ev,ix] = sort(diag(E)); U = U(:,ix);
-    keep = abs(ev) > 1e-10*max(abs(ev));
-    Dv = ev(keep); Lx = U(:,keep); A = Ax; B = Bx;
-    if ~(numel(Dv) == Mi.r && nnz(Dv > 0) == Mi.rp && nnz(Dv < 0) == Mi.rm)
-        error('dfdet:internal','dfdet_step: internal error: the inertia of the numerator with the start differs from that of the engine''s model');
-    end
+    A = Mi.A; B = Mi.B; Lx = Mi.L; Dv = Mi.Dv(:);
     r = Mi.r; rp = Mi.rp; rm = Mi.rm;
 end
 VM = struct('vm',true,'step',true,'P',P,'Mi',Mi,'lam',V.lam,'om',V.om,'cr',cr,'np',n,'L',L,'om2',om2,'c',c,'pc',pc,'r0',bd(1:n), ...

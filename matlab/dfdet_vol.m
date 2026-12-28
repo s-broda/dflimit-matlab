@@ -18,34 +18,35 @@ function varargout = dfdet_vol(op,varargin)
 %   stationary law of the first regime, om_1^2/(-2 c_1) with c_1 < 0, unless
 %   given (v0 = NaN, the default); J(0) is then one more functional, N =
 %   Ne + 1, and A, B, Lx, Dv are the matrices of the engine's stationary start
-%   (A bordered by b/2 and -1/2, B by zeros); otherwise N = Ne.  GLS
-%   detrending and the statistic that detrends first take the zero start
-%   (DFDET_MODEL refuses another).  A fixed start (g0 ~= 0) is refused: its
-%   transform under regimes is DFDet.vol_qf of DFLimit.jl, and its inversion
-%   on the engine's paths is not dependable under regimes.  DFDET_MGF,
+%   (DFDET_MODEL, DFDET_GLS); otherwise N = Ne.  start 'fixed', J(0) = g0: the
+%   fields yb, kappa, bq, cq of the engine's fixed start (padded); the formula
+%   along parabolas (DFDET_PAR) takes it, the inversion on the engine's paths
+%   is not dependable under regimes and refuses it.  DFDET_MGF,
 %   DFDET_SIGMA and DFDET_TSTAR take VM in place of an engine model.
-%   [th,gam,ex,S] = DFDET_VOL('tilt',VM,t): the theta_j at t, the diagonal
+%   [th,gam,ex,S,h] = DFDET_VOL('tilt',VM,t): the theta_j at t, the diagonal
 %   tilt Gamma (g_last at J(1), g_j - g_{j+1} at the boundary between pieces j
 %   and j + 1, g_j = (c_j + theta_j)/(2 omega_j^2); with the stationary start
 %   -g_1 at J(0)), the exponent sum_j (c_j + theta_j) L_j and, when asked, the
 %   covariance S of ell under the tilted process (DFDET_SIGMA; with the
 %   stationary start that of (ell, J(0)), [Sigma + v0 h h', v0 h; v0 h', v0],
-%   h the mean of ell under the tilted process started at one).
+%   h the mean of ell under the tilted process started at one, returned with
+%   a fixed or a stationary start).
 %   d = DFDET_VOL('dval',VM,s,t): D(s,t) = exp{sum_j (c_j + theta_j) L_j}
 %   det{I - 2 (s A + t B + Gamma) Sigma}, M(s,t) = e^{-s/2} D(s,t)^{-1/2}
 %   (with the stationary start the matrices of (ell, J(0))).
-%   [VM,c1] = DFDET_VOL('args',fn,D,c,opts,start,g0,gls,dense): the checks of
+%   [VM,c1] = DFDET_VOL('args',fn,D,c,opts,start,g0,gls,dense,fixed): the checks of
 %   the arguments with opts.vol (vol_args of DFDet_vol.jl) and the model; VM = []
 %   for one regime, which the engine itself computes at c1 with the start and
 %   the detrending of the call.  The model is this one below DFDET_STEP('min')
 %   regimes (6) and always with dense = true (the seasonal statistics), from
 %   there on the model by two sweeps over the regimes (DFDET_STEP), whose cost
 %   is linear in the number of regimes; the same statistic and the same values
-%   to rounding.  The variants: least squares detrending with
-%   a zero or a stationary start (that of the first regime), and with a zero
-%   start GLS detrending (opts.gls = cbar) and the statistic that detrends
-%   first (DFDET_DETREND_FIRST); a fixed start is refused with more than one
-%   regime.
+%   to rounding.  The variants: the one-step regression, GLS detrending
+%   (opts.gls = cbar) and the statistic that detrends first
+%   (DFDET_DETREND_FIRST), each with a zero or a stationary start (that of the
+%   first regime).  A fixed start with more than one regime only with fixed =
+%   true, as DFDET_PAR calls it, for max |c| |g0| / omega_1 <= 500 (beyond, F
+%   was off by up to 3e-4 without a sign).
 %   K = DFDET_VOL('kernel',VM,r,u): the covariance of the path with the
 %   regimes, with the term of the stationary start (the Nystrom estimate of
 %   t_*).
@@ -66,7 +67,7 @@ switch op
         varargout = {hf};
     case 'model', varargout = {vol_model(varargin{:})};
     case 'tilt'
-        if nargout > 3, [a,b,c,d] = vol_tilt(varargin{:}); varargout = {a,b,c,d};
+        if nargout > 3, [a,b,c,d,e] = vol_tilt(varargin{:}); varargout = {a,b,c,d,e};
         else, [a,b,c] = vol_tilt(varargin{:}); varargout = {a,b,c}; end
     case 'dval', varargout = {vol_dval(varargin{:})};
     case 'args', [a,b] = vol_args(varargin{:}); varargout = {a,b};
@@ -103,10 +104,9 @@ if nargin < 7 || isempty(v0), v0 = NaN; end
 start = lower(char(start)); g0 = double(g0); v0 = double(v0);
 if ~any(strcmp(start,{'zero','fixed','stationary'})), error('dfdet:args','dfdet_vol: start must be ''zero'', ''fixed'' or ''stationary''.'); end
 if strcmp(start,'fixed') && g0 == 0, start = 'zero'; end
-if strcmp(start,'fixed'), error('dfdet:args','dfdet_vol: %s',dfdet_msg('vol_fixed')); end
 cr = double(cr(:).');
 if isempty(gls), gk = 'NaN'; else, gls = double(gls); gk = sprintf('%.17g',gls); end
-key = sprintf('%s|vol%s|%s|%s|%s|%s|%.17g',dfdet_key(D),sprintf('%.17g,',V.lam),sprintf('%.17g,',V.om),sprintf('%.17g,',cr),start,gk,v0);
+key = sprintf('%s|vol%s|%s|%s|%s|%s|%.17g',dfdet_key(D),sprintf('%.17g,',V.lam),sprintf('%.17g,',V.om),sprintf('%.17g,',cr),sprintf('%s%.17g',start,g0*strcmp(start,'fixed')),gk,v0);
 VM = dfdet_cache('get','volmodel',key);
 if ~isempty(VM), return, end
 % the design refined at the regime boundaries (vol_refine): a point within 1e-12 of a piece boundary is that boundary; a
@@ -121,10 +121,10 @@ for j = 1:np
     if D.loc, C{j} = taylorc(D.C{jo},br(j) - D.br(jo)); else, C{j} = D.C{jo}; end
 end
 Dr = dfdet_determ(br,C,D.name,D.loc,D.detrend);
-% the engine's model of the refined design with the start, prepared by least squares or by GLS detrending (DFDET_MODEL
-% refuses a start other than zero with GLS detrending or with the statistic that detrends first; the model of the
-% stationary start does not depend on c, and the c of the first regime enters through v0 below)
-Mi = dfdet_startmodel(Dr,-1,start,0,gls);
+% the engine's model of the refined design with the start, prepared by least squares or by GLS detrending (its P, with GLS
+% detrending and a start possibly the design with one function more: DFDET_GLS; the model of the stationary start does not
+% depend on c, and the c of the first regime enters through v0 below)
+Mi = dfdet_startmodel(Dr,-1,start,g0,gls);
 P = Mi.P;
 np = numel(P.br) - 1; L = diff(P.br);
 reg = zeros(1,np);
@@ -149,23 +149,18 @@ if strcmp(Mi.start,'stationary')
     vs = v0; if isnan(vs), vs = om2(1)/(-2*c(1)); end
     if ~(isfinite(vs) && vs > 0), error('dfdet:args','dfdet_vol: the variance of a normal start must be positive and finite (the stationary start of the first regime needs c < 0 there)'); end
     N = Ne + 1;
-    Ax = zeros(N); Bx = zeros(N);
-    Ax(1:Ne,1:Ne) = A; Bx(1:Ne,1:Ne) = B;
-    Ax(1:P.N,N) = P.b/2; Ax(N,1:P.N) = P.b'/2; Ax(N,N) = -0.5;
-    [U,E] = eig((Ax + Ax')/2); [ev,ix] = sort(diag(E)); U = U(:,ix);
-    keep = abs(ev) > 1e-10*max(abs(ev));
-    Dv = ev(keep); Lx = U(:,keep); A = Ax; B = Bx;
-    if ~(numel(Dv) == Mi.r && nnz(Dv > 0) == Mi.rp && nnz(Dv < 0) == Mi.rm)
-        error('dfdet:internal','dfdet_vol: internal error: the inertia of the numerator with the start differs from that of the engine''s model');
-    end
+    iv = [1:P.N, N]; Ax = zeros(N); Bx = zeros(N);          % (the regime dates that are not in ell between ell and J(0))
+    Ax(iv,iv) = Mi.A; Bx(iv,iv) = Mi.B; A = Ax; B = Bx;
+    Lx = zeros(N,Mi.r); Lx(iv,:) = Mi.L; Dv = Mi.Dv(:);
     r = Mi.r; rp = Mi.rp; rm = Mi.rm;
 end
+yb = zeros(N,1); bq = yb; if strcmp(Mi.start,'fixed'), yb(1:P.N) = Mi.yb; bq(1:P.N) = Mi.bq; end
 VM = struct('vm',true,'P',P,'Mi',Mi,'lam',V.lam,'om',V.om,'cr',cr,'np',np,'L',L,'om2',om2,'c',c,'Ne',Ne,'N',N,'bpos',bpos, ...
-    'A',A,'B',B,'Lx',Lx,'Dv',Dv,'r',r,'rp',rp,'rm',rm,'start',Mi.start,'g0',0,'v0',vs,'a',Mi.a,'key',key);
+    'A',A,'B',B,'Lx',Lx,'Dv',Dv,'r',r,'rp',rp,'rm',rm,'start',Mi.start,'g0',Mi.g0,'kappa',Mi.kappa,'yb',yb,'bq',bq,'cq',Mi.cq,'v0',vs,'a',Mi.a,'key',key);
 dfdet_cache('put','volmodel',key,VM);
 end
 
-function [th,gam,ex,S] = vol_tilt(VM,t)
+function [th,gam,ex,S,h] = vol_tilt(VM,t)
 % (vol_tilt! of DFDet_vol.jl; the covariance only when asked)
 th = sqrt(complex(VM.c.^2 - 2*t*VM.om2));
 g = (VM.c + th)./(2*VM.om2);
@@ -184,8 +179,10 @@ if stat
     [Sg,h] = dfdet_sigma(VM,th); n = VM.Ne; N = VM.N; v = VM.v0;
     S = complex(zeros(N));
     S(1:n,1:n) = Sg + v*(h*h.'); S(N,1:n) = v*h.'; S(1:n,N) = v*h; S(N,N) = v;
+elseif strcmp(VM.start,'fixed')
+    [S,h] = dfdet_sigma(VM,th);
 else
-    S = dfdet_sigma(VM,th);
+    S = dfdet_sigma(VM,th); h = [];
 end
 end
 
@@ -226,11 +223,12 @@ end
     end
 end
 
-function [VM,c1] = vol_args(fn,D,c,opts,start,g0,gls,dense)
+function [VM,c1] = vol_args(fn,D,c,opts,start,g0,gls,dense,fixed)
 % the checks of the arguments of the volatility extension (vol_args of DFDet_vol.jl, in its order) and its model: the model
 % with a functional per regime below DFDET_STEP('min') regimes and always with dense = true (the seasonal statistics), the
 % model by two sweeps (DFDET_STEP) from there on
 if nargin < 8 || isempty(dense), dense = false; end
+if nargin < 9, fixed = false; end
 V = opts.vol;
 if ~(isstruct(V) && isfield(V,'lam') && isfield(V,'om')), error('dfdet:args','%s: vol must be a volatility path, volpath(breaks, omega)',fn); end
 k = numel(V.om);
@@ -240,14 +238,12 @@ if ~all(isfinite(cr)), error('dfdet:args','%s: c must be finite',fn); end
 if ~any(strcmp(start,{'zero','fixed','stationary'})), error('dfdet:args','%s: start must be ''zero'', ''fixed'' or ''stationary''',fn); end
 if ~(isnumeric(g0) && isscalar(g0) && isreal(g0) && isfinite(g0)), error('dfdet:args','%s: g0 must be a finite real scalar',fn); end
 zero0 = strcmp(start,'zero') || (strcmp(start,'fixed') && g0 == 0);
-if ~any(strcmp(D.detrend,{'onestep','first'})), error('dfdet:args','%s: the statistic of the design must be ''onestep'' or ''first''',fn); end
-first = strcmp(D.detrend,'first');
+if ~any(strcmp(D.detrend,{'onestep','first','weighted'})), error('dfdet:args','%s: the statistic of the design must be ''onestep'', ''first'' or ''weighted''',fn); end
+if isempty(gls) && strcmp(D.detrend,'weighted'), error('dfdet:args','%s: %s',fn,dfdet_msg('weight_gls')); end
 if ~isempty(gls) && ~(isnumeric(gls) && isscalar(gls) && isreal(gls) && isfinite(gls) && gls < 0)
     error('dfdet:args','%s: GLS detrending needs opts.gls = cbar < 0 (a finite number)',fn);
 end
-if ~isempty(gls) && first, error('dfdet:args','%s: %s',fn,dfdet_msg('first_gls')); end
-if ~isempty(gls) && ~zero0, error('dfdet:args','%s: %s',fn,dfdet_msg('gls_start')); end
-if first && ~zero0, error('dfdet:args','%s: %s',fn,dfdet_msg('first_start')); end
+if ~isempty(gls) && strcmp(D.detrend,'first'), error('dfdet:args','%s: %s',fn,dfdet_msg('first_gls')); end
 m = 'auto'; if isfield(opts,'method') && ~isempty(opts.method), m = lower(char(opts.method)); end
 if ~any(strcmp(m,{'auto','paths'}))
     error('dfdet:args','%s: with a volatility path (vol) the method is the inversion on paths: method must be ''auto'' or ''paths'' (the line integral is not implemented for the volatility transform)',fn);
@@ -258,7 +254,13 @@ if ~all(cr >= -480), error('dfdet:args','%s: with a volatility path (vol) every 
 if strcmp(start,'stationary') && ~(cr(1) < 0), error('dfdet:args','%s: %s; c = %s',fn,dfdet_msg('vol_stat'),cs); end
 c1 = cr(1);
 if k == 1, VM = []; return, end
-if ~(zero0 || strcmp(start,'stationary')), error('dfdet:args','%s: %s',fn,dfdet_msg('vol_fixed')); end
+fx = ~(zero0 || strcmp(start,'stationary'));
+if fx && ~fixed, error('dfdet:args','%s: %s',fn,dfdet_msg('vol_fixed')); end
+if fx
+    cg = max(abs(cr))*abs(g0)/V.om(1);                    % (V.om scaled: the mean of its square is one)
+    if ~(cg <= 500), error('dfdet:args','%s: %s; it is %.4g here',fn,dfdet_msg('vol_fixed_cg'),cg); end
+    VM = vol_model(D,V,cr,'fixed',g0,gls); return          % (the transform by two sweeps has no fixed start)
+end
 if zero0, st = 'zero'; else, st = 'stationary'; end
 if ~dense && k >= dfdet_step('min'), VM = dfdet_step('model',D,V,cr,st,gls); return, end
 VM = vol_model(D,V,cr,st,0,gls);

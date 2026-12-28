@@ -15,7 +15,8 @@ function nfail = ext_test(strict)
 %   opts.vol, and the warning of a brittle spot), with the tolerance of each
 %   line (1e-9 for distribution functions and densities, 1e-10 for the
 %   transforms and t3, 1e-7 for quantiles); the argument errors of the file
-%   (and a fixed start under regimes refused with the message of DFLimit.jl);
+%   (and a fixed start under regimes refused on the engine's paths, with the
+%   message of DFLimit.jl);
 %   the limiting cases (one regime is the engine itself, a dummy regime
 %   boundary changes nothing, also for the three variants, the transform at a
 %   constant variance is the engine's, the transfer matrices without
@@ -225,11 +226,9 @@ chkerr('errors',@() volpath(0.5,1),'one standard deviation omega per regime','vo
 chkerr('errors',@() volpath(0.5,[1 -1]),'finite and positive','volpath, omega -1');
 chkerr('errors',@() dfdet_cdf_old(-2,T0,2,struct('vol',V2)),'must be at most 0','dfdet_cdf vol, c = 2');
 % (the fixed start under regimes: the message of DFLimit.jl with g0 ~= 0 for gamma0 != 0)
-chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'start','fixed','g0',1)),'fixed start (g0 ~= 0) is not computed','dfdet_cdf vol, fixed start g0 = 1');
+chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'start','fixed','g0',1)),'does not compute the distribution with a fixed start (g0 ~= 0)','dfdet_cdf vol, fixed start g0 = 1');
 chkerr('errors',@() dfdet_cdf_old(-2,T0,[0 -5],struct('vol',V2,'start','stationary')),'needs c < 0 on the first regime','dfdet_cdf vol, stationary start, c = 0 on the first regime');
 chkerr('errors',@() dfdet_cdf_old(-2,dfdet_detrend_first(T1),-5,struct('vol',V2,'gls',-13.5)),'detrends first already','dfdet_cdf vol, detrend_first and gls = -13.5');
-chkerr('errors',@() dfdet_cdf_old(-2,T1,-5,struct('vol',V2,'gls',-13.5,'start','stationary')),'zero start only','dfdet_cdf vol, gls = -13.5 and a stationary start');
-chkerr('errors',@() dfdet_cdf_old(-2,dfdet_detrend_first(T1),-5,struct('vol',V2,'start','stationary')),'zero start only','dfdet_cdf vol, detrend_first and a stationary start');
 chkerr('errors',@() dfdet_cdf_old(-2,T0,[0 -1 0],struct('vol',V2)),'one value per regime','dfdet_cdf vol, three c for two regimes');
 chkerr('errors',@() dfdet_cdf_old(-2,T0,[0 -1]),'needs a volatility path','dfdet_cdf c a vector without vol');
 chkerr('errors',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'rho',0.5)),'rho and vol together','dfdet_cdf vol and rho = 0.5');
@@ -268,13 +267,12 @@ chkerr('errors',@() ltratio_cdf_old(-2,'DU',[0 -1]),'needs a volatility path','l
 VF_ = dfdet_msg('vol_fixed');
 % (the routines that hand the call to the C router where the MEX folder is ahead on the path: the C engine's words,
 % "(gamma0 != 0)" for "(g0 ~= 0)", the rest of the message the same)
-VFC_ = VF_(strfind(VF_,') is not computed') + 2:end);
+VFC_ = VF_(strfind(VF_,'~= 0): its paths') + 5:strfind(VF_,'moderate size') + 12);
 chkerr('vfixed',@() dfdet_cdf_old(-2,T0,-5,struct('vol',V2,'g0',1)),VF_,'dfdet_cdf vol, g0 = 1 (start fixed by default)');
 chkerr('vfixed',@() dfdet_pdf_old(-2,T1,[-5 0],struct('vol',V2,'start','fixed','g0',-2)),VF_,'dfdet_pdf vol, fixed start g0 = -2');
 chkerr('vfixed',@() dfdet_icdf_old(0.05,T0,-5,struct('vol',V2,'start','fixed','g0',1)),VF_,'dfdet_icdf vol, fixed start g0 = 1');
 chkerr('vfixed',@() ltratio_cdf_old(-2,'DU',-5,struct('vol',V2,'g0',1)),VFC_,'ltratio_cdf DU vol, g0 = 1');
 chkerr('vfixed',@() ltratio_icdf_old(0.05,T1,-5,struct('vol',V2,'g0',1)),VFC_,'ltratio_icdf of a design, vol, g0 = 1');
-chkerr('vfixed',@() dfdet_vol('model',T0,V2,[-5 -5],'fixed',1),VF_,'the model with a fixed start');
 chk('vfixed',dfdet_cdf_old([-3 -2],T0,-5,struct('vol',volpath([]),'g0',1)),dfdet_cdf_old([-3 -2],T0,-5,struct('g0',1)),0,'one regime with a fixed start: the engine');
 % the limiting cases
 xs = [-4 -2.86 -1 0.5];

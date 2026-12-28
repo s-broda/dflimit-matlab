@@ -105,7 +105,7 @@ static void var_opts(const rvar *rv, dfl_vol *v, double c0, dfl_det_opts *o) { d
 /* the model by two sweeps and the model with a functional per regime of a variant (the latter with the Nystrom estimate of
  * DET_NYSTROM_M = 16 at 18 regimes and 5 beyond, as in test/extensions/order_n.jl) */
 static det_vmodel *step_of(const rvar *rv, dfl_vol *v, char *err, size_t errlen) { return det_step_model(rv->D, v, rv->cs, rv->start, rv->gls, err, errlen); }
-static det_vmodel *vol_of(const rvar *rv, dfl_vol *v, char *err, size_t errlen) { return det_vol_model(rv->D, v, rv->cs, rv->start, rv->gls, NAN, err, errlen); }
+static det_vmodel *vol_of(const rvar *rv, dfl_vol *v, char *err, size_t errlen) { return det_vol_model(rv->D, v, rv->cs, rv->start, 0.0, rv->gls, NAN, err, errlen); }
 static int nys_of(int B) { return B <= 18 ? 16 : 5; }
 
 /* a path of B regimes of equal length with the standard deviations of test/extensions/order_n.jl (roughpath) */
@@ -144,27 +144,27 @@ static void choice_checks(void)
     for (int i = 0; i < 4; i++) {
         int B = Bs[i]; roughpath(B, br, om); dfl_vol v = {B, br, om, NULL};
         dfl_det_opts o; dfl_det_defaults(&o); o.vol = &v; det_vmodel *VM = NULL; double c1;
-        int rc = det_vol_args("f", &T1, 0.0, &o, 0, &VM, &c1, err, sizeof err);
+        int rc = det_vol_args("f", &T1, 0.0, &o, 0, 0, &VM, &c1, err, sizeof err);
         char w[96]; snprintf(w, sizeof w, "trend(1), %d regimes: the model %s", B, B >= 6 ? "by two sweeps" : "with a functional per regime");
         check("choice", rc ? -1 : VM ? VM->step : -2, B >= 6 ? 1 : 0, 0, w);
         det_vol_release(VM); VM = NULL;
         if (B == 40) {
-            rc = det_vol_args("f", &T1, 0.0, &o, 1, &VM, &c1, err, sizeof err);
+            rc = det_vol_args("f", &T1, 0.0, &o, 1, 0, &VM, &c1, err, sizeof err);
             check("choice", rc ? -1 : VM ? VM->step : -2, 0, 0, "40 regimes with dense = 1 (the seasonal statistic): the model with a functional per regime");
             det_vol_release(VM); VM = NULL;
             int s0 = DFL_STEP_MIN; DFL_STEP_MIN = INT_MAX;
-            rc = det_vol_args("f", &T1, 0.0, &o, 0, &VM, &c1, err, sizeof err);
+            rc = det_vol_args("f", &T1, 0.0, &o, 0, 0, &VM, &c1, err, sizeof err);
             DFL_STEP_MIN = s0;
             check("choice", rc ? -1 : VM ? VM->step : -2, 0, 0, "40 regimes with DFL_STEP_MIN = INT_MAX: the model with a functional per regime");
             det_vol_release(VM); VM = NULL;
         }
         if (B == 9) {
             dfl_det_opts os = o; os.start = DFL_START_STAT;
-            rc = det_vol_args("f", &T1, -3.0, &os, 0, &VM, &c1, err, sizeof err);
+            rc = det_vol_args("f", &T1, -3.0, &os, 0, 0, &VM, &c1, err, sizeof err);
             check("choice", rc ? -1 : VM ? VM->step : -2, 1, 0, "9 regimes, a stationary start: by two sweeps");
             det_vol_release(VM); VM = NULL;
             dfl_det_opts og = o; og.gls = -17;
-            rc = det_vol_args("f", &B4, 0.0, &og, 0, &VM, &c1, err, sizeof err);
+            rc = det_vol_args("f", &B4, 0.0, &og, 0, 0, &VM, &c1, err, sizeof err);
             check("choice", rc ? -1 : VM ? VM->step : -2, 1, 0, "9 regimes, GLS detrending: by two sweeps");
             det_vol_release(VM); VM = NULL;
             double x = -3, out;
@@ -183,7 +183,7 @@ static void choice_checks(void)
         }
     }
     dfl_vol v1 = {1, NULL, NULL, NULL}; dfl_det_opts o1; dfl_det_defaults(&o1); o1.vol = &v1; det_vmodel *VM = (det_vmodel *) 1; double c1 = NAN;
-    int rc = det_vol_args("f", &T1, -2.0, &o1, 0, &VM, &c1, err, sizeof err);
+    int rc = det_vol_args("f", &T1, -2.0, &o1, 0, 0, &VM, &c1, err, sizeof err);
     check("choice", rc || VM != NULL, 0, 0, "one regime: no model (the engine itself)");
     dfl_design_free(&T1); dfl_design_free(&B4);
 }
@@ -202,7 +202,7 @@ static void many_checks(void)
             double c = st ? -7.0 : 0.0, F1 = NAN, F0 = NAN;
             dfl_det_opts o; dfl_det_defaults(&o); o.start = st ? DFL_START_STAT : DFL_START_ZERO;
             dfl_det_opts ov = o; ov.vol = &v; det_vmodel *VM = NULL; double c1;
-            if (!st) { det_vol_args("f", &D[d], c, &ov, 0, &VM, &c1, err, sizeof err); check("many", VM ? VM->step : -1, 1, 0, "equal variances: by two sweeps"); det_vol_release(VM); }
+            if (!st) { det_vol_args("f", &D[d], c, &ov, 0, 0, &VM, &c1, err, sizeof err); check("many", VM ? VM->step : -1, 1, 0, "equal variances: by two sweeps"); det_vol_release(VM); }
             int rc = dfl_det_dist_old(2, &D[d], 1, &xs[d], c, &ov, &F1, err, sizeof err);
             if (rc) printf("  (%s)\n", err);
             dfl_det_dist_old(2, &D[d], 1, &xs[d], c, &o, &F0, err, sizeof err);

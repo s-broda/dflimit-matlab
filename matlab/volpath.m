@@ -17,11 +17,14 @@ function V = volpath(breaks,omega)
 %   [-480, 0]).  Beside it the options of the detrending and the start as
 %   without it: least squares or GLS detrending (opts.gls = cbar), the one-step
 %   regression or the statistic that detrends first (DFDET_DETREND_FIRST),
-%   and a zero or, with least squares in the one-step regression, a stationary
-%   start (opts.start = 'stationary'), that of the first regime, J(0) ~
-%   N(0, omega_1^2/(-2 c_1)), which needs c < 0 on the first regime; the case
-%   strings SU, ST and DG of LTRATIO_CDF with their start and detrending.  A
-%   fixed start (g0 ~= 0) is refused with more than one regime.  The seasonal
+%   and a zero, a stationary (opts.start = 'stationary') or a fixed start
+%   (opts.g0).  The stationary start is that of the first regime, J(0) ~
+%   N(0, omega_1^2/(-2 c_1)), which needs c < 0 there; the case strings SU, ST
+%   and DG of LTRATIO_CDF with their start and detrending.  A fixed start with
+%   more than one regime is computed by the formula along parabolas alone, for
+%   max |c| |g0| / omega_1 <= 500 (omega scaled so that the mean of its square
+%   is one): the _OLD functions and verified = true refuse it, and where the
+%   formula's own check fails the value is NaN, with a warning.  The seasonal
 %   statistics keep the zero start and least squares.
 %
 %   Examples

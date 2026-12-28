@@ -7,6 +7,9 @@ function [b,P] = pt_power(c,D,cbar,opts)
 %   Bao and Kan (opts.method, opts.tol as in PT_CDF; above c = 4 the fixed
 %   grid for both).
 %
+%   With DFDET_WEIGHT_FIRST(D) opts.start may be 'stationary' (c < 0), the power
+%   under a stationary start (Elliott, 1999).
+%
 %   Example: [b,P] = pt_power(-10, dfdet_perron('C', 0.5), -10)
 %
 %   See also PT_QUANTILE, PT_ENVELOPE.
@@ -15,7 +18,8 @@ alpha = 0.05; if isfield(opts,'alpha') && ~isempty(opts.alpha), alpha = opts.alp
 if ~(isnumeric(alpha) && isscalar(alpha) && alpha > 0 && alpha < 1), error('dfdet:args','pt_power: the level opts.alpha must lie in (0, 1).'); end
 % (the computation of the largest c for the critical value and the power alike, as pt_method of DFLimit.jl: above c = 4
 % with opts.method 'auto' the fixed grid for both)
-if dfdet_ptmethod(opts,max(c(:)),'pt_power'), opts.method = 'grid'; end
+[grid,~,~] = dfdet_ptmethod(opts,max(c(:)),'pt_power',D);
+if grid, opts.method = 'grid'; end
 o = opts; if isfield(o,'q0'), o = rmfield(o,'q0'); end
 if isfield(o,'alpha'), o = rmfield(o,'alpha'); end
 b = pt_quantile(alpha,D,cbar,opts);

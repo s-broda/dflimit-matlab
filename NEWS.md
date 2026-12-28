@@ -1,5 +1,62 @@
 # News
 
+## 0.7.0 (unreleased)
+
+These entries hold for the C engine, the MEX file and the MATLAB programs alike, which are ports of DFLimit.jl 0.7.0. The
+new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matlab/start_test.m`).
+
+### GLS detrending with a stationary start (27 December 2026)
+
+- `opts.gls = cbar` together with `opts.start = 'stationary'` (c < 0): the limit of the DF-GLS t-ratio when the initial
+  observation is drawn from the stationary law, in the two cases of the proposition on GLS detrending of the lead
+  paper. If the span of the trend functions contains a continuous function delta_0 that is one at the origin (an
+  intercept is the main instance), the limit is that of the zero start at the path J - J(0) delta_0, and the numerator
+  keeps rank one. For trend functions that vanish at the origin the path is J itself and the numerator, {J_g(1)^2 -
+  J(0)^2 - 1}/2, has rank two with one root of each sign (`dfdet_gls`). The t-ratio's functions take it (`dfdet_cdf`,
+  `dfdet_pdf`, `dfdet_icdf`, `dfdet_mom` and `ltratio_*` with a design), and so do the functions of the same pair: the
+  coefficient statistic, the linear form, the law of the denominator, MZ_alpha and MSB (in C `dfl_det_msb_cdf_start`,
+  `dfl_det_msb_quantile_start`).
+- With an intercept critical values and p-values at the unit root do not change; the local power does. At the 5% point
+  with an intercept and cbar = -7 the power at c = -10 is 0.430 with a stationary start and 0.758 with a zero start.
+- Refused with `opts.gls` and a start that is not zero: a design with a level that is present only before a break (its
+  trend functions do not vanish at the origin, but the continuous ones in their span do; not derived). The
+  point-optimal functions name their restriction to the zero start when they are called with a start.
+
+### The stationary start for every statistic, with and without regimes (27 December 2026)
+
+- `opts.start = 'stationary'` for the statistic that detrends first (`dfdet_detrend_first`), with and without a variance
+  path, and for GLS detrending with a variance path (`opts.vol`), where it is the stationary start of the first regime
+  (the corollary on a normal start of the lead paper).
+
+### The fixed start for every statistic, with and without regimes (27 December 2026)
+
+- `opts.g0` for the statistic that detrends first and with GLS detrending (the lemma on the start in U_d and the
+  proposition on a fixed start under GLS detrending in the lead paper's supplement). Under GLS detrending, with a
+  continuous function of the span that is one at the origin, the start is in the denominator as well; for trend
+  functions that vanish at the origin it is in the numerator alone. With an intercept critical values at the unit root
+  do not depend on the start.
+- GLS detrending with a fixed start and trend functions that do not vanish at the origin takes |c g0| (int
+  delta_0^2)^{1/2} (|c g0| for an intercept; with regimes over omega_1) up to 200, and up to 50 with c0 not zero (an
+  error beyond), and returns NaN with the warning `dfdet:parabola` where a guard of the formula trips.
+- `opts.g0` under regimes (`opts.vol`) for each of the three statistics, by the formula along parabolas (refused
+  before). There is no second evaluation: `opts.verified = true` and the `_old` functions raise an error. The largest
+  |c| times |g0|/omega_1 may be at most 500, and where a guard trips the value is NaN, with the warning.
+- No other value changes.
+
+### GLS detrending with the first observation weighted (27 December 2026)
+
+- `dfdet_weight_first(D)` in place of D (`dfl_design_weight_first` in C, `ltratio('design', 'weight', D)` with the MEX
+  file), together with `opts.gls = cbar`, weights the first observation of the regression of GLS detrending by
+  (1 - abar^2)^{1/2}, as under a stationary start (Elliott 1999), instead of one. It takes any design, also a level that
+  is present only before a break, with a zero and with the stationary start, and with regimes; a fixed start is refused,
+  and so are `dfdet_weight_first(dfdet_detrend_first(D))` and `dfdet_detrend_first(dfdet_weight_first(D))`. The GLS statistic with weight one is unchanged.
+- The point-optimal functions take `dfdet_weight_first(D)` as well: the test of Elliott (1999), whose power at c = cbar,
+  `pt_envelope(c, dfdet_weight_first(D), struct('start', 'stationary'))`, is the Gaussian power envelope under a
+  stationary start, for every design with an intercept. Without an intercept it is refused (the law at the unit root
+  would depend on the first observation), as is a fixed start. In C the functions with a start are
+  `dfl_det_pt_start`, `dfl_det_pt_quantile_start`, `dfl_det_pt_power_start` and `dfl_det_pt_envelope_start`; the
+  signatures of before are unchanged.
+
 ## 0.6.0 (2026-12-20)
 
 ### A fixed start with two breaks or more: wrong values without a warning (19 December 2026)

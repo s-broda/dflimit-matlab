@@ -164,7 +164,7 @@ int main(int argc, char **argv)
         else if (!strcmp(tag, "vdval")) {
             int did; dfl_vol v; double cs[8]; int nc = read_dvc(&p, &did, &v, cs);
             double sr = num(&p), si = num(&p), tr = num(&p), ti = num(&p), dr = num(&p), di = num(&p), tol = num(&p);
-            det_vmodel *VM = det_vol_model(&DS[did], &v, cs, 0, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(&DS[did], &v, cs, 0, 0.0, NAN, NAN, err, sizeof err);
             snprintf(what, sizeof what, "design %d, %d regimes, c[0] %g: D(%g%+gi, %g%+gi)", did, nc, cs[0], sr, si, tr, ti);
             check("vdval", VM ? cfabs(csub(det_vol_dval(VM, CPX(sr, si), CPX(tr, ti)), CPX(dr, di))) : NAN, 0, tol, what);
             det_vol_release(VM);
@@ -173,11 +173,11 @@ int main(int argc, char **argv)
             double tr = num(&p), ti = num(&p), ldr = num(&p); int r = inum(&p); cdouble ref[16], mu[16];
             for (int j = 0; j < r; j++) { double a = num(&p), b = num(&p); ref[j] = CPX(a, b); }
             double tol = num(&p);
-            det_vmodel *VM = det_vol_model(&DS[did], &v, cs, 0, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(&DS[did], &v, cs, 0, 0.0, NAN, NAN, err, sizeof err);
             snprintf(what, sizeof what, "design %d, %d regimes: t = %g%+gi", did, nc, tr, ti);
             if (!VM) { check("vroots", NAN, 0, tol, what); continue; }
             det_vwork W; det_vwork_init(&W, VM, NULL, 0);
-            cdouble ld; int rc = det_vol_parts(&W, CPX(tr, ti), &ld, mu);
+            cdouble ld; int rc = det_vol_parts(&W, CPX(tr, ti), &ld, mu, NULL);
             det_vwork_free(&W);
             check("vroots", rc ? NAN : creal(ld), ldr, tol, what);
             check("vroots", VM->r, r, 0, what);
@@ -188,7 +188,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(tag, "vtstar")) {
             int did; dfl_vol v; double cs[8]; int nc = read_dvc(&p, &did, &v, cs);
             double ts = num(&p), tol = num(&p), tsc = NAN;
-            det_vmodel *VM = det_vol_model(&DS[did], &v, cs, 0, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(&DS[did], &v, cs, 0, 0.0, NAN, NAN, err, sizeof err);
             if (VM && det_vol_tstar(VM, &tsc, NULL, err, sizeof err)) tsc = NAN;
             snprintf(what, sizeof what, "design %d, %d regimes, c[0] %g", did, nc, cs[0]);
             check("vtstar", tsc, ts, tol, what);
@@ -242,7 +242,7 @@ int main(int argc, char **argv)
             /* the regime variants (GLS detrending, the statistic that detrends first, the stationary start of the first regime) */
             rvar rv; dfl_vol v; double cs[8]; read_var(&p, &rv, &v, cs);
             double sr = num(&p), si = num(&p), tr = num(&p), ti = num(&p), dr = num(&p), di = num(&p), tol = num(&p);
-            det_vmodel *VM = rv.D ? det_vol_model(rv.D, &v, cs, rv.start, rv.gls, NAN, err, sizeof err) : NULL;
+            det_vmodel *VM = rv.D ? det_vol_model(rv.D, &v, cs, rv.start, 0.0, rv.gls, NAN, err, sizeof err) : NULL;
             char vs[200]; var_str(vs, sizeof vs, &rv, cs);
             snprintf(what, sizeof what, "%s: D(%g%+gi, %g%+gi)%s%s", vs, sr, si, tr, ti, VM ? "" : ": ", VM ? "" : err);
             check("rdval", VM ? cfabs(csub(det_vol_dval(VM, CPX(sr, si), CPX(tr, ti)), CPX(dr, di))) : NAN, 0, tol, what);
@@ -252,12 +252,12 @@ int main(int argc, char **argv)
             double tr = num(&p), ti = num(&p), ldr = num(&p); int r = inum(&p); cdouble ref[16], mu[16];
             for (int j = 0; j < r; j++) { double a = num(&p), b = num(&p); ref[j] = CPX(a, b); }
             double tol = num(&p);
-            det_vmodel *VM = rv.D ? det_vol_model(rv.D, &v, cs, rv.start, rv.gls, NAN, err, sizeof err) : NULL;
+            det_vmodel *VM = rv.D ? det_vol_model(rv.D, &v, cs, rv.start, 0.0, rv.gls, NAN, err, sizeof err) : NULL;
             char vs[200]; var_str(vs, sizeof vs, &rv, cs);
             snprintf(what, sizeof what, "%s: t = %g%+gi%s%s", vs, tr, ti, VM ? "" : ": ", VM ? "" : err);
             if (!VM) { check("rroots", NAN, 0, tol, what); continue; }
             det_vwork W; det_vwork_init(&W, VM, NULL, 0);
-            cdouble ld; int rc = det_vol_parts(&W, CPX(tr, ti), &ld, mu);
+            cdouble ld; int rc = det_vol_parts(&W, CPX(tr, ti), &ld, mu, NULL);
             det_vwork_free(&W);
             check("rroots", rc ? NAN : creal(ld), ldr, tol, what);
             check("rroots", VM->r, r, 0, what);
@@ -268,7 +268,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(tag, "rtstar")) {
             rvar rv; dfl_vol v; double cs[8]; read_var(&p, &rv, &v, cs);
             double ts = num(&p), tol = num(&p), tsc = NAN;
-            det_vmodel *VM = rv.D ? det_vol_model(rv.D, &v, cs, rv.start, rv.gls, NAN, err, sizeof err) : NULL;
+            det_vmodel *VM = rv.D ? det_vol_model(rv.D, &v, cs, rv.start, 0.0, rv.gls, NAN, err, sizeof err) : NULL;
             if (VM && det_vol_tstar(VM, &tsc, NULL, err, sizeof err)) tsc = NAN;
             char vs[200]; var_str(vs, sizeof vs, &rv, cs);
             snprintf(what, sizeof what, "%s%s%s", vs, isnan(tsc) ? ": " : "", isnan(tsc) ? err : "");
@@ -334,15 +334,17 @@ int main(int argc, char **argv)
         dfl_vol V2 = {2, b3, om13, NULL};
         dfl_det_defaults(&o); o.vol = &V2; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 2.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "must be at most 0", "dist_cdf vol, c = 2");
         /* (the regime variants since DFLimit.jl af76716: GLS detrending, the statistic that detrends first and the stationary
-         * start of the first regime are computed with vol; a fixed start under regimes, and the combinations the engine
-         * refuses without vol, are refused) */
-        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "fixed start (gamma0 != 0) is not computed", "dist_cdf vol, fixed start gamma0 = 1");
+         * start of the first regime are computed with vol, since version 0.7.0 in every combination; the inversion on paths
+         * refuses a fixed start under regimes, which the formula along parabolas computes) */
+        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = 1; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "does not compute the distribution with a fixed start (gamma0 != 0)", "dist_cdf vol, fixed start gamma0 = 1");
         double c05[2] = {0, -5}; dfl_vol V2s = {2, b3, om13, c05};
         dfl_det_defaults(&o); o.vol = &V2s; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &DS[2], 1, &x, 0.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "needs c < 0 on the first regime", "dist_cdf vol, stationary start, c = 0 on the first regime");
         dfl_design F1; dfl_design_detrend_first(&DS[3], &F1, err, sizeof err);
         dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc = dfl_det_dist_old(2, &F1, 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "detrends first already", "dist_cdf vol, detrend_first and gls = -13.5");
-        dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero start only", "dist_cdf vol, gls = -13.5 and a stationary start");
-        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &F1, 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "zero start only", "dist_cdf vol, detrend_first and a stationary start");
+        /* (refused until version 0.7.0: the stationary start with GLS detrending and with detrend_first; both methods) */
+        double Fa = NAN, Fb = NAN;
+        dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, &Fa, err, sizeof err) || dfl_det_dist(2, &DS[3], 1, &x, -5.0, &o, &Fb, err, sizeof err); check("errors", rc ? NAN : Fa, Fb, 1e-8, "dist_cdf vol, gls = -13.5 and a stationary start: paths and parabolas");
+        dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_STAT; rc = dfl_det_dist_old(2, &F1, 1, &x, -5.0, &o, &Fa, err, sizeof err) || dfl_det_dist(2, &F1, 1, &x, -5.0, &o, &Fb, err, sizeof err); check("errors", rc ? NAN : Fa, Fb, 1e-8, "dist_cdf vol, detrend_first and a stationary start: paths and parabolas");
         dfl_design_free(&F1);
         dfl_det_defaults(&o); o.vol = &V2; o.method = DFL_DET_LINE; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "method must be 'auto' or 'paths'", "dist_cdf vol, method line");
         dfl_det_defaults(&o); o.vol = &V2; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -500.0, &o, out, err, sizeof err); checkerr("errors", rc, err, "at least -480", "dist_cdf vol, c = -500");
@@ -397,7 +399,7 @@ int main(int argc, char **argv)
         for (int d = 0; d < 5; d++) for (int ci = 0; ci < 2; ci++) {
             double c = ci ? -5.0 : 0.0, cc[2] = {c, c};
             dfl_vol v = {2, b4, om11, cc};
-            det_vmodel *VM = det_vol_model(Ds[d], &v, cc, 0, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(Ds[d], &v, cc, 0, 0.0, NAN, NAN, err, sizeof err);
             det_prep *P = det_prep_cached(Ds[d], NAN, err, sizeof err);
             det_model Mo; det_model_make(P, 0, 0, &Mo, err, sizeof err);
             det_work W; det_work_init(&W, &Mo, NULL, 0);
@@ -411,7 +413,7 @@ int main(int argc, char **argv)
         /* no deterministic terms: the product of the transfer matrices of the regimes */
         dfl_vol vv[3] = {{2, b3, om13, CL6}, {3, b27, om3, c3}, {5, b5, om5, c5}};
         for (int i = 0; i < 3; i++) {
-            det_vmodel *VM = det_vol_model(&DS[1], &vv[i], vv[i].c, 0, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(&DS[1], &vv[i], vv[i].c, 0, 0.0, NAN, NAN, err, sizeof err);
             for (int k = 0; k < 5; k++) {
                 cdouble a = det_vol_dval(VM, pts[k][0], pts[k][1]), b = transfer_d0(&vv[i], pts[k][0], pts[k][1]);
                 snprintf(what, sizeof what, "trend(-1), %d regimes: D(%g%+gi, %g%+gi) against the transfer matrices", vv[i].nreg, creal(pts[k][0]), cimag(pts[k][0]), creal(pts[k][1]), cimag(pts[k][1]));
@@ -423,7 +425,7 @@ int main(int argc, char **argv)
         {
             double c2[2] = {0, 0}, b7[1] = {0.7}, om31[2] = {3, 1};
             dfl_vol v = {2, b3, om13, c2}, vr = {2, b7, om31, c2};
-            det_vmodel *VM = det_vol_model(&DS[2], &v, c2, 0, NAN, NAN, err, sizeof err), *VR = det_vol_model(&DS[2], &vr, c2, 0, NAN, NAN, err, sizeof err), *VT = det_vol_model(&DS[3], &v, c2, 0, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(&DS[2], &v, c2, 0, 0.0, NAN, NAN, err, sizeof err), *VR = det_vol_model(&DS[2], &vr, c2, 0, 0.0, NAN, NAN, err, sizeof err), *VT = det_vol_model(&DS[3], &v, c2, 0, 0.0, NAN, NAN, err, sizeof err);
             check("vreverse", creal(det_vol_dval(VM, CPX(0.5, 0), CPX(-2, 0))), 1.6815863197, 1e-9, "trend(0), volpath([0.3], [1, 3]): D(0.5, -2)");
             check("vreverse", creal(det_vol_dval(VM, CPX(-0.5, 0), CPX(-2, 0))), 2.0691752124, 1e-9, "D(-0.5, -2)");
             check("vreverse", creal(det_vol_dval(VR, CPX(-0.5, 0), CPX(-2, 0))), 1.6815863197, 1e-9, "the reversed path: D(-0.5, -2)");
@@ -438,7 +440,7 @@ int main(int argc, char **argv)
             const dfl_design *Dt[4] = {&DS[2], &DS[3], &C5, &DS[1]}; double ct[4] = {0, -5, 0, -100};
             for (int i = 0; i < 4; i++) {
                 double cc[2] = {ct[i], ct[i]}; dfl_vol v = {2, b4, om11, cc};
-                det_vmodel *VM = det_vol_model(Dt[i], &v, cc, 0, NAN, NAN, err, sizeof err);
+                det_vmodel *VM = det_vol_model(Dt[i], &v, cc, 0, 0.0, NAN, NAN, err, sizeof err);
                 det_prep *P = det_prep_cached(Dt[i], NAN, err, sizeof err); det_model Mo; det_model_make(P, 0, 0, &Mo, err, sizeof err);
                 double ts = NAN, te = NAN; int m = 0, me = 0;
                 det_vol_tstar(VM, &ts, &m, err, sizeof err); det_tstar(&Mo, ct[i], &te, &me, err, sizeof err);
@@ -522,7 +524,7 @@ int main(int argc, char **argv)
             double c = vc[d].start == 2 ? (ci ? -10.0 : -2.0) : (ci ? -10.0 : 0.0), cc[2] = {c, c};
             dfl_vol v = {2, b4, om11, cc};
             /* the transform and t_* against the engine's */
-            det_vmodel *VM = det_vol_model(vc[d].D, &v, cc, vc[d].start, vc[d].gls, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(vc[d].D, &v, cc, vc[d].start, 0.0, vc[d].gls, NAN, err, sizeof err);
             det_prep *P = det_prep_cached(vc[d].D, vc[d].gls, err, sizeof err);
             det_model Mo; det_model_make(P, vc[d].start, 0, &Mo, err, sizeof err);
             det_work W; det_work_init(&W, &Mo, NULL, 0);
@@ -589,7 +591,7 @@ int main(int argc, char **argv)
             dfl_det_defaults(&o); o.vol = &V2; o.gls = -13.5; rc |= dfl_det_dist_old(2, &DS[3], 2, x2, -5.0, &o, b2, err, sizeof err);
             for (int i = 0; i < 2; i++) { snprintf(what, sizeof what, "case DG with vol against trend(1), GLS at -13.5, at x = %g%s%s", x2[i], rc ? ": " : "", rc ? err : ""); check("rrouter", rc ? NAN : a2[i], b2[i], 0, what); }
             rc = dfl_engine_dist_ext_old(2, 2, x2, &DU, -5.0, 0.0, DFL_ENGINE_AUTO, 0, 0, &V2, 1.0, a2, err, sizeof err);
-            checkerr("rrefuse", rc, err, "fixed start (gamma0 != 0) is not computed", "case DU with g0 = 0.5 and vol");
+            checkerr("rrefuse", rc, err, "does not compute the distribution with a fixed start (gamma0 != 0)", "case DU with g0 = 0.5 and vol");
             for (int k = 0; k < 2; k++) {
                 const dfl_spec *S = k ? &SU : &DG; double c = k ? -5.0 : 0.0;
                 rc = dfl_engine_icdf_ext_old(1, &p05, S, c, 0.0, DFL_ENGINE_AUTO, 0, 1e-10, &V2, 1.0, &q, err, sizeof err);
@@ -603,16 +605,16 @@ int main(int argc, char **argv)
         {
             double b3[1] = {0.3}, om13[2] = {1, 3}, x = -2, out[2], c05[2] = {0, -5}, p05 = 0.05;
             dfl_vol V2 = {2, b3, om13, NULL}, V2s = {2, b3, om13, c05}; dfl_det_opts o; int rc;
-            const char *FIXMSG = "with a volatility path (vol) the distribution with a fixed start (gamma0 != 0) is not computed: the paths of the engine's fixed start are laid for a constant variance and persistence, and under regimes they fail or lose accuracy for starts of moderate size; the transform of the fixed start under regimes is DFDet.vol_qf of DFLimit.jl, and a zero or a stationary start is computed";
+            const char *FIXMSG = "with a volatility path (vol) the inversion on paths does not compute the distribution with a fixed start (gamma0 != 0): its paths are laid for a constant variance and persistence, and under regimes they fail or lose accuracy for starts of moderate size; dist_cdf, dist_pdf, dist_quantile and the t-ratio functions compute it by the formula along parabolas, without verified";
             dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = 1;
             rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_cdf: a fixed start under regimes, the message of DFLimit.jl");
             rc = dfl_det_dist_old(1, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_pdf: a fixed start under regimes");
             rc = dfl_det_quantile_old(&DS[2], 1, &p05, -5.0, NAN, NAN, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_quantile: a fixed start under regimes");
-            o.gls = -13.5; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "zero start only", "dist_cdf vol, gls = -13.5 and a fixed start");
+            o.gls = -13.5; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, FIXMSG, "dist_cdf vol, gls = -13.5 and a fixed start");
             dfl_det_defaults(&o); o.vol = &V2; o.gls = 1.0; rc = dfl_det_dist_old(2, &DS[3], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "cbar < 0", "dist_cdf vol, gls = 1");
             dfl_det_defaults(&o); o.vol = &V2; o.start = 5; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "start must be", "dist_cdf vol, start 5");
             dfl_det_defaults(&o); o.vol = &V2; o.start = DFL_START_FIXED; o.gamma0 = INFINITY; rc = dfl_det_dist_old(2, &DS[2], 1, &x, -5.0, &o, out, err, sizeof err); checkerr("rrefuse", rc, err, "gamma0 must be", "dist_cdf vol, gamma0 Inf");
-            det_vmodel *VM = det_vol_model(&DS[2], &V2s, c05, DFL_START_STAT, NAN, NAN, err, sizeof err);
+            det_vmodel *VM = det_vol_model(&DS[2], &V2s, c05, DFL_START_STAT, 0.0, NAN, NAN, err, sizeof err);
             checkerr("rrefuse", VM == NULL, VM ? "" : err, "variance of a normal start", "vol_model: a stationary start at c = 0 on the first regime");
             det_vol_release(VM);
             /* (a fixed start with gamma0 = 0 is the zero start) */
@@ -663,7 +665,7 @@ int main(int argc, char **argv)
             check("upper", rp ? NAN : (fmn > -1e-11 ? 0.0 : 1.0), 0, 0, what);
         }
         /* the regime path's angle (DET_VOL_PHI) and step factors (det_vol_hfac); the engine's designs keep 45 degrees */
-        det_vmodel *VM = det_vol_model(&B5, &uc[0].v, c1, 0, NAN, NAN, err, sizeof err);
+        det_vmodel *VM = det_vol_model(&B5, &uc[0].v, c1, 0, 0.0, NAN, NAN, err, sizeof err);
         det_path *CP = VM ? det_vol_path(VM, NAN, 1.0, err, sizeof err) : NULL;
         check("upperphi", CP ? CP->phi : NAN, 70 * M_PI / 180, 0, "the regime path of case 1 starts at 70 degrees");
         check("upperphi", DET_VOL_PHI, 70 * M_PI / 180, 0, "DET_VOL_PHI");

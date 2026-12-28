@@ -50,7 +50,8 @@ function varargout = ltratio_croute(op,varargin)
 %   LTRATIO_CROUTE('region',bnd,cas,c,opts) (tf = LTRATIO_CROUTE('bnd',bnd):
 %   the boundaries of the C router, types line, parabola and wap without v0,
 %   brks, g).
-%   d = LTRATIO_CROUTE('design',D): {br, C, loc, first} of a design for the
+%   d = LTRATIO_CROUTE('design',D): {br, C, loc, first} (first: 0 the
+%   one-step regression, 1 DFDET_DETREND_FIRST, 2 DFDET_WEIGHT_FIRST) of a design for the
 %   MEX file (the coefficient matrices of the pieces side by side, padded to
 %   a common degree).
 %
@@ -258,7 +259,7 @@ np = numel(D.C); dg = max(cellfun(@(M) size(M,1),D.C)); K = size(D.C{1},2);
 C = zeros(dg,K*np);
 for j = 1:np, M = D.C{j}; C(1:size(M,1),(j-1)*K+1:j*K) = M; end
 if K == 0, C = zeros(1,0); end
-d = {double(D.br(:)'), C, double(logical(D.loc)), double(strcmp(D.detrend,'first'))};
+d = {double(D.br(:)'), C, double(logical(D.loc)), double(find(strcmp(D.detrend,{'onestep','first','weighted'})) - 1)};
 end
 
 function o = detopts_(S,c0)

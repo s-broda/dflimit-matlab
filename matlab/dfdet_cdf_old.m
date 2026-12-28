@@ -23,7 +23,7 @@ function F = dfdet_cdf_old(x,D,c,opts)
 %   with J(0) = g0, y_0 = g0 sigma sqrt(n), or 'stationary', J(0) ~ N(0,
 %   -1/(2c)), c < 0); g0 (0; g0 ~= 0 implies the fixed start); gls (GLS
 %   detrending at abar = 1 + gls/n, gls = cbar < 0, the data quasi-differenced
-%   as by Elliott, Rothenberg and Stock; zero start only); verified (false: one
+%   as by Elliott, Rothenberg and Stock; the starts as in DFDET_CDF); verified (false: one
 %   evaluation, with the warnings dfdet:rounding, dfdet:contour and dfdet:line
 %   where the computation is known to be brittle; true: the checked
 %   computation of DFDET_VERIFY, about twice the cost); vtol (1e-9); rule, the
