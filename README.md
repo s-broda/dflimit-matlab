@@ -203,7 +203,7 @@ ltratio_cdf(-2.86157, 'DU', -5, struct('engine', 'general'))   % a classical cas
 ```
 
 The three starts are available for each of the three statistics, the one-step regression, GLS detrending (`opts.gls =
-cbar`) and the statistic that detrends first. With GLS detrending the start enters in the two cases of the proposition
+cbar`) and the statistic that detrends first. With GLS detrending the start enters in the two cases of the lemma
 on GLS detrending in the lead paper. If the span of the trend functions contains a continuous function delta_0 that is
 one at the origin (an intercept is the main instance, delta_0 = 1), the limit is that of the zero start at the path J -
 J(0) delta_0; with an intercept the critical values, those at c = 0, do not change. For trend functions that vanish at
