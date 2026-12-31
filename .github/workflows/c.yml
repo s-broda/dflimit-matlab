@@ -60,42 +60,42 @@ jobs:
         run: |
           cd c
           set SRC=dfl_special.c dfl_mgf.c dfl_single.c dfl_batch.c dfl_gen.c dfl_moments.c dfl_double.c dfl_gilpelaez.c dfl_api.c dfl_threads.c tables.c dfl_det_la.c dfl_det_design.c dfl_det_mgf.c dfl_det_path.c dfl_det_inner.c dfl_det_api.c dfl_det_paper2.c dfl_det_route.c dfl_det_line.c dfl_det_tables.c dfl_kan.c dfl_det_kan.c dfl_det_ext.c dfl_det_step.c dfl_det_tree.c dfl_par.c dfl_par_batch.c dfl_par_short.c dfl_par_api.c faddeeva\Faddeeva.cc faddeeva\faddeeva_shim.cpp
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_prim.exe dfl_test_prim.c %SRC%
-          dfl_test_prim.exe test\prim_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_single.exe dfl_test_single.c %SRC%
-          dfl_test_single.exe test\single_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_batch.exe dfl_test_batch.c %SRC%
-          dfl_test_batch.exe test\single_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_gen.exe dfl_test_gen.c %SRC%
-          dfl_test_gen.exe test\gen_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_fixed.exe dfl_test_fixed.c %SRC%
-          dfl_test_fixed.exe test\fixed_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_vmath.exe dfl_test_vmath.c %SRC%
-          dfl_test_vmath.exe
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_mom.exe dfl_test_mom.c %SRC%
-          dfl_test_mom.exe test\mom_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_dbl.exe dfl_test_dbl.c %SRC%
-          dfl_test_dbl.exe test\dbl_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_app.exe dfl_test_app.c %SRC%
-          dfl_test_app.exe test\app_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_bounds.exe dfl_test_bounds.c %SRC%
-          dfl_test_bounds.exe
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_det.exe dfl_test_det.c %SRC%
-          dfl_test_det.exe test\det_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_kan.exe dfl_test_kan.c %SRC%
-          dfl_test_kan.exe test\kan_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_ext.exe dfl_test_ext.c %SRC%
-          dfl_test_ext.exe test\ext_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_step.exe dfl_test_step.c %SRC%
-          dfl_test_step.exe test\step_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_par.exe dfl_test_par.c %SRC%
-          dfl_test_par.exe test\par_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_start.exe dfl_test_start.c %SRC%
-          dfl_test_start.exe test\start_ref.txt
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_tree.exe dfl_test_tree.c %SRC%
-          dfl_test_tree.exe
-          cl /nologo /O2 /std:c11 /Fe:dfl_test_short.exe dfl_test_short.c %SRC%
-          dfl_test_short.exe
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_prim.exe dfl_test_prim.c %SRC% || exit /b 1
+          dfl_test_prim.exe test\prim_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_single.exe dfl_test_single.c %SRC% || exit /b 1
+          dfl_test_single.exe test\single_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_batch.exe dfl_test_batch.c %SRC% || exit /b 1
+          dfl_test_batch.exe test\single_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_gen.exe dfl_test_gen.c %SRC% || exit /b 1
+          dfl_test_gen.exe test\gen_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_fixed.exe dfl_test_fixed.c %SRC% || exit /b 1
+          dfl_test_fixed.exe test\fixed_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_vmath.exe dfl_test_vmath.c %SRC% || exit /b 1
+          dfl_test_vmath.exe || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_mom.exe dfl_test_mom.c %SRC% || exit /b 1
+          dfl_test_mom.exe test\mom_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_dbl.exe dfl_test_dbl.c %SRC% || exit /b 1
+          dfl_test_dbl.exe test\dbl_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_app.exe dfl_test_app.c %SRC% || exit /b 1
+          dfl_test_app.exe test\app_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_bounds.exe dfl_test_bounds.c %SRC% || exit /b 1
+          dfl_test_bounds.exe || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_det.exe dfl_test_det.c %SRC% || exit /b 1
+          dfl_test_det.exe test\det_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_kan.exe dfl_test_kan.c %SRC% || exit /b 1
+          dfl_test_kan.exe test\kan_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_ext.exe dfl_test_ext.c %SRC% || exit /b 1
+          dfl_test_ext.exe test\ext_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_step.exe dfl_test_step.c %SRC% || exit /b 1
+          dfl_test_step.exe test\step_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_par.exe dfl_test_par.c %SRC% || exit /b 1
+          dfl_test_par.exe test\par_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_start.exe dfl_test_start.c %SRC% || exit /b 1
+          dfl_test_start.exe test\start_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_tree.exe dfl_test_tree.c %SRC% || exit /b 1
+          dfl_test_tree.exe || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_short.exe dfl_test_short.c %SRC% || exit /b 1
+          dfl_test_short.exe || exit /b 1
   musl:
     runs-on: ubuntu-latest
     container: alpine:3

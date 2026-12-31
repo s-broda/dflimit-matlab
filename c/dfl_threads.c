@@ -50,11 +50,11 @@ void dfl_set_nworkers(int n) { dfl_raise(&NWORKERS, n > 0 ? n : 1); }
 
 /* the switch of the shortcuts (dfl_par_short.c), for every thread and for the calling thread; the workers of a loop take the
  * calling thread's */
-static volatile int SHORT = 1;
-static _Thread_local int SHORT_THREAD = -1;
-void dfl_set_shortcuts(int on) { dfl_raise(&SHORT, on != 0); }
-int dfl_shortcuts(void) { return SHORT_THREAD >= 0 ? SHORT_THREAD : dfl_flag(&SHORT); }
-void dfl_shortcuts_thread(int on) { SHORT_THREAD = on < 0 ? -1 : on != 0; }
+static volatile int SHORTCUTS = 1;              /* (not SHORT: a type of the Windows headers) */
+static _Thread_local int SHORTCUTS_THREAD = -1;
+void dfl_set_shortcuts(int on) { dfl_raise(&SHORTCUTS, on != 0); }
+int dfl_shortcuts(void) { return SHORTCUTS_THREAD >= 0 ? SHORTCUTS_THREAD : dfl_flag(&SHORTCUTS); }
+void dfl_shortcuts_thread(int on) { SHORTCUTS_THREAD = on < 0 ? -1 : on != 0; }
 
 typedef struct {
     int n; void (*body)(int, void *); void *ctx; volatile long next; int chunk, alone, sc;
@@ -71,7 +71,7 @@ static long fetch_add(volatile long *p, long v) { return __sync_fetch_and_add(p,
 static void work(job_t *jb)
 {
     int old = ALONE; if (jb->alone) ALONE = 1;
-    SHORT_THREAD = jb->sc;
+    SHORTCUTS_THREAD = jb->sc;
     for (;;) {
         long j0 = fetch_add(&jb->next, jb->chunk);
         if (j0 >= jb->n) break;
@@ -89,7 +89,7 @@ static void parfor(int n, void (*body)(int j, void *ctx), void *ctx, int chunk, 
     int nw = dfl_nworkers();
     if (nw <= 1 || n <= 1) { for (int j = 0; j < n; j++) body(j, ctx); return; }
     if (nw > n) nw = n;
-    job_t jb; jb.n = n; jb.body = body; jb.ctx = ctx; jb.next = 0; jb.chunk = chunk; jb.alone = alone; jb.sc = SHORT_THREAD;
+    job_t jb; jb.n = n; jb.body = body; jb.ctx = ctx; jb.next = 0; jb.chunk = chunk; jb.alone = alone; jb.sc = SHORTCUTS_THREAD;
 #ifdef _WIN32
     fegetenv(&jb.fe);
     HANDLE *th = malloc((nw - 1) * sizeof(HANDLE));
