@@ -13,7 +13,9 @@ function T = par_timing(nrep,cases)
 %   1e-6, the grid of thousand2.jl) and a further value after them (at the 5%
 %   point plus 0.0123), the minimum of nrep repetitions (default 2; the old
 %   route's 1,000 values once, as they take 10 to 60 s), and the
-%   largest difference of the two routes over the 1,000 values.  From scratch:
+%   largest difference of the two routes over the 1,000 values.  The shortcuts
+%   are switched off for the run (LTRATIO_SWITCH 'shortcuts'), so that every
+%   value of the first route comes from the formula.  From scratch:
 %   the caches of the laws and of the general engine emptied (DFDET_CACHE
 %   'clear'), and for the old route also the data caches of the classical
 %   programs (CLEAR of DFX_CORE, TR_LIMDIST, TR_CONTOUR, TR_LINCOND, the
@@ -52,6 +54,8 @@ if nargin > 1 && ischar(cases), T = turn_timing(nrep,here); return, end
 if nargin < 2 || isempty(cases), cases = 1:size(C,1); end
 [~,batt] = system('pmset -g batt'); batt = strtrim(strtok(batt,newline));
 ws = warning('off','all'); cl = onCleanup(@() warning(ws));
+sc = ltratio_switch('shortcuts'); ltratio_switch('shortcuts',false);             % the times are the formula's:
+cl2 = onCleanup(@() ltratio_switch('shortcuts',sc));                               % no fixed polynomials
 warmup();
 fid = fopen(fullfile(here,'par_timing.txt'),'w');
 out = @(varargin) cellfun(@(f) fprintf(f,varargin{:}),{1,fid},'UniformOutput',false);

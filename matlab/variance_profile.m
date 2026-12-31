@@ -41,10 +41,10 @@ function V = variance_profile(y,D,lags,residuals)
 %   (below 1e-12 of the size of the differences), negative lags, a series that
 %   is not finite, and fewer than 2 lags + K + 6 observations for K trend
 %   functions.  The limit at the estimated profile is computed like that at a
-%   known one: with one regime per observation the regime calls take the
-%   transform by two sweeps (DFDET_STEP), and with several hundred
-%   observations a first value takes a second or two on these programs, a
-%   fraction of a second on the C engine.  With the folder of the MEX file of
+%   known one: at and below the unit root the regimes are merged into blocks
+%   (DFDET_TREE), and with several hundred observations a first value takes
+%   about 0.02 seconds on these programs and a millisecond on the C engine.
+%   With the folder of the MEX file of
 %   the C engine ahead of these programs on the path (LTRATIO_CROUTE 'on') the
 %   profile itself is computed by the C engine (dfl_variance_profile), to
 %   rounding the same.

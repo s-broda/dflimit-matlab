@@ -5,7 +5,8 @@
  * probability 1e-6), and a loop of 1,000 scalar calls with the law cached; the public function of a design (the router,
  * dfl_engine_dist_ext).  Minima of 3 (one value) and of 2 (the others), after a warm-up of each case.
  *   cc -std=c11 -O2 -I. test/par_timing.c <the engine's objects> -lm -lpthread -o par_timing && ./par_timing <workers>
- * Prints one line per case, the times in ms.
+ * Prints one line per case, the times in ms.  The shortcuts are switched off (dfl_set_shortcuts), so that every value
+ * comes from the formula.
  *
  *   ./par_timing <workers> open [k]   the paths of the four fixes after the turning side (see openbench).
  *   ./par_timing <workers> nohand [k] the laws of the fixes so that nothing is handed to the old engines (see nohbench).
@@ -265,6 +266,7 @@ int main(int argc, char **argv)
 {
     int nw = argc > 1 ? atoi(argv[1]) : 1;
     dfl_set_nworkers(nw);
+    dfl_set_shortcuts(0);    /* the times are the formula's: no fixed coefficients, no polynomials fitted in long calls */
     if (argc > 2 && !strcmp(argv[2], "turn")) return turnbench(nw, argc > 3 ? atoi(argv[3]) : -1);
     if (argc > 2 && !strcmp(argv[2], "open")) return openbench(argc > 3 ? atoi(argv[3]) : -1);
     if (argc > 2 && !strcmp(argv[2], "nohand")) return nohbench(argc > 3 ? atoi(argv[3]) : -1);

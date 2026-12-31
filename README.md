@@ -65,10 +65,12 @@ integral of a fixed kernel. The three programs are ports of `src/DFPar.jl` of DF
 | MEX | `c/mex/ltratio.m` on the C engine | `ltratio('cdf' \| 'pdf' \| 'icdf', ...)` |
 
 These functions take no method and no engine: `opts.method` and `opts.engine` are an error that names them (in C, an
-engine or method code other than the automatic one). The distribution function at 1,000 arguments takes 10 to 20 ms
-from scratch in C on one thread and 4 to 14 ms on four (16 designs, `c/test/par_timing_c_t1.txt`, `_t4.txt`), a further
-value of the same law 6 to 10 microseconds; in MATLAB without the MEX file 62 to 131 ms and 0.2 to 1.3 ms
-(`matlab/validation/par_timing.txt`), against 17 to 57 seconds for the 1,000 values by the old route. On the side on
+engine or method code other than the automatic one). With the shortcuts off, so that every value comes from the
+formula, the distribution function at 1,000 arguments takes 3.4 to 13.5 ms from scratch in C on one thread and 1.5 to
+6.5 ms on four (16 designs, `c/test/par_timing_c_t1.txt`, `_t4.txt`; 3.4 to 5.0 ms on one thread but above the unit root
+and with c0 != 0), a further value of the same law 3 to 4 microseconds; in MATLAB without the MEX file 27 to 145 ms and
+0.5 to 1.8 ms (`matlab/validation/par_timing.txt`; December 31, 2026, on mains power), against 16 to 48 seconds for the
+1,000 values by the old route. On the side on
 which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the oscillating part of the transform is
 separated by a ray from the turn of the parabola: a first value takes 5 to 9 ms in C on one thread and 41 to 73 ms in
 MATLAB, a further value 6 to 9 microseconds and 0.2 to 0.3 ms, 1,000 values 14 to 27 ms and 0.16 to 0.31 s (thirteen
@@ -340,9 +342,10 @@ intercept at c = -5, c0 = 5), a 5% quantile 69 to 381 ms (the routes of before; 
 default since December 6, 2026, a first value takes 6 to 40 ms on one thread and a further one 6 microseconds); `hegy_t3_*` (single-threaded) F and f 0.09 to 0.15 ms on a
 cached contour and a 5% quantile 0.2 to 0.7 ms. On one thread these times are 2 to 4 times longer (`hegy_t3_*` the
 same). At the variance profile of the Treasury bill series of the lead paper's illustration (681 observations, one
-regime each, 19 lags; the four statistics of the illustration; November 30, 2026, warm, the same machine) the profile
-takes 0.2 ms, a first p-value from empty caches 0.17 to 0.27 s and each further one 2.6 to 8.2 ms in C on ten threads
-(0.16 to 0.30 s and 3.3 to 10.9 ms on four), and 0.9 to 1.7 s and 33 to 80 ms in the MATLAB programs; the model with a
+regime each, 19 lags; the four statistics of the illustration; December 31, 2026, warm, the same machine, one thread)
+the profile takes 0.25 ms and a first p-value from empty caches 0.6 to 1.3 ms in C, since the transform is computed
+from merged blocks (0.17 to 0.27 s before, by the two sweeps), and a first p-value 12 to 21 ms and each further one
+0.4 to 1.1 ms in the MATLAB programs (0.9 to 1.7 s and 33 to 80 ms before); the model with a
 functional per regime took six to nine minutes there in the Julia engine with a thinned estimate of t_*, and in C its
 estimate of t_* alone would need some 60 GB.
 
