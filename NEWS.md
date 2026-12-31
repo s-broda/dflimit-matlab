@@ -22,6 +22,20 @@ new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matla
 - `dfl_test_tree` and `dfl_test_short` are new; the other test programs run with the shortcuts off. A quantile of
   `dfl_test_par` and `par_mex_check` also passes if its error times the density is at most 1e-10.
 
+### The same in the MATLAB programs (31 December 2026)
+
+- `dfdet_par` takes the transform at all nodes of its grid at once from merged blocks (`dfdet_tree`) and fills its table by
+  arrays of arguments; the values agree with those of before to 5e-11 in the distribution function over 150 random laws.
+  `ltratio_switch('fast', false)` returns to the computation of before, for comparison.
+- `dfdet_cdf_each` and `dfdet_icdf_each`: the distribution function and the quantiles for many laws in one call. The
+  argument, the design, c, `c0`, `g0`, `gls` and `vol` are each one value for all laws or a list with an element a law. With
+  the MEX file they hand all laws to it together (`ltratio_mex('each', ...)`).
+- The three laws without a parameter come from fixed polynomials (`dfdet_classic`), as in the C engine; the MATLAB programs
+  have no counterpart of the polynomials fitted in calls with many arguments. `opts.shortcuts = false` switches the
+  shortcuts off for one call and `ltratio_switch('shortcuts', false)` for the session, with and without the MEX file.
+- `fast_test` is new and compares the two computations. In `par_test` a quantile also passes if its error times the density
+  is at most 1e-10.
+
 ### GLS detrending with a stationary start (27 December 2026)
 
 - `opts.gls = cbar` together with `opts.start = 'stationary'` (c < 0): the limit of the DF-GLS t-ratio when the initial

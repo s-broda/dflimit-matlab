@@ -89,7 +89,7 @@ start = lower(char(start));
 if ~any(strcmp(start,{'zero','stationary'})), error('dfdet:args','dfdet_step: the start must be ''zero'' or ''stationary''.'); end
 cr = double(cr(:).');
 if isempty(gls), gk = 'NaN'; else, gls = double(gls); gk = sprintf('%.17g',gls); end
-key = sprintf('%s|step%s|%s|%s|%s|%s',dfdet_key(D),sprintf('%.17g,',V.lam),sprintf('%.17g,',V.om),sprintf('%.17g,',cr),start,gk);
+key = sprintf('%s|step%s|%s|%s|%s|%s',dfdet_key(D),dfdet_key(V.lam),dfdet_key(V.om),dfdet_key(cr),start,gk);
 VM = dfdet_cache('get','volmodel',key);
 if ~isempty(VM), return, end
 % the engine's model of the design as given with the start (the model of the stationary start does not depend on c)
@@ -99,14 +99,11 @@ P = Mi.P;
 bd = V.lam;
 for x = P.br, if ~any(abs(bd - x) < 1e-12), bd(end+1) = x; end, end %#ok<AGROW>
 bd = sort(bd); n = numel(bd) - 1;
-L = diff(bd); om2 = zeros(1,n); c = zeros(1,n); pc = zeros(1,n); jidx = zeros(1,n);
-for i = 1:n
-    mid = (bd(i) + bd(i+1))/2;
-    j = 1; while j < numel(P.br) - 1 && mid > P.br(j+1), j = j + 1; end
-    rg = 1; while rg < numel(V.om) && mid > V.lam(rg+1), rg = rg + 1; end
-    om2(i) = V.om(rg)^2; c(i) = cr(rg); pc(i) = j;
-    q = find(abs(P.jl - bd(i)) < 1e-12,1); if ~isempty(q), jidx(i) = q; end
-end
+L = diff(bd); mid = (bd(1:n) + bd(2:n+1))/2;
+pc = 1 + sum(mid > reshape(P.br(2:end-1),[],1),1);       % (the piece of the design and the regime of each step, by its midpoint)
+[~,o] = sort([mid, reshape(V.lam(2:end-1),1,[])]); k = cumsum(o > n) + 1; rg = zeros(1,n); rg(o(o <= n)) = k(o <= n);
+om2 = reshape(V.om(rg),1,n).^2; c = cr(rg); jidx = zeros(1,n);
+for q = numel(P.jl):-1:1, jidx(abs(P.jl(q) - bd(1:n)) < 1e-12) = q; end
 C1 = sum(c.*L);
 N = P.N; A = P.A; B = P.B; Lx = P.L; Dv = P.Dv(:); r = P.r; rp = P.rp; rm = P.rm; v0 = 0;
 if strcmp(Mi.start,'stationary')

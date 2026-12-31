@@ -18,6 +18,7 @@ function [q,info] = ltratio_icdf(p,cas,c,opts)
 if nargin < 3 || isempty(c), c = 0; end
 if nargin < 4 || isempty(opts), opts = struct; end
 if isstruct(opts) && isfield(opts,'rho') && ~isempty(opts.rho) && ~isequal(opts.rho,1)
+    if isfield(opts,'shortcuts'), opts = rmfield(opts,'shortcuts'); end      % (none with a normal component)
     [q,info] = ltratio_icdf_old(p,cas,c,opts); return           % (a normal component: the general engine, as before)
 end
 [D,o] = dfdet_par('spec','ltratio_icdf',cas,opts);

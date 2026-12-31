@@ -63,7 +63,8 @@
 %   ltratio_method - the automatic choice of the representation (ltratio_cdf_old)
 %   ltratio_brittle - the warning of the one-evaluation default in a brittle regime
 %   ltratio_rules - the rules of one evaluation of the contour and the conditional integral (November 2026)
-%   ltratio_switch - the switches of the quantile searches (the start from jets, F and f from one pass)
+%   ltratio_switch - the switches of the quantile searches (the start from jets, F and f from one pass), of the hand-over
+%                   to the MEX file and of the fast route of the formula along parabolas
 %   ltratio_rangecheck - the final check of a distribution function (an error outside [0, 1] by more than 1e-8)
 %
 % The line integral representation (the inversion in the argument of U is
@@ -163,6 +164,10 @@
 %                   (options c0, start 'zero', 'fixed' with g0, 'stationary', gls = cbar for GLS detrending,
 %                   vol, rho, verified); the first three by the formula along parabolas (dfdet_par), c <= 12
 %                   (c <= 4 with a fixed start)
+%   dfdet_cdf_each, dfdet_icdf_each
+%                 - the distribution function and the quantiles for many laws in one call: x (or p), D, c, c0, g0, gls and
+%                   vol one value for all laws or a list with an element a law (a power curve, the p-values of many
+%                   series each with its own variance path)
 %   dfdet_par     - the formula along parabolas: the characteristic function of (U, V) integrated along the
 %                   parabolas w = omega u^2 - c0 u, tabulated once for a law in log|omega| (Filon panels in z,
 %                   lazy Chebyshev tables, on the side where the parabola turns the split by a ray from the turn), a value one integral
@@ -217,6 +222,12 @@
 %   hegy_t3_cdf, hegy_t3_pdf, hegy_t3_quantile - the first seasonal t-ratio of Hylleberg, Engle, Granger and
 %                   Yoo at a harmonic frequency, any design (the sum of the residues on the outer contour)
 %   dfdet_vol, dfdet_cov, dfdet_t3, dfdet_ext, ltratio_ext - their engines and dispatch
+%   dfdet_tree    - the transform at imaginary arguments, all of them at once, by blocks of regimes that are merged
+%                   beforehand: dfdet_par takes its grid from it (ltratio_switch('fast',false): one evaluation of
+%                   dfdet_mgf a node, for comparison)
+%   dfdet_classic, dfdet_classic_coefs - the three laws of the t-ratio without a parameter (no deterministic terms,
+%                   an intercept, a linear trend; c = c0 = 0) from fixed polynomials (opts.shortcuts = false or
+%                   ltratio_switch('shortcuts',false): from the formula)
 %   dfdet_step    - the transform under regimes by two sweeps (the backward and the forward solution of the
 %                   paper's differential equation, the covariance kernel as their Green's function), taken from
 %                   six regimes on (dfdet_step('min')): a path with one regime per observation is practical
@@ -289,6 +300,8 @@
 %                   version 0.6.0), Psi itself, the refusals and the behaviour of the Julia tests; the
 %                   reference values of dfdet_test and ext_test by the new functions; and a normal component by
 %                   the shift of the argument (validation/shift_ref.txt, written by validation/shift_ref.jl)
+%   fast_test     - the fast route of the formula along parabolas (dfdet_tree, ltratio_switch('fast')) against the
+%                   route before it, law by law, dfdet_cdf_each, dfdet_icdf_each and dfdet_classic
 %   dfdet_test    - the general engine and the router against the Julia engine DFLimit.DFDet
 %                   (validation/det_ref.txt, written by validation/det_ref.jl), with a failure count
 %   ltratio_test  - validation suite with a failure count: the two

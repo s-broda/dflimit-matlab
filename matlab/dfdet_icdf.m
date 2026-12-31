@@ -22,6 +22,7 @@ function [q,info] = dfdet_icdf(p,D,c,opts)
 if nargin < 3 || isempty(c), c = 0; end
 if nargin < 4 || isempty(opts), opts = struct; end
 if isstruct(opts) && isfield(opts,'rho') && ~isempty(opts.rho) && ~isequal(opts.rho,1)
+    if isfield(opts,'shortcuts'), opts = rmfield(opts,'shortcuts'); end      % (none with a normal component)
     q = dfdet_icdf_old(p,D,c,opts); info = struct('method','general'); return   % (a normal component: the general engine)
 end
 [q,info] = dfdet_par('quantile','dfdet_icdf',D,p,c,opts);

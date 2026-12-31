@@ -61,6 +61,10 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   reproduced at a node of its grid), the value is taken from the old
 %   engines by a fixed rule, with the warning dfdet:parabola that names the
 %   case and the reason (DFDET_PAR).
+%   The three laws without a parameter (no deterministic terms, an intercept,
+%   a linear trend; c = c0 = 0, a zero start, a constant variance) come from
+%   fixed polynomials (DFDET_CLASSIC); opts.shortcuts = false or
+%   LTRATIO_SWITCH('shortcuts',false): from the formula, as every other law.
 %   Non-finite x: F = 0 at -Inf, 1 at +Inf, NaN at NaN.  F is returned in
 %   [0, 1] (far in the tails the rounding left values up to about 1e-10 outside,
 %   which are set to 0 or 1, as in the C engine).
@@ -80,6 +84,7 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 if nargin < 3 || isempty(c), c = 0; end
 if nargin < 4 || isempty(opts), opts = struct; end
 if isstruct(opts) && isfield(opts,'rho') && ~isempty(opts.rho) && ~isequal(opts.rho,1)
+    if isfield(opts,'shortcuts'), opts = rmfield(opts,'shortcuts'); end      % (none with a normal component)
     F = dfdet_cdf_old(x,D,c,opts); info = struct('method','general','nhanded',0);   % (a normal component: the general engine)
 else
     [F,info] = dfdet_par('dist','dfdet_cdf',1,D,x,c,opts);

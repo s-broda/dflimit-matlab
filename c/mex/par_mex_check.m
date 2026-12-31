@@ -8,7 +8,8 @@ function nfail = par_mex_check(ref)
 %   1e-10 of the reference set into [0, 1] (as the C engine sets F since 14 December 2026; DFLimit.jl gives up to
 %   1 + 1.1e-10 in case 252), f within 1e-10 max(1, |f|) (1e-9 inside |x| < 0.1 for a fixed start with |c g0| >= 25, where both programs
 %   return noise of order 1e-8 for a density of 1e-40), quantiles within 1e-9 max(1, |q|) or |dq| f(q) <= 1e-10; the refusals of the file; the
-%   guard's count of the values handed to the old engines, law by law (LTRATIO('handed')); then the options (method and
+%   guard's count of the values handed to the old engines, law by law (LTRATIO('handed'), with the shortcuts off; all other
+%   checks at the setting of LTRATIO('shortcuts') as it is); then the options (method and
 %   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 4, a case string with
 %   opts.start), verified (agreement, NaN with the warning dfdet:verified beyond vtol, the error where the old engines refuse), the
 %   warning dfdet:parabola of the guard, the info outputs, opts.rho ~= 1 as the old functions, the old functions under
@@ -24,7 +25,6 @@ if nargin < 1 || isempty(ref)
     ref = fullfile(here, 'par_ref.txt');                  % (beside it in the zip of the MEX file, c/test in the repository)
     if exist(ref, 'file') ~= 2, ref = fullfile(here, '..', 'test', 'par_ref.txt'); end
 end
-sc = ltratio_mex('shortcuts', 0); back = onCleanup(@() ltratio_mex('shortcuts', sc));   % (the method: the shortcuts off, as they were at the end)
 t00 = tic; nfail = 0; nchk = 0; worst = [0 0 0];
 function ok(cond, what)
     nchk = nchk + 1;
@@ -51,7 +51,6 @@ ws = warning('off', 'dfdet:parabola');
 nv = 0; nqf = 0;
 for k = 1:numel(ids)
     id = ids{k}; [target, c, opts, gap] = refcase(cases(id));
-    if isKey(neng, id), ltratio('clear'); end          % (the guard's count from an empty cache, in Julia's order: F, f, quantiles)
     for kind = 'FfQ'
         key = [id ':' kind]; if ~isKey(vals,key), continue, end
         V = vals(key); x = V(:,1).'; r = V(:,2).';
@@ -79,7 +78,13 @@ for k = 1:numel(ids)
         ok(~any(bad), sprintf('case %s %s at x = %s: differences %s', id, kind, mat2str(x(bad),6), mat2str(d(bad),3)));
     end
     if isKey(neng, id)
-        n = ltratio('handed', target, c, opts);
+        % (a count of the method: with the shortcuts a law taken from fixed coefficients has no table to count in, so they are off here)
+        sc = ltratio('shortcuts', 0); back = onCleanup(@() ltratio('shortcuts', sc)); ltratio('clear');   % (from an empty cache, in Julia's order: F, f, quantiles)
+        for kind = 'FfQ'
+            key = [id ':' kind]; if ~isKey(vals,key), continue, end
+            V = vals(key); fn = struct('F','cdf','f','pdf','Q','icdf'); ltratio(fn.(kind), V(:,1).', target, c, opts);
+        end
+        n = ltratio('handed', target, c, opts); clear back
         ok(n == neng(id), sprintf('case %s: the guard handed on %d values, Julia %d', id, n, neng(id)));
     end
 end
@@ -218,7 +223,7 @@ if exist('dfdet_par', 'file') == 2 && ltratio_croute('on')
     ok(strcmp(ic.engine, 'C') && isequal(Fc, F), 'LTRATIO_CDF of the MATLAB programs on the C engine (info.engine ''C''), the values of LTRATIO(''cdf'')');
     sw = ltratio_switch('mex', false); [Fm, im] = ltratio_cdf(xs, 'DU', -5); ltratio_switch('mex', sw);
     ok(strcmp(im.engine, 'MATLAB') && max(abs(Fm - F)) < 1e-12, 'LTRATIO_SWITCH(''mex'', false): LTRATIO_CDF in MATLAB (info.engine ''MATLAB'')');
-    dm = [0 0 0]; wm = {'', '', ''}; nm = 0; nqm = 0; t1 = tic; ws = warning('off', 'dfdet:parabola');
+    dm = [0 0 0]; wm = {'', '', ''}; nm = 0; nqm = 0; nfm = 0; t1 = tic; ws = warning('off', 'dfdet:parabola');
     for k = 1:numel(ids)
         id = ids{k}; s = cases(id); if strncmp(s{3}, 'poly:', 5), continue, end   % (a design token of this file only)
         [fnm, args] = matcase(s);
@@ -240,13 +245,50 @@ if exist('dfdet_par', 'file') == 2 && ltratio_croute('on')
                 for i = reshape(m, 1, []), fprintf('quantile by the error in F, against MATLAB: case %s at p = %.17g: difference %.3g in q\n', id, x(i), vc(i) - vm(i)); end
                 nqm = nqm + numel(m); d(m) = 0;
             end
+            if kind == 'f' && ~all(d <= 1e-10)             % (next to zero, where both values are rounding noise about a density of zero: c = -80)
+                m = find(~(d <= 1e-10) & d <= 5e-10 & abs(x) < 0.1 & max(abs(vc), abs(vm)) < 1e-9); nfm = nfm + numel(m); d(m) = 0;
+            end
             tl = 1e-10; if kind == 'Q', tl = 1e-9; end    % (the quantiles: both searches stop at |dx| < 1e-11 max(1, |x|))
             ok(all(d <= tl), sprintf('case %s %s: the C engine and the MATLAB route differ by %.3g', id, kind, max(d)));
         end
     end
     warning(ws);
-    fprintf('the MATLAB programs: the C engine against their own route (DFDET_PAR) on %d values of the reference file: F %.3g (%s), f %.3g (%s), quantiles %.3g (%s), %d of them beyond 1e-9 passed by the error in F (%.0f s)\n', ...
-        nm, dm(1), wm{1}, dm(2), wm{2}, dm(3), wm{3}, nqm, toc(t1));
+    % one setting of the shortcuts for both sides, and OPTS.shortcuts for one call; the law without terms, whose value from
+    % fixed coefficients differs from the formula's in the last digits
+    D = dfdet_trend(-1); s0 = ltratio_switch('shortcuts'); bs = onCleanup(@() ltratio_switch('shortcuts', s0));
+    off = struct('shortcuts', false); on = struct('shortcuts', true); x3 = [-3 -2 -1 0.5];
+    a1 = ltratio('cdf', x3, 'DK', 0, off); a2 = ltratio('cdf', x3, 'DK', 0, on);
+    ok(max(abs(a1 - a2)) < 1e-12 && ~isequal(a1, a2), 'the shortcuts: another evaluation, the same values');
+    ok(isequal(dfdet_cdf(x3, D, 0, off), a1) && isequal(dfdet_cdf(x3, D, 0, on), a2), 'opts.shortcuts of DFDET_CDF on the C engine');
+    ltratio_switch('shortcuts', false);
+    ok(ltratio('shortcuts') == 0 && isequal(dfdet_cdf(x3, D), a1) && isequal(ltratio_cdf(x3, 'DK'), a1) && isequal(dfdet_cdf(x3, D, 0, on), a2) && ~ltratio_switch('shortcuts'), 'LTRATIO_SWITCH(''shortcuts'', false) holds for the MEX file, and a call may differ');
+    ltratio('shortcuts', 1);
+    ok(ltratio_switch('shortcuts') && isequal(dfdet_cdf(x3, D), a2), 'LTRATIO(''shortcuts'', 1) holds for the MATLAB programs');
+    % (set while the folder of the MEX file is off the path, then with it)
+    pth = path; bp = onCleanup(@() path(pth)); rmpath(here); r1 = ltratio_switch('shortcuts', false); r2 = ltratio_croute('on'); path(pth);
+    ok(r1 && ~r2 && ~ltratio_switch('shortcuts') && ltratio('shortcuts') == 0, 'a setting made without the MEX file holds with it');
+    ltratio_switch('shortcuts', true);
+    % many laws in one call: DFDET_CDF_EACH, DFDET_ICDF_EACH hand them together to the MEX file; the values of one law at a
+    % time bit for bit, whatever the setting
+    V = {volpath(0.5, [1 2]), volpath([0.3 0.7], [1 2 0.5]), volpath([], 1)}; cs = -11:0; P = dfdet_perron('C', 0.3); T = dfdet_trend(1);
+    for so = {on, off}
+        o = so{1}; w = arrayfun(@(c) dfdet_cdf(-3.41, T, c, o), cs); [F, ie] = dfdet_cdf_each(-3.41, T, cs, o);
+        ok(strcmp(ie.engine, 'C') && ie.laws == 12 && isequal(F, w), 'DFDET_CDF_EACH: a power curve');
+        o.vol = V; w = cellfun(@(v) dfdet_cdf([-4 -3], P, 0, struct('vol', v, 'shortcuts', o.shortcuts)), V, 'UniformOutput', false);
+        [F, ie] = dfdet_cdf_each({[-4 -3]}, P, 0, o); ok(isequal(F, w) && ie.nhanded == 0, 'DFDET_CDF_EACH: variance paths, two arguments a law');
+        w = cellfun(@(v) dfdet_icdf(0.05, P, 0, struct('vol', v, 'shortcuts', o.shortcuts)), V); ok(isequal(dfdet_icdf_each(0.05, P, 0, o), w), 'DFDET_ICDF_EACH: variance paths');
+        o = so{1}; w = [dfdet_cdf(-2, D, -3, setfield(o, 'c0', -3)), dfdet_cdf(-2, T, -3, setfield(o, 'gls', -13.5)), dfdet_cdf(-2, dfdet_detrend_first(P), -3, o)]; %#ok<SFLD>
+        o.c0 = [-3 0 0]; o.gls = [NaN -13.5 NaN]; ok(isequal(dfdet_cdf_each(-2, {D, T, dfdet_detrend_first(P)}, -3, o), w), 'DFDET_CDF_EACH: designs, a local null value, GLS detrending');
+        o = so{1}; o.vol = V{2}; w = [dfdet_cdf(-3, T, [0 -5 -10], o), dfdet_cdf(-3, T, [-10 0 0], o)]; ok(isequal(dfdet_cdf_each(-3, T, {[0 -5 -10], [-10 0 0]}, o), w), 'DFDET_CDF_EACH: a c for each regime');
+        o = so{1}; o.x0 = -2; w = [dfdet_icdf(0.05, T, 0, o), dfdet_icdf(0.05, P, 0, o)]; ok(isequal(dfdet_icdf_each(0.05, {T, P}, 0, o), w), 'DFDET_ICDF_EACH: a start of the search');
+    end
+    F = dfdet_cdf_each([-Inf Inf NaN], T); ok(isequaln(F, [0 1 NaN]), 'DFDET_CDF_EACH: the ends and NaN');
+    ltratio('clear'); w = dfdet_cdf([-34.3 -33.3], D, -60, struct('g0', 6)); lastwarn(''); [F, ie] = dfdet_cdf_each({[-34.3 -33.3], -3}, D, [-60 0], struct('g0', [6 0])); [~, wid] = lastwarn;
+    ok(isequal(F{1}, w) && ie.nhanded == 2 && strcmp(wid, 'dfdet:parabola'), sprintf('DFDET_CDF_EACH: the guard''s warning and count (%d)', ie.nhanded));
+    F = dfdet_cdf_each(-3.41, T, cs); ltratio_switch('mex', false); G = dfdet_cdf_each(-3.41, T, cs); ltratio_switch('mex', true); ok(max(abs(F - G)) < 1e-11, sprintf('DFDET_CDF_EACH: the C engine against MATLAB: %.3g', max(abs(F - G))));
+    clear bp bs
+    fprintf('the MATLAB programs: the C engine against their own route (DFDET_PAR) on %d values of the reference file: F %.3g (%s), f %.3g (%s), quantiles %.3g (%s), %d of them beyond 1e-9 passed by the error in F, %d densities below 1e-9 next to zero that differ by 1e-10 to 5e-10 (%.0f s)\n', ...
+        nm, dm(1), wm{1}, dm(2), wm{2}, dm(3), wm{3}, nqm, nfm, toc(t1));
 end
 fprintf('par_mex_check: %d checks, %d failed (%.0f s)\n', nchk, nfail, toc(t00));
 if nfail > 0, error('par_mex_check:fail', 'par_mex_check: %d checks failed', nfail); end

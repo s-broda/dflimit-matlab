@@ -15,6 +15,7 @@ function [f,info] = dfdet_pdf(x,D,c,opts)
 if nargin < 3 || isempty(c), c = 0; end
 if nargin < 4 || isempty(opts), opts = struct; end
 if isstruct(opts) && isfield(opts,'rho') && ~isempty(opts.rho) && ~isequal(opts.rho,1)
+    if isfield(opts,'shortcuts'), opts = rmfield(opts,'shortcuts'); end      % (none with a normal component)
     f = dfdet_pdf_old(x,D,c,opts); info = struct('method','general','nhanded',0); return   % (a normal component: the general engine)
 end
 [f,info] = dfdet_par('dist','dfdet_pdf',2,D,x,c,opts);

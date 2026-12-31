@@ -124,10 +124,11 @@ if nargin < 2 || isempty(strict), strict = false; end
 here = fileparts(mfilename('fullpath'));
 nfail = 0; ntest = 0; t00 = tic;
 G = containers.Map();                                  % per group: the number of comparisons and the largest deviation
-wsv = warning; cl = onCleanup(@() warning(wsv));
+wsv = warning; sc = ltratio_switch('shortcuts',false); cl = onCleanup(@() back_(wsv,sc));    % (the formula, also for the laws of DFDET_CLASSIC)
 warning('off','dfdet:parabola'); warning('off','ltratio:brittle'); warning('off','dfdet:brittle');
 L = strsplit(strtrim(fileread(fullfile(here,'validation','par_ref.txt'))),newline);
 laws = containers.Map();
+n2 = 0;                                                % (the quantiles that pass by the second criterion only, QERR)
 nh = containers.Map(); ngd = 0; ngbad = 0;              % (the values each law handed on, from info.nhanded; the guard's check)
 cur = '';
 for i = 1:numel(L)
@@ -162,7 +163,7 @@ for i = 1:numel(L)
             switch func
                 case 'cdf', [v,inf_] = dfdet_cdf(args,D,Lw.c,o); err = maxabs(v,min(max(ref,0),1),false); tol = 1e-10;   % (the reference in [0, 1], as F is returned)
                 case 'pdf', [v,inf_] = dfdet_pdf(args,D,Lw.c,o); err = maxabs(v,ref,true,args,gapf_(o,Lw.c)); tol = 1e-10;
-                case 'icdf', [v,inf_] = dfdet_icdf(args,D,Lw.c,o); err = maxabs(v,ref,true); tol = 1e-9;
+                case 'icdf', [v,inf_] = dfdet_icdf(args,D,Lw.c,o); [err,k2] = qerr(v,ref,@(y) dfdet_pdf(y,D,Lw.c,o)); n2 = n2 + k2; tol = 1e-9;
             end
             if ~isKey(nh,h{2}), nh(h{2}) = 0; end
             nh(h{2}) = nh(h{2}) + inf_.nhanded;
@@ -172,7 +173,7 @@ for i = 1:numel(L)
             switch func
                 case 'lcdf', v = ltratio_cdf(args,cas,c,o); err = maxabs(v,min(max(ref,0),1),false); tol = 1e-10;
                 case 'lpdf', v = ltratio_pdf(args,cas,c,o); err = maxabs(v,ref,true,args,gapf_(o,c)); tol = 1e-10;
-                case 'licdf', v = ltratio_icdf(args,cas,c,o); err = maxabs(v,ref,true); tol = 1e-9;
+                case 'licdf', v = ltratio_icdf(args,cas,c,o); [err,k2] = qerr(v,ref,@(y) ltratio_pdf(y,cas,c,o)); n2 = n2 + k2; tol = 1e-9;
             end
             lab = sprintf('%-5s %-4s c = %-6g %-28s',func,cas,c,h{4});
         case 'psi'
@@ -267,11 +268,14 @@ check('dfdet_cdf, start fixed with g0 = 0 at c = 9: the zero start',max(abs(dfde
 check('dfdet_cdf_old at c = 5 with g0 = 1 (the old range): computed',double(~isfinite(dfdet_cdf_old(-2,dfdet_trend(0),5,struct('g0',1)))),0);
 % verified with vtol below the agreement: NaN with the warning dfdet:verified (the formula's value until 19 December 2026),
 % a NaN argument NaN; a quantile whose check fails NaN; with a variance path (the general engine's check)
-warning('on','dfdet:verified'); lastwarn(''); Fw = ltratio_cdf([-2 NaN -1],'DU',-5,struct('verified',true,'vtol',1e-17)); [msg,wid] = lastwarn;
+% (at an argument the two evaluations may be equal to the last bit, and the value is returned: NaN or the old engine's value)
+xv = [linspace(-4,0,20) NaN]; warning('on','dfdet:verified'); lastwarn(''); Fw = ltratio_cdf(xv,'DU',-5,struct('verified',true,'vtol',1e-17)); [msg,wid] = lastwarn;
+Fo = ltratio_cdf_old(xv,'DU',-5,struct('verified',true,'engine','classical')); kn = isnan(Fw(1:20)); nn = nnz(kn);
 check('verified, vtol = 1e-17: NaN with the warning dfdet:verified, which counts the arguments', ...
-    double(~strcmp(wid,'dfdet:verified')) + sum(~isnan(Fw)) + ~contains(msg,'NaN is returned at the 2 arguments'),0);
-lastwarn(''); qw = dfdet_icdf(0.05,dfdet_trend(1),-5,struct('verified',true,'vtol',1e-30)); [~,wid] = lastwarn;
-check('dfdet_icdf, verified, vtol = 1e-30: NaN with the warning dfdet:verified',double(~strcmp(wid,'dfdet:verified')) + ~isnan(qw),0);
+    double(~strcmp(wid,'dfdet:verified')) + (nn == 0) + ~isnan(Fw(21)) + any(Fw(~kn) ~= Fo(~kn)) + ~contains(msg,sprintf('NaN is returned at the %d argument',nn)),0);
+lastwarn(''); pw = linspace(0.03,0.97,20); qw = dfdet_icdf(pw,dfdet_trend(1),-5,struct('verified',true,'vtol',1e-30)); [~,wid] = lastwarn;
+k = ~isnan(qw); Fw = 0; if any(k), Fw = max(abs(dfdet_cdf(qw(k),dfdet_trend(1),-5) - dfdet_cdf_old(qw(k),dfdet_trend(1),-5,struct('verified',true)))); end
+check('dfdet_icdf, verified, vtol = 1e-30: NaN with the warning dfdet:verified',double(~strcmp(wid,'dfdet:verified')) + all(k) + Fw,0);
 V3 = volpath([0.2 0.7],[1 0.4 2.5]);
 lastwarn(''); Fv = dfdet_cdf([-3 -2],dfdet_trend(1),[-2 -15 -6],struct('vol',V3,'verified',true)); [~,wid] = lastwarn;
 check('verified with a variance path (the general engine''s checked inversion): no warning, the formula''s values', ...
@@ -293,6 +297,15 @@ end
 f = dfdet_pdf([-2*(1 - 1e-3) -2 -2*(1 + 1e-3)],dfdet_trend(-1),0,struct('c0',2));
 check('the density at x* = -2 (c0 = 2, no deterministic terms) is Inf, finite beside it',double(~(isinf(f(2)) && all(isfinite(f([1 3]))))),0);
 check('ltratio_pdf at x* = -2 sqrt(2), case DK, c0 = 2, g0 = 1: Inf',double(~isinf(ltratio_pdf(-2*sqrt(2),'DK',0,struct('c0',2,'g0',1)))),0);
+% the quantile search takes a step below the tolerance only where the density is finite and positive: next to x* (c0 > 0),
+% where the density is infinite and every step is zero, from starts at x* itself, and from starts so far out that the
+% density is zero or lost in rounding
+for q = {dfdet_trend(-1),-2,8; dfdet_trend(-1),0,2; dfdet_perron('B',0.5),-5,3; dfdet_trend(1),-10,1.5}.'
+    [D,c,c0] = q{:}; o = struct('c0',c0); xs = -2*sqrt(c0/2); Fs = dfdet_cdf(xs,D,c,o); e = 0;
+    p = Fs + [-0.03 -1e-3 -1e-5 0 1e-5 1e-3 0.03]; p = [p(p > 1e-6 & p < 1 - 1e-6), 0.05, 0.5, 0.9];
+    for x0 = [-1.5 xs 2*xs xs-0.5 -80 80 -1e4], o.x0 = x0; e = max([e, abs(dfdet_cdf(dfdet_icdf(p,D,c,o),D,c,rmfield(o,'x0')) - p)],[],'includenan'); end
+    check(sprintf('F(q(p)) = p around F(x*), c = %g, c0 = %g, seven starts of the search, %s',c,c0,char(D.name)),e,1e-10);
+end
 % non-finite x
 F = dfdet_cdf([-Inf NaN -2 Inf],dfdet_trend(1),-5); f = dfdet_pdf([-Inf NaN -2 Inf],dfdet_trend(1),-5);
 check('F(-Inf), F(NaN), F(Inf) = 0, NaN, 1; f = 0, NaN, 0',abs(F(1)) + ~isnan(F(2)) + abs(F(4) - 1) + abs(f(1)) + ~isnan(f(2)) + abs(f(4)),0);
@@ -474,7 +487,8 @@ end
 fprintf('\n=== summary ===\n');
 k = keys(G);
 for i = 1:numel(k), gv = G(k{i}); fprintf('  %-40s %6d values, largest deviation %.2e\n',k{i},gv(1),gv(2)); end
-fprintf('\nPAR_TEST: %d of %d checks failed (%.0f s)\n',nfail,ntest,toc(t00));
+fprintf('\nquantiles off by more than 1e-9 that agree in probability, |dq| f(q) <= 1e-10: %d\n',n2);
+fprintf('PAR_TEST: %d of %d checks failed (%.0f s)\n',nfail,ntest,toc(t00));
 if strict && nfail > 0, error('par_test:fail','par_test: %d checks failed.',nfail); end
 
     function check(name,err,tol)
@@ -521,6 +535,17 @@ switch func
     case 'brk', g = '12. the turning side by the ray';
     otherwise, g = 'other';
 end
+end
+
+function [e,n2] = qerr(v,ref,pdf)
+% the largest deviation of quantiles relative to max(1, |ref|), those left out that agree in probability, |dq| f(q) <=
+% 1e-10 (far in the tails the rounding of F, some 1e-14, is above 1e-9 in q); n2 of them are above 1e-9
+v = v(:); ref = ref(:); n2 = 0;
+if numel(v) == numel(ref)
+    k = find(abs(v - ref) > 1e-9*max(1,abs(ref)) & isfinite(v) & isfinite(ref));
+    for i = k.', if abs(v(i) - ref(i))*pdf(ref(i)) <= 1e-10, v(i) = ref(i); n2 = n2 + 1; end, end
+end
+e = maxabs(v,ref,true);
 end
 
 function e = maxabs(v,ref,rel,x,gf)
@@ -692,4 +717,8 @@ switch tok
         if tok(1) == 'p', D = dfdet_perron(tok(2),str2double(strsplit(tok(3:end),','))); return, end
         error('par_test: unknown design %s.',tok);
 end
+end
+
+function back_(w,sc)
+warning(w); ltratio_switch('shortcuts',sc);
 end

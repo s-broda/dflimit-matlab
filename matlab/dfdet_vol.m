@@ -106,7 +106,7 @@ if ~any(strcmp(start,{'zero','fixed','stationary'})), error('dfdet:args','dfdet_
 if strcmp(start,'fixed') && g0 == 0, start = 'zero'; end
 cr = double(cr(:).');
 if isempty(gls), gk = 'NaN'; else, gls = double(gls); gk = sprintf('%.17g',gls); end
-key = sprintf('%s|vol%s|%s|%s|%s|%s|%.17g',dfdet_key(D),sprintf('%.17g,',V.lam),sprintf('%.17g,',V.om),sprintf('%.17g,',cr),sprintf('%s%.17g',start,g0*strcmp(start,'fixed')),gk,v0);
+key = sprintf('%s|vol%s|%s|%s|%s|%s|%.17g',dfdet_key(D),dfdet_key(V.lam),dfdet_key(V.om),dfdet_key(cr),sprintf('%s%.17g',start,g0*strcmp(start,'fixed')),gk,v0);
 VM = dfdet_cache('get','volmodel',key);
 if ~isempty(VM), return, end
 % the design refined at the regime boundaries (vol_refine): a point within 1e-12 of a piece boundary is that boundary; a

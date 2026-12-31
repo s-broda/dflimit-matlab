@@ -8,7 +8,6 @@
 % 'icdf') is checked by PAR_MEX_CHECK.  Run with the folder of the MEX file on the path (from a folder other than
 % matlab/); about 10 seconds.
 nf = 0; nc = 0;
-sc = ltratio_mex('shortcuts', 0); back = onCleanup(@() ltratio_mex('shortcuts', sc));   % (the method: the shortcuts off, as they were at the end)
 function [nf, nc] = chk(nf, nc, got, want, tol, what)
     nc = nc + 1; d = max(abs(got(:) - want(:)));
     if ~(d <= tol), nf = nf + 1; fprintf('FAIL %s: %s vs %s (%.2e)\n', what, mat2str(got, 12), mat2str(want, 12), d);
@@ -110,4 +109,3 @@ if exist('ltratio_croute', 'file') == 2 && ltratio_croute('on')
 end
 fprintf('%d checks, %d failed\n', nc, nf);
 if nf, exit(1); end
-clear back

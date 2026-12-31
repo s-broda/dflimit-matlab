@@ -14,7 +14,7 @@ function varargout = dfdet_par(op,varargin)
 %   stays real), below a break in log|om| (above it S = Psi and A = 0).  A
 %   law (a design with its c, c0, start, detrending and variance path) is
 %   set up once: the transform
-%   (DFDET_MGF) on a grid in z = sqrt(-i t) (interpolated in z^2 near zero),
+%   (DFDET_TREE, or DFDET_MGF) on a grid in z = sqrt(-i t) (interpolated in z^2 near zero),
 %   and Psi tabulated lazily in L = log|om| on Chebyshev leaves (the tables
 %   built where an argument needs them, an asymptotic fit above); a value is
 %   then one integral over y by a fixed rule.  Every rule and constant is that
@@ -23,6 +23,20 @@ function varargout = dfdet_par(op,varargin)
 %   documents them; the MATLAB code evaluates the nodes of a whole stretch
 %   of a parabola, and the values of Psi a table asks for, at once instead
 %   of one at a time.
+%
+%   For c <= 0 the transform at all nodes of the grid comes from blocks of
+%   regimes that are merged once per law (DFDET_TREE).  On the side where the
+%   parabola does not turn (c <= 0) the values of Psi are taken by arrays of
+%   arguments that share their panels, on leaves of up to 65 points, and a
+%   value of F or f there is one sum with the local polynomials of the
+%   finished table.  A value does not depend on the others of its call.
+%   LTRATIO_SWITCH('fast',false) returns to one evaluation of DFDET_MGF a
+%   node and one plan of panels an argument, for comparison; the laws of the
+%   two routes are cached apart.
+%   A fixed start with max |c| |g0| s/omega_1 > 100, s^2 = int omega^2 (1
+%   without regimes), takes that route as a whole, since its guard needs
+%   values evaluated one at a time; the other fixed starts have the nodes'
+%   checks at twelve nodes of the blocks.
 %
 %   [v,info] = DFDET_PAR('dist',fn,which,D,x,c,opts): which = 1 the distribution
 %   function, 2 the density at the points x (any array; the values in its
@@ -35,6 +49,10 @@ function varargout = dfdet_par(op,varargin)
 %   a bracket by doubling steps from opts.x0 (-1.5), then Newton's method
 %   safeguarded by bisection to |dx| < opts.tol (1e-11); info.F the
 %   distribution function at q.
+%   W = DFDET_PAR('laws',fn,D,x,c,opts), [V,info] = DFDET_PAR('each',fn,kind,W),
+%   F = DFDET_PAR('gather',W,V): the steps of DFDET_CDF_EACH (kind 1) and
+%   DFDET_ICDF_EACH (kind 3): the lists sorted by law, the values of the laws
+%   one law after the other, and the values in the order of the lists.
 %   DFDET_PAR('check',fn,c,opts,quantile,errid): the checks of the options and
 %   of c (par_check and par_args of DFDet.jl): the options method and engine
 %   were removed (an error that names them), c <= 12, c >= -550 (and, in the
@@ -100,6 +118,9 @@ switch op
     case 'quantile', [q,info] = par_quantile(varargin{:}); varargout = {q,info};
     case 'check', par_check(varargin{:}); varargout = {};
     case 'spec', [D,o] = par_spec(varargin{:}); varargout = {D,o};
+    case 'laws', varargout = {par_laws(varargin{:})};         % (many laws in one call: DFDET_CDF_EACH, DFDET_ICDF_EACH)
+    case 'each', [v,info] = par_each(varargin{:}); varargout = {v,info};
+    case 'gather', varargout = {par_gather(varargin{:})};
     case 'law'
         [D,c,opts] = varargin{1:3};
         [c,c0,start,g0,gls,vol] = law_args('dfdet_par',D,c,opts);
@@ -122,14 +143,14 @@ switch op
     case 'dev'
         % (for the tests: old = DFDET_PAR('dev',name,v) sets the switch NCIRC (false: the fixed start's numerator from the one
         % circle, as before 19 December 2026; NCIRC of DFPar.jl) or the guard's thresholds of the nodes' checks CHKMAX,
-        % PHIMAX (1e-9, 1e-8) and returns the value before; v = [] the default; DFDET_CACHE('clear') after it, as the laws
+        % PHIMAX (1e-9, 1e-8), or FASTCG (100), and returns the value before; v = [] the default; DFDET_CACHE('clear') after it, as the laws
         % built keep their nodes)
         nm = upper(char(varargin{1})); K = kc();
-        if ~any(strcmp(nm,{'NCIRC','CHKMAX','PHIMAX'})), error('dfdet:args','dfdet_par: the switches are NCIRC, CHKMAX and PHIMAX.'); end
+        if ~any(strcmp(nm,{'NCIRC','CHKMAX','PHIMAX','FASTCG'})), error('dfdet:args','dfdet_par: the switches are NCIRC, CHKMAX, PHIMAX and FASTCG.'); end
         old = K.(nm);
         if numel(varargin) > 1
             v = varargin{2};
-            if isempty(v), dflt = struct('NCIRC',true,'CHKMAX',1e-9,'PHIMAX',1e-8); v = dflt.(nm); end
+            if isempty(v), dflt = struct('FASTCG',100,'NCIRC',true,'CHKMAX',1e-9,'PHIMAX',1e-8); v = dflt.(nm); end
             if strcmp(nm,'NCIRC'), v = logical(v); else, v = double(v); end
             K.(nm) = v; kc(K);
         end
@@ -154,7 +175,7 @@ for f = {'engine','method'}
     end
 end
 verified = isfield(opts,'verified') && ~isempty(opts.verified) && logical(opts.verified);
-ok = {'c0','g0','start','gls','vol','rho','verified','vtol'};
+ok = {'c0','g0','start','gls','vol','rho','verified','vtol','shortcuts'};
 if quantile, ok = [ok {'x0','tol'}]; end
 vk = {'phi','hfac','rule'};
 for f = fieldnames(opts)'
@@ -255,10 +276,11 @@ dfdet_cache('put','parlaw',key,Q);
 end
 
 function k = law_key(D,c,c0,start,g0,gls,vol)
-if strcmp(start,'fixed'), gk = g0; else, gk = 0; end
-if isempty(gls), gs = 'NaN'; else, gs = sprintf('%.17g',gls); end
-if isempty(vol), vs = 'novol'; else, vs = [sprintf('%.17g,',vol.lam) '|' sprintf('%.17g,',vol.om)]; end
-k = sprintf('%s|c%s|c0%.17g|%s|g%.17g|%s|%s',dfdet_key(D),sprintf('%.17g,',c),c0,start,gk,gs,vs);
+if ~strcmp(start,'fixed'), g0 = 0; end
+if isempty(gls), gls = NaN; end
+if isempty(vol), vs = 'novol'; else, vs = [dfdet_key(vol.lam) '|' dfdet_key(vol.om)]; end
+fs = ''; if ~ltratio_switch('fast'), fs = 'node|'; end
+k = [fs dfdet_key(D) '|c' dfdet_key(c) '|' start dfdet_key([c0 g0 gls]) '|' vs];
 end
 
 function law_put(Q)
@@ -280,13 +302,17 @@ vtol = getf(opts,'vtol',1e-9);
 if par_c()
     % (the folder of the MEX file ahead on the path: the C engine's formula, after the checks above)
     [d,ov,vp] = mexargs(fn,D,c,c0,start,g0,gls,vol,opts,errid);
-    v = zeros(size(x)); w = {'cdf','pdf'};
+    v = zeros(size(x)); w = {'cdf','pdf'}; back = cshorts(opts); %#ok<NASGU>
     h0 = ltratio_mex('det','handed',d{:},c(1),ov);
     if ~isempty(x)
         try, v = reshape(ltratio_mex('det',w{which},d{:},x(:),c(1),ov,vp),size(x)); catch ME, mexerr(ME,fn,errid); end
     end
     info = struct('method','parabola','engine','C','nhanded',max(ltratio_mex('det','handed',d{:},c(1),ov),0) - max(h0,0),'time',toc(t0));
     return
+end
+if shorts(opts) && ~verified, k = dfdet_classic('law',D,c,c0,start,gls,vol); else, k = []; end
+if ~isempty(k)                                       % (a law without a parameter: fixed polynomials)
+    w = {'cdf','pdf'}; v = dfdet_classic(w{which},k,x); info = struct('method','parabola','engine','MATLAB','nhanded',0,'time',toc(t0)); return
 end
 Q = law_get(D,c,c0,start,g0,gls,vol);
 n0 = Q.neng;
@@ -315,7 +341,7 @@ verified = logical(getf(opts,'verified',false));
 vtol = getf(opts,'vtol',1e-9);
 if par_c()
     % (the folder of the MEX file ahead on the path: the C engine's quantiles, then F at q by one evaluation)
-    [d,ov,vp] = mexargs(fn,D,c,c0,start,g0,gls,vol,opts,errid);
+    [d,ov,vp] = mexargs(fn,D,c,c0,start,g0,gls,vol,opts,errid); back = cshorts(opts); %#ok<NASGU>
     h0 = ltratio_mex('det','handed',d{:},c(1),ov);
     try
         q = reshape(ltratio_mex('det','icdf',d{:},double(p(:)),c(1),double(x0),double(tol),ov,vp),size(p));
@@ -330,6 +356,11 @@ if par_c()
     info = struct('method','parabola','engine','C','F',Fq,'conv',abs(Fq - p) < 1e-6, ...
         'nhanded',max(ltratio_mex('det','handed',d{:},c(1),ov),0) - max(h0,0),'time',toc(t0));
     return
+end
+if shorts(opts) && ~verified && x0 == -1.5 && tol == 1e-11, k = dfdet_classic('law',D,c,c0,start,gls,vol); else, k = []; end
+if ~isempty(k)
+    q = dfdet_classic('icdf',k,double(p)); Fq = dfdet_classic('cdf',k,q);
+    info = struct('method','parabola','engine','MATLAB','F',Fq,'conv',abs(Fq - p) < 1e-6,'nhanded',0,'time',toc(t0)); return
 end
 Q = law_get(D,c,c0,start,g0,gls,vol);
 n0 = Q.neng;
@@ -346,6 +377,120 @@ if verified
     end
 end
 info = struct('method','parabola','engine','MATLAB','F',Fq,'conv',abs(Fq - p) < 1e-6,'nhanded',Q.neng - n0,'time',toc(t0));
+end
+
+function W = par_laws(fn,D,x,c,opts)
+% the lists of DFDET_CDF_EACH and DFDET_ICDF_EACH (x the probabilities there) checked and sorted by law: law{j} the j-th
+% different law as {D,c,c0,start,g0,gls,vol}, arg{j} its arguments in a row, at{j} the elements of the lists that they
+% belong to; n and sz the number and the shape of the elements, cl whether an element of x may be an array
+q = strcmp(fn,'dfdet_icdf_each'); id = 'dfdet:args';
+if ~isstruct(opts), error(id,'%s: opts must be a structure (for a cell array V as an option: struct(''vol'', {V})).',fn); end
+if numel(opts) ~= 1
+    error(id,'%s: opts must be one structure: a cell array V goes into it as struct(''vol'', {V}), or by opts.vol = V.',fn);
+end
+ok = {'c0','g0','start','gls','vol','shortcuts'}; if q, ok = [ok {'x0','tol'}]; end
+for f = fieldnames(opts)'
+    if ~any(strcmp(f{1},ok)) && ~isempty(opts.(f{1}))
+        error(id,'%s: unknown option %s (the options are %s; a normal component and verified: %s).',fn,f{1},strjoin(ok,', '),fn(1:end-5));
+    end
+end
+A = {D, x, c, getf(opts,'c0',0), getf(opts,'g0',0), getf(opts,'gls',[]), getf(opts,'vol',[])}; n = 0; sz = [1 1]; any1 = false;
+for k = 1:7
+    if isstruct(A{k}), A{k} = num2cell(A{k}); if k == 1 && numel(A{1}) > 1, error(id,'%s: several designs go into a cell array.',fn); end
+    elseif ~iscell(A{k}), if isempty(A{k}) && k > 2, A{k} = {A{k}}; else, A{k} = num2cell(A{k}); end
+    end
+    m = numel(A{k});
+    if m == 1, continue, end
+    if any1 && m ~= n, error(id,'%s: the lists must have one length, an element a law; there are the lengths %d and %d.',fn,n,m); end
+    if ~any1, any1 = true; n = m; sz = size(A{k}); end
+end
+if ~any1, error(id,'%s: at least one argument must be a list, an element a law (one law: %s).',fn,fn(1:end-5)); end
+at = @(k,i) A{k}{min(i,numel(A{k}))};
+start = getf(opts,'start',''); x0 = getf(opts,'x0',-1.5); tol = getf(opts,'tol',1e-11);
+if ~(isnumeric(x0) && isscalar(x0) && isreal(x0) && isfinite(x0)), error(id,'%s: x0 must be a finite real scalar.',fn); end
+if ~(isnumeric(tol) && isscalar(tol) && isreal(tol) && tol > 0 && isfinite(tol)), error(id,'%s: tol must be a positive finite number.',fn); end
+W = struct('law',{{}},'arg',{{}},'at',{{}},'key',{{}},'n',n,'sz',sz,'cl',iscell(x),'shape',{cell(1,n)},'x0',double(x0),'tol',double(tol),'shorts',shorts(opts));
+seen = containers.Map('KeyType','char','ValueType','double');
+for i = 1:n
+    o = struct('c0',at(4,i),'start',start,'g0',at(5,i),'gls',at(6,i),'vol',at(7,i)); Di = at(1,i); xi = at(2,i); ci = at(3,i);
+    if isscalar(o.gls) && isnan(o.gls), o.gls = []; end
+    par_check(fn,ci,o); [ci,c0,st,g0,gls,vol] = law_args(fn,Di,ci,o);
+    if q
+        if ~(isnumeric(xi) && isreal(xi) && ~isempty(xi) && all(xi(:) > 0 & xi(:) < 1)), error(id,'%s: p must lie in (0, 1).',fn); end
+    elseif ~(isnumeric(xi) && isreal(xi)), error(id,'%s: x must be real.',fn);
+    end
+    k = law_key(Di,ci,c0,st,g0,gls,vol);
+    if isKey(seen,k), j = seen(k);
+    else, j = numel(W.law) + 1; seen(k) = j; W.law{j} = {Di,ci,c0,st,g0,gls,vol}; W.key{j} = k; W.arg{j} = zeros(1,0); W.at{j} = zeros(1,0);
+    end
+    W.arg{j} = [W.arg{j}, double(xi(:).')]; W.at{j} = [W.at{j}, i]; W.shape{i} = size(xi);
+end
+end
+
+function [V,info] = par_each(fn,kind,W)
+% the values of the laws of PAR_LAWS, a law after the other: kind 1 the distribution function, 3 the quantiles
+t0 = tic; m = numel(W.law); V = cell(1,m); keep = m <= 8; nh = 0;
+if par_c(), [V,nh] = each_c(fn,kind,W); info = struct('method','parabola','engine','C','laws',m,'nhanded',nh,'time',toc(t0)); return, end
+for j = 1:m
+    L = W.law{j}; x = W.arg{j};
+    if W.shorts && (kind == 1 || (W.x0 == -1.5 && W.tol == 1e-11)), k = dfdet_classic('law',L{1:4},L{6:7}); else, k = []; end
+    if ~isempty(k), w = {'cdf','','icdf'}; V{j} = dfdet_classic(w{kind},k,x); continue, end
+    Q = dfdet_cache('get','parlaw',W.key{j});
+    if isempty(Q), Q = parab2(L{:}); Q.key = W.key{j}; end
+    n0 = Q.neng;
+    if kind == 1, [V{j},Q] = pvals(Q,x,1);
+    else, v = zeros(size(x)); for k = 1:numel(x), [v(k),Q] = pquantile(Q,x(k),W.x0,W.tol); end, V{j} = v;
+    end
+    nh = nh + Q.neng - n0; if keep, law_put(Q); end
+end
+info = struct('method','parabola','engine','MATLAB','laws',m,'nhanded',nh,'time',toc(t0));
+end
+
+function [V,nh] = each_c(fn,kind,W)
+% the laws of PAR_LAWS through the MEX file, all of them in one call over its threads (LTRATIO_MEX('each', ...): an element
+% an argument, the elements of one law share its tables).  nh: the values handed to the old engines, which the C engine counts
+% in the laws of its cache; it keeps the laws of a call with at most eight, so that nh is NaN for more.  A search of the
+% quantiles with its own x0 or tol goes law by law
+m = numel(W.law); V = cell(1,m); nh = 0; so = struct('shortcuts',W.shorts);
+if kind == 3 && ~(W.x0 == -1.5 && W.tol == 1e-11)
+    for j = 1:m
+        L = W.law{j}; o = struct('c0',L{3},'start',L{4},'g0',L{5},'gls',L{6},'vol',L{7},'shortcuts',W.shorts,'x0',W.x0,'tol',W.tol);
+        [V{j},r] = par_quantile(fn,L{1},W.arg{j},L{2},o); nh = nh + r.nhanded;
+    end
+    return
+end
+d = cell(1,m); o = cell(1,m); c = zeros(1,m); n = cellfun(@numel,W.arg); k = repelem(1:m,n); back = cshorts(so); %#ok<NASGU>
+for j = 1:m, L = W.law{j}; [d{j},o{j}] = mexargs(fn,L{:},so,'dfdet:args'); c(j) = L{2}(1); end
+if m <= 8, h0 = handed_c(d,c,o); end
+w = {'cdf','','icdf'};
+try, v = ltratio_mex('each',w{kind},d(k),[W.arg{:}],c(k),o(k)); catch ME, mexerr(ME,fn,'dfdet:args'); end
+if m <= 8, nh = handed_c(d,c,o) - h0; else, nh = NaN; end
+V = mat2cell(v(:).',1,n);
+end
+
+function h = handed_c(d,c,o)
+% the guard's count of the C engine over the laws of its cache
+h = 0; for j = 1:numel(d), h = h + max(ltratio_mex('det','handed',d{j}{:},c(j),o{j}),0); end
+end
+
+function back = cshorts(opts)
+% opts.shortcuts for the calls of the C engine that follow, until back is cleared
+on = shorts(opts); back = [];
+if on ~= (ltratio_mex('shortcuts') ~= 0), sc = ltratio_mex('shortcuts',double(on)); back = onCleanup(@() ltratio_mex('shortcuts',sc)); end
+end
+
+function tf = shorts(opts)
+% whether the call may take the fixed polynomials of the laws without a parameter: opts.shortcuts, by default the switch
+tf = logical(getf(opts,'shortcuts',ltratio_switch('shortcuts')));
+end
+
+function F = par_gather(W,V)
+% the values V{j} of the laws in the order and the shape of the lists
+C = cell(1,W.n);
+for j = 1:numel(V)
+    o = 0; for i = W.at{j}, m = prod(W.shape{i}); C{i} = reshape(V{j}(o+(1:m)),W.shape{i}); o = o + m; end
+end
+F = reshape(C,W.sz); if ~W.cl, F = reshape([C{:}],W.sz); end
 end
 
 function tf = par_c()
@@ -482,11 +627,16 @@ J = diag(2*(1:32) - 1) + diag(1:31,1) + diag(1:31,-1);
 K.LG0 = -45; K.LTOP = 54; K.WB = 1;
 K.BASES = [-45 -21 -12 -8 -5 -2 1 4 7 12 18 27 36 45 54];
 K.NB = numel(K.BASES) - 1; K.DMAX = 5; K.MTF = 10;
-[K.CC9x,K.CC9] = ccdata(9); [K.CC17x,K.CC17] = ccdata(17); [K.CC33x,K.CC33] = ccdata(33);
-K.UM9 = umat(9,K.MTF*8 + 1); K.UM17 = umat(17,K.MTF*16 + 1); K.UM33 = umat(33,K.MTF*32 + 1);
+[K.CC9x,K.CC9] = ccdata(9); [K.CC17x,K.CC17] = ccdata(17); [K.CC33x,K.CC33] = ccdata(33); [K.CC65x,K.CC65] = ccdata(65);
+K.UM9 = umat(9,K.MTF*8 + 1); K.UM17 = umat(17,K.MTF*16 + 1); K.UM33 = umat(33,K.MTF*32 + 1); K.UM65 = umat(65,K.MTF*64 + 1);
 K.LTOP0 = 12; K.NASY = 10; K.WF = K.WB/2^K.DMAX;
 K.NMAP = round((K.LTOP - K.LG0)/K.WB)*2^K.DMAX;
 K.TTOL = 2e-12; K.TTOLD = 3e-11;
+% (the fill of the table by shared panels, PSIB: the cells in L on which the first panel is chosen, the largest number of
+% nodes times arguments taken together)
+K.PSCELL = 3; K.PSMAX = 40000;
+% (a value from the table by its polynomials, YTAB: NYV values together)
+K.NYV = 40;
 K.NHALF = 64; K.MUS = 0.05; K.LA1 = 24;
 % (the rules in y of the turning side: at most NHMAX half periods, NGC2 points on the chirp's half periods merged into S's
 % rule, YBPAR the (osub, nfh, ngyf) of the base rules YNS; the tails by the DE rule of Ooura and Mori, h = 1/8)
@@ -500,6 +650,9 @@ K.QG = 0.2; K.NGAP = 16; K.UNRESMAX = 5e-9;
 % modulus at most PHIMAX (the weaker check: above it in three of those ten laws only); NCIRC false takes the start's
 % numerator from the one circle, as before 19 December 2026, for the tests: DFDET_PAR('dev', ...))
 K.CHKMAX = 1e-9; K.PHIMAX = 1e-8; K.NCIRC = true;
+% (a fixed start beyond FASTCG takes the route before the merged blocks, PARAB2; the nodes that BLOCKCHK compares)
+K.FASTCG = 100; K.NBCHK = 12;
+
 % (a normal component by the shift of the argument: the expansion in i eta/x above log(eta) + SLTAY, the real tables read
 % from log(eta) - SLLOW, the window of half-width SW_R in L about log|x| from |x| = SW_X eta, the chirp's phase on a fixed
 % panel at most SPHMAX)
@@ -693,8 +846,26 @@ if shifted
     [~,~,~,f1] = dfdet_mgf(Mo,cc,complex(0,1e-4)); Vm = g02*abs(imag(f1.cf))/1e-4;
     zg = 1; gsub = min(max(ceil(2*log(2)*Vm/6),gsub),40);
 end
-G = grid2(K,Mo,cc,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,shifted);
-Q = G;
+% (the transforms by the merged blocks of DFDET_TREE where they serve the law, all nodes together; LTRATIO_SWITCH('fast',false):
+% one evaluation of DFDET_MGF a node, and the table one argument after the other)
+% (a fixed start far out, max |c| |g0| s/omega_1 > FASTCG with s^2 = int omega^2 (1 without regimes), takes the route
+% before as a whole, its guard included: the guard sees magnified rounding by the scatter of values of Psi evaluated one at a
+% time, while arguments that share their nodes are wrong together and smooth: F off by 1.5e-6 without a warning at c = -80,
+% g0 = 6, no deterministic terms, where the guard hands the values to the inversion on paths, which is right)
+fast = ltratio_switch('fast'); Tr = [];
+if fixed
+    far = max(abs(double(c)))*abs(Mo.g0); if ~isempty(VM), far = far*sqrt(sum(VM.L(:).*VM.om2(:)))/VM.om(1); end
+    fast = fast && ~(far > K.FASTCG);
+end
+if fast && K.NCIRC, Tr = dfdet_tree('model',D,c,Mo,gls,1e-13); end
+if fixed && isempty(Tr), fast = false; end           % (a fixed start without blocks: that route as a whole as well)
+if isempty(Tr)
+    G = grid2(K,Mo,cc,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,shifted);
+else
+    G = grid2b(K,Tr,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,double(c0));
+    if fixed, [G.chk,G.lphi] = blockchk(G,Mo,cc,g02); end
+end
+Q = G; Q.fast = fast;
 Q.g02 = g02; Q.lam = lam; Q.c0 = double(c0);
 Q.tabs = {[],[]}; Q.gap = [];
 Q.D = D; Q.c = c; Q.start = start; Q.g0 = g0; Q.gls = gls; Q.vol = vol;
@@ -828,6 +999,93 @@ G = struct('edges',edges,'z',zz,'E',exp(LEv)./zz,'LE',LEv,'C',CC,'N',NN,'r',r,'R
     'nint',nint,'ndirect',ndirect,'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',ck(1),'lphi',ck(2));
 end
 
+function G = grid2b(K,Tr,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub,c0)
+% GRID2 with the transforms by the merged blocks (DFDET_TREE): the same nodes, all of them in one evaluation.  The panels
+% above z_g are laid out beforehand, with the phase of D_V^{-1/2} from its leading term, half the sum of the regimes' Im
+% theta times their lengths (with c0 from its values at 48 points); the grid ends at the first panel that
+% is below tol.  The nodes' checks of a fixed start: BLOCKCHK
+NG = K.NG; GX = K.GX; M = Tr.M; r = M.r;
+tp = 1e-6; [ld1,C1] = dfdet_tree('eval',Tr,tp); EV = -imag(ld1)/(2*tp);
+if EV*tp > 1e-5, tp = 1e-5/EV; [ld1,C1] = dfdet_tree('eval',Tr,tp); EV = -imag(ld1)/(2*tp); end
+mu1 = dfdet_tree('roots',C1);
+if EV > 0, Rt = 1/(2*EV); else, Rt = 1; end
+mumax = 1.25*max([1e-3; abs(mu1(:))]);
+if interp, taum = min(Rt/2,64); else, taum = 0; end
+zgp = zg; while zgp < sqrt(taum), zgp = zgp*2; end
+ks = gsub*(K.KG + round(log2(zgp))):-1:0;
+edges = [0, zgp*2.^(-ks/gsub)]; np0 = numel(edges) - 1;
+c = M.c(:); o2 = M.om2(:); len = M.L(:);
+if all(c == c(1)) && all(o2 == o2(1)), c = c(1); o2 = o2(1); len = sum(len); end
+dphi = [];
+    function p = phase(z)
+        % Im log D_V at i z^2: its leading term, and with c0 what is left of it, interpolated (dphi)
+        p = sum(len.*imag(sqrt(c.^2 - 2i*z.^2.*o2)),1);
+        if ~isempty(dphi), p = p + ppval(dphi,log(z)); end
+    end
+    function e = above(e,zend)
+        % the edges e with those of further panels, up to zend: the slope of the phase from the last two nodes of a panel
+        while e(end) < zend
+            zl = e(end); hp = (zl - e(end-1))/2; p = phase([zl - hp*(1 - GX(NG-1)), zl - hp*(1 - GX(NG))]);
+            e(end+1) = zl + min(zl*(ratio_up - 1),phmax/(abs(p(2) - p(1))/(2*hp*(GX(NG) - GX(NG-1))) + 0.05)); %#ok<AGROW>
+        end
+    end
+    function z = reach(lv)
+        % where sum l (Re theta + c), the leading term of log |D_V|, attains lv
+        za = 0; z = 8; f = @(z) sum(len.*(real(sqrt(complex(c.^2,-2*z^2*o2))) + c));
+        while f(z) < lv && z < 1e4, za = z; z = 2*z; end
+        for it = 1:12, m = (za + z)/2; if f(m) < lv, za = m; else, z = m; end, end
+    end
+lt = 2*log(1/tol); zend = max(reach(lt + 2),8);
+if c0 ~= 0
+    % (the ray of the turning side sees the panels' edges: a per cent moves the density by 1e-10 far below the unit root)
+    zp = exp(linspace(log(0.9*edges(end-1)),log(min(1.6*zend,sqrt(Tr.tcap))),48)); lp = dfdet_tree('eval',Tr,zp.^2);
+    d = imag(lp) - phase(zp); d = d - 2*pi*cumsum([round(d(1)/(2*pi)), round(diff(d)/(2*pi))]); dphi = spline(log(zp),d);
+end
+edges = above(edges,zend);
+np = numel(edges) - 1;
+nodes = @(e) reshape((e(1:end-1) + e(2:end))/2 + diff(e)/2.*GX,1,[]);
+zz = nodes(edges);
+nG = NG*np; ji = find(zz.^2 <= taum); jd = numel(ji)+1:nG;
+if taum > 0, kk = 1:ntau; tn = taum*(1 - cos(pi*(kk - 0.5)/ntau))/2; else, tn = zeros(1,0); end
+nt = numel(tn);
+[La,Ca,Na,ca] = dfdet_tree('eval',Tr,[tn, zz(jd).^2]);
+jt = 1:nt; ja = nt+1:nt+numel(jd);
+LL = complex(zeros(1,nG)); CC = complex(zeros(r+1,nG)); NN = complex(zeros(r,nG)); CF = LL;
+LL(jd) = La(ja); CC(:,jd) = Ca(:,ja); NN(:,jd) = Na(:,ja); CF(jd) = ca(ja);
+fz = zeros(1,0); fE = complex(zeros(1,0)); fC = complex(zeros(r+1,0)); fN = complex(zeros(r,0)); fp = zeros(1,0);
+if nt > 0
+    Lv = unwrapim(La(jt),0); bw = (-1).^kk.*sin(pi*(kk - 0.5)/ntau);
+    fp = find(edges(3:np0+1) < 1 & edges(3:np0+1).^2 <= taum) + 1;
+    fz = reshape(edges(fp+1)/2 + edges(fp+1)/2.*GX,1,[]); ni = numel(ji); jj = 1:ni; jf = ni+1:ni+numel(fz);
+    [l,q,m,f] = tauinterp([zz(ji) fz],tn,bw,Lv,Ca(:,jt),Na(:,jt),ca(jt),r);
+    LL(ji) = l(jj); CC(:,ji) = q(:,jj); NN(:,ji) = m(:,jj); CF(ji) = f(jj);
+    fE = exp(-l(jf)/2 + g02*f(jf))./fz; fC = q(:,jf); fN = m(:,jf);
+end
+if taum == 0
+    % (without rules on [0, e] the integral next to zero is extrapolated from an octave below ZSF Rt^{1/2}, which magnifies
+    % the rounding that differs from node to node some 10^4 times: there the data by a polynomial in t through six values)
+    ts = min(1,K.ZSF^2*Rt); ji = find(zz.^2 <= ts); kk = 1:6; tn = ts*(1 - cos(pi*(kk - 0.5)/6))/2; nt = 6;
+    [Lv,Cv,Nv,cv] = dfdet_tree('eval',Tr,tn);
+    [LL(ji),CC(:,ji),NN(:,ji),CF(ji)] = tauinterp(zz(ji),tn,(-1).^kk.*sin(pi*(kk - 0.5)/6),Lv,Cv,Nv,cv,r);
+end
+LL = unwrapim(LL,0);
+while true                                           % (the last panel is the first below tol; more of them if none is)
+    mx = max(reshape(-real(LL)/2 + g02*real(CF),NG,[]),[],1);
+    k = find(exp(mx) < tol & edges(2:end) > 8 & (1:np) > np0,1);
+    if isempty(k) && (edges(end) > 1e4 || any(isnan(mx))), k = np; end
+    if ~isempty(k), break, end
+    lv = real(sum(len.*(sqrt(complex(c.^2,-2*edges(end)^2*o2)) + c)));
+    e = above(edges,max(reach(lv + max(2*mx(end) + lt,0) + 1),edges(end)*(1 + 1e-9))); zn = nodes(e(np+1:end)); [lb,cb,nb,fb] = dfdet_tree('eval',Tr,zn.^2);
+    lb = unwrapim(lb,imag(LL(end))); edges = e; np = numel(edges) - 1; %#ok<AGROW>
+    zz = [zz zn]; LL = [LL lb]; CC = [CC cb]; NN = [NN nb]; CF = [CF fb]; %#ok<AGROW>
+end
+j = 1:NG*k; edges = edges(1:k+1);
+fslot = zeros(1,numel(edges) + 400); fslot(fp) = 1:numel(fp);
+LEv = -LL(j)/2 + g02*CF(j);
+G = struct('edges',edges,'z',zz(j),'E',exp(LEv)./zz(j),'LE',LEv,'C',CC(:,j),'N',NN(:,j),'r',r,'Rt',Rt,'mumax',mumax,'taum',taum, ...
+    'nint',nt,'ndirect',numel(j) - numel(ji),'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',0,'lphi',0);
+end
+
 function [lD,C,N,cf,ck] = nodedata(Mo,cc,taus,r,fixed,ck)
 % the data at t = i tau from the engine: (log D_V, C, N, cf); P(s) = prod_k (1 - mu_k s) = sum_m C(m+1) s^m, and with a
 % fixed start E1(s) = s sum_m N(m+1) s^m / P(s) (the r-point transform of P E1 / s on a circle inside the roots, then the
@@ -896,6 +1154,20 @@ for j = 1:n
         cf(j) = fx.cf;
     end
 end
+end
+
+function [chk,lphi] = blockchk(G,Mo,cc,g02)
+% the nodes' checks (EXPCHK) for the data of the merged blocks with a fixed start, at NBCHK nodes spread over the grid where
+% the transform is not negligible: the start's exponent and the transform's modulus from the blocks' coefficients, and the
+% blocks' E against DFDET_MGF, relative
+K = kc(); ck = [0 0]; j = find(real(G.LE) > log(1e-13) & G.z > 1e-3);
+if isempty(j), j = 1:numel(G.z); end
+for k = j(unique(round(linspace(1,numel(j),K.NBCHK))))
+    [~,ld,mu,fx] = dfdet_mgf(Mo,cc,complex(0,G.z(k)^2)); d = exp(2*G.LE(k) + ld - 2*g02*fx.cf);   % (squares: DFDET_MGF leaves log D_V modulo 2 pi i)
+    ck(1) = max([ck(1); abs(d - 1)/2*exp(min(real(G.LE(k)),0))],[],'includenan');
+    if G.r > 0, ck = expchk(fx,G.C(:,k),G.N(:,k),mu,G.r,-2*(G.LE(k) - g02*fx.cf),fx.cf,g02,ck); end
+end
+chk = ck(1); lphi = ck(2);
 end
 
 function ck = expchk(fx,C,N,mu,r,ld,cf,g02,ck)
@@ -1204,6 +1476,127 @@ psi = accum(lid,psv,nL) + eref/4.*accum(lid,tev,nL);
 dpsi = accum(lid,pdv,nL) + eref/4.*accum(lid,tedv,nL);
 [u1,~,du1] = umap0(1,a,exp(Ls));
 psi = psi + log(u1); dpsi = dpsi + du1./u1;
+end
+
+function pf = firstpan(K,Q,om,a)
+% the first panel [0, e] of the monotone parabola at om (MONOPLAN): its index in the grid, 0 where there is none
+edges = Q.edges; np = numel(edges) - 1; Rf = radius(Q,om,a); pf = 0;
+pp = 2:np; e = edges(pp+1);
+k1 = find(~(e < 1 & e <= Q.zm & e <= K.FPF*Rf),1); if isempty(k1), k1 = numel(pp) + 1; end
+cand = pp(1:k1-1); cand = cand(Q.fslot(cand) > 0);
+if isempty(cand), return, end
+ec = edges(cand+1); [um,gm] = umap0(ec/2,a,om);
+k2 = find(~(Q.lam*um.*gm./(ec/2).*ec/2 <= 8),1);
+if isempty(k2), pf = cand(end); elseif k2 > 1, pf = cand(k2-1); end
+end
+
+function [psi,dpsi] = psib(K,Q,L,sg)
+% PSIDV on the monotone side without a peak (c <= 0) with panels that the arguments share: the values of L are taken by
+% cells of length PSCELL, whose ends decide the first panel (and with c0 the panels that are cut for the curvature of the
+% map), so that a value does not depend on the others of the call, and the arguments with the same panels are the columns
+% of one array.  A cell without a first panel (L far down) goes to PSIDV, which extrapolates there
+n = numel(L); psi = complex(zeros(1,n)); dpsi = psi; a = -sg*Q.c0;
+ce = floor((L - K.LG0)/K.PSCELL); [uc,~,ic] = unique(ce); ic = ic(:).';
+pf = zeros(1,numel(uc));
+for i = 1:numel(uc)
+    Lc = K.LG0 + K.PSCELL*(uc(i) + [0 1]);
+    pf(i) = min(firstpan(K,Q,exp(Lc(1)),a),firstpan(K,Q,exp(Lc(2)),a));
+end
+if a > 0, gr = 1:numel(uc); else, [~,~,gr] = unique(pf); gr = gr(:).'; end
+for g = 1:max(gr)
+    i = find(gr == g,1); ix = find(gr(ic) == g);
+    if pf(i) == 0, [psi(ix),dpsi(ix)] = psidv(Q,L(ix),sg,false); continue, end
+    W = sharedplan(K,Q,pf(i),exp(K.LG0 + K.PSCELL*uc(i)),a,sg);
+    nb = max(1,floor(K.PSMAX/numel(W.Z)));
+    for b = 1:nb:numel(ix)
+        jx = ix(b:min(b + nb - 1,end));
+        if a == 0 && ~Q.fixed, [psi(jx),dpsi(jx)] = psib0(K,Q,W,L(jx)); else, [psi(jx),dpsi(jx)] = psib1(K,Q,W,L(jx),a); end
+    end
+end
+end
+
+function W = sharedplan(K,Q,pf,om,a,sg)
+% the panels of a cell and their data, node after node: the first panel [0, e], then the grid's, cut where the curvature of
+% u(z) at the cell's smallest om asks.  The coefficients of P (and of s N) in u, i sigma taken in, all conjugated where
+% sigma < 0: the integrand there is the conjugate
+NG = K.NG; edges = Q.edges; np = numel(edges) - 1; ps = pf+1:np; r = Q.r;
+lo = edges(ps); hi = edges(ps+1); m = ones(1,numel(ps));
+if a > 0
+    hh = (hi - lo)/2;
+    for i = 1:numel(ps)
+        while Q.lam*a*a/sqrt(a*a + 4*om*(lo(i) + hh(i)/m(i))^2)^3*(hh(i)/m(i))^2 > K.RESMAX && m(i) < 1024, m(i) = 2*m(i); end
+    end
+end
+src = zeros(1,numel(ps));
+if any(m > 1)
+    k = repelem(1:numel(ps),m); q = (1:numel(k)) - cumsum([0 m(1:end-1)])*(k == (1:numel(ps)).') - 1;
+    w = (hi - lo)./m; l0 = lo(k); lo = l0 + q.*w(k); hi = l0 + (q + 1).*w(k); ps = ps(k); src = 2*(m(k) > 1);
+end
+lo = [0 lo]; hi = [edges(pf+1) hi];
+[Z,E,C,N] = gatherp(K,Q,[1 src],[Q.fslot(pf) ps],lo,hi);
+im = 1i.^(0:r); if sg < 0, E = conj(E); C = conj(C); N = conj(N); end
+W = struct('Z',Z(:),'lo',lo,'hi',hi,'mid',(lo + hi)/2,'hh',(hi - lo)/2,'w',reshape(K.GW.*(hi - lo)/2,[],1),'E',E(:),'C',(C.').*im,'N',[]);
+if Q.fixed, W.N = (N.').*im(2:r+1); end
+W.sub = hi <= 1; W.c0 = sum(W.w(1:NG*nnz(W.sub))./W.Z(1:NG*nnz(W.sub)));
+end
+
+function Kf = panelk(K,aa,big)
+% exp(i a x_g) on each panel, Filon's factor where big: NG x panels x arguments, as a matrix of the nodes by the arguments
+NG = K.NG; H = NG/2; aa = aa(:).';
+if any(big(:))
+    b = big(:).'; Kf = complex(zeros(NG,numel(aa))); Kf(:,b) = filonK(K,aa(b));
+    t = K.GX(H+1:NG)*aa(~b); c = cos(t); s = sin(t); Kf(:,~b) = complex([c(H:-1:1,:); c],[-s(H:-1:1,:); s]);
+else
+    t = K.GX(H+1:NG)*aa; c = cos(t); s = sin(t); Kf = complex([c(H:-1:1,:); c],[-s(H:-1:1,:); s]);
+end
+Kf = reshape(Kf,NG*size(big,1),[]);
+end
+
+function V = rootbranch(iP)
+% P^{-1/2} down the columns, the branch continued from 1 at the top
+V = sqrt(iP); X = real(V(2:end,:).*conj(V(1:end-1,:)));
+j = find(any(X < 0,1)); if ~isempty(j), V(2:end,j) = V(2:end,j).*cumprod(1 - 2*(X(:,j) < 0),1); end
+end
+
+function [psi,dpsi] = psib0(K,Q,W,L)
+% c0 = 0 and no fixed start: u = z/sqrt(om), the integrand E P(u)^{-1/2} exp(-i lam u)
+NG = K.NG; r = Q.r; lam = Q.lam; n = numel(L); np = numel(W.lo);
+si = exp(-L/2); U = W.Z*si; Pd = 0; Pv = W.C(:,r+1);
+for m = r:-1:1, Pd = Pd.*U + Pv; Pv = Pv.*U + W.C(:,m); end
+iP = 1./Pv;
+aa = -lam*W.hh.'*si; big = abs(aa) >= K.AF; big(1,:) = false;
+T = rootbranch(iP).*(W.E.*W.w).*panelk(K,aa,big);
+D = T.*U.*(Pd.*iP + 2i*lam)/4;
+if r == 0, D = T.*U.*(2i*lam/4); end
+f = cisx(-lam*W.mid.'*si);
+psi = sum(f.*reshape(sum(reshape(T,NG,np,n),1),np,n),1) - W.c0 - L/2;
+dpsi = sum(f.*reshape(sum(reshape(D,NG,np,n),1),np,n),1) - 0.5;
+end
+
+function [psi,dpsi] = psib1(K,Q,W,L,a)
+% with c0 (a = -sigma c0 > 0) or a fixed start (the factor exp(g0^2 s N/P)): the phase of the integrand at each panel's
+% midpoint is taken into the factor, as in PANSUM
+NG = K.NG; r = Q.r; lam = Q.lam; n = numel(L); np = numel(W.lo); om = exp(L);
+[um,gm] = umap0(W.mid.',a,om); [U,Gw,DU,DG] = umap0(W.Z,a,om);
+Pd = 0; Pv = W.C(:,r+1);
+for m = r:-1:1, Pd = Pd.*U + Pv; Pv = Pv.*U + W.C(:,m); end
+iP = 1./Pv; V = rootbranch(iP).*W.E; Pd = Pd.*iP; dl = -0.5*Pd;
+th = -lam*um.*gm./W.mid.';
+if Q.fixed && r > 0
+    Nd = 0; Nv = W.N(:,r);
+    for m = r-1:-1:1, Nd = Nd.*U + Nv; Nv = Nv.*U + W.N(:,m); end
+    X = Q.g02*U.*Nv.*iP; dl = dl + Q.g02*(Nv + U.*Nd).*iP - X.*Pd; V = V.*exp(X);
+    h1 = NG/2:NG:NG*np; h2 = h1 + 1;
+    dph = unalias(V(h1,:),V(h2,:),imag(X(h1,:)),imag(X(h2,:)))./(W.Z(h2) - W.Z(h1)); dph(~isfinite(dph)) = 0;
+    th = th + dph;
+end
+aa = th.*W.hh.'; big = abs(aa) >= K.AF; big(1,:) = false;
+ip = repelem(1:np,NG).';
+V = V.*W.w.*panelk(K,aa,big).*cisx(-lam*U - th(ip,:).*(W.Z - W.mid(ip).'));
+j = 1:NG*nnz(W.sub); wz = (W.w(j)./W.Z(j)).';
+psi = sum(V.*Gw,1) - sum(wz.'.*Gw(j,:),1);
+dpsi = sum(V.*(Gw.*(dl - 1i*lam).*DU + DG),1) - sum(wz.'.*DG(j,:),1);
+[u1,~,du1] = umap0(1,a,om); psi = psi + log(u1); dpsi = dpsi + du1./u1;
 end
 
 function P = monoplan(K,Q,L,a,sg)
@@ -1963,7 +2356,7 @@ function T = newtab(K,sg,turn,lb)
 % both sides; yr the turning side's rules in y for S (SRULE2), by bucket of kappa and length
 T = struct('sg',sg,'built',false(1,K.NB),'map',zeros(1,K.NMAP),'lo',zeros(1,0),'w',zeros(1,0),'off',zeros(1,0),'mt',zeros(1,0), ...
     'V',complex(zeros(0,1)),'Dv',complex(zeros(0,1)),'nev',0,'unres',0,'ltop',K.LTOP0,'asy',complex(zeros(0,1)),'turn',turn, ...
-    'VA',complex(zeros(0,1)),'DA',complex(zeros(0,1)),'VB',complex(zeros(0,1)),'lb',lb,'yr',[]);
+    'VA',complex(zeros(0,1)),'DA',complex(zeros(0,1)),'VB',complex(zeros(0,1)),'lb',lb,'yr',[],'P',[]);
 if turn, T.yr = containers.Map('KeyType','char','ValueType','any'); end
 end
 
@@ -1992,6 +2385,7 @@ function T = buildbases(Q,T,bs,S)
 if isempty(bs), return, end
 if nargin < 4, S = []; end
 K = kc();
+if isempty(S) && Q.fast && ~T.turn && Q.cpk == 0 && isempty(Q.pkok), T = buildfast(K,Q,T,bs); return, end
 ttd = K.TTOLD; if T.turn, ttd = K.TTOL; end
 % (the turning side: B, which only the density uses, to TTOLD like dPsi/dL; it is lam u* A, and where A is the small
 % remainder of cancelling oscillatory parts, 1e-13 at lam u* = 3000, its rounding is lifted above TTOL)
@@ -2079,6 +2473,45 @@ for j = 1:nbs
 end
 end
 
+function T = buildfast(K,Q,T,bs)
+% BUILDBASES on the monotone side without a peak, the values by PSIB: a leaf takes 9, 17, 33 and 65 Chebyshev points in turn
+% (nested), and is halved where the last coefficients, which each doubling squares as those of an analytic function, say
+% that 65 will not do (a = rho^{-(n-1)}: a^{64/(n-1)} above 100 TTOL)
+x = (K.CC65x + 1)/2; nb = numel(bs);
+CM = {K.CC9,K.CC17,K.CC33,K.CC65}; UM = {K.UM9,K.UM17,K.UM33,K.UM65}; new = {1:8:65, 5:8:61, 3:4:63, 2:2:64}; nn = [9 17 33 65];
+pd = [1:nb; reshape(K.BASES(bs),1,[]); reshape(K.BASES(bs+1) - K.BASES(bs),1,[]); zeros(2,nb)];     % base, lo, width, depth, level
+V = complex(zeros(65,nb)); D = V; dn = zeros(5,0); dc = cell(2,0);
+while ~isempty(pd)
+    m = size(pd,2); pd(5,:) = pd(5,:) + 1; Lc = cell(1,m);
+    for i = 1:m, Lc{i} = pd(2,i) + pd(3,i)*x(new{pd(5,i)}).'; end
+    Lv = [Lc{:}]; [p,d] = psib(K,Q,Lv,T.sg); T.nev = T.nev + numel(Lv);
+    o = 0; keep = false(1,m); half = zeros(4,0);
+    for i = 1:m
+        l = pd(5,i); k = new{l}; q = o + (1:numel(k)); o = o + numel(k); V(k,i) = p(q); D(k,i) = d(q);
+        sel = 1:64/(nn(l) - 1):65; cv = CM{l}*V(sel,i); cd = CM{l}*D(sel,i);
+        a = max(abs(cv(end-2:end)),[],'includenan'); b = max(abs(cd(end-2:end)),[],'includenan');
+        nw = round(pd(3,i)/K.WF); cut = pd(4,i) < K.DMAX && nw >= 2;
+        fin = a <= K.TTOL && b <= K.TTOLD;
+        if ~fin && l < 4 && ~(cut && l >= 2 && max(a,b*(K.TTOL/K.TTOLD))^(64/(nn(l) - 1)) > 100*K.TTOL)
+            keep(i) = true;
+        elseif ~fin && cut
+            h = floor(nw/2)*K.WF; half = [half, [pd(1,i) pd(1,i); pd(2,i) pd(2,i)+h; h pd(3,i)-h; pd(4,i)+1 pd(4,i)+1]]; %#ok<AGROW>
+        else
+            if ~fin, T.unres = max([T.unres a b],[],'includenan'); end
+            dn(:,end+1) = pd(:,i); dc(:,end+1) = {cv; cd}; %#ok<AGROW>
+        end
+    end
+    h = size(half,2); pd = [pd(:,keep), [half; zeros(1,h)]]; V = [V(:,keep), complex(zeros(65,h))]; D = [D(:,keep), complex(zeros(65,h))];
+end
+[~,o] = sortrows(dn(1:2,:).'); A = cell(numel(o),2); lf = numel(T.lo); of = numel(T.V);
+for i = 1:numel(o)
+    q = o(i); U = UM{dn(5,q)}; A{i,1} = U*dc{1,q}; A{i,2} = U*dc{2,q}; lo = dn(2,q); w = dn(3,q);
+    T.off(lf+i) = of; of = of + size(U,1); T.mt(lf+i) = size(U,1); T.lo(lf+i) = lo; T.w(lf+i) = w;
+    T.map(round((lo - K.LG0)/K.WF)+1:round((lo + w - K.LG0)/K.WF)) = lf + i;
+end
+T.V = vertcat(T.V,A{:,1}); T.Dv = vertcat(T.Dv,A{:,2}); T.built(bs) = true;
+end
+
 function d = chebder(c)
 % the Chebyshev coefficients of the derivative (on [-1, 1])
 n = numel(c); d = complex(zeros(n,1));
@@ -2097,6 +2530,72 @@ b1 = min(max(sum(K.BASES <= La),1),K.NB); b2 = min(max(sum(K.BASES <= min(Lb,T.l
 bs = b1:b2; bs = bs(~T.built(bs));
 T = buildbases(Q,T,bs);
 if Lb >= T.ltop && isempty(T.asy) && T.ltop < K.LTOP, T = fitasy(Q,T); end
+if Q.fast && ~T.turn && (isempty(T.P) || T.P.n ~= numel(T.lo)), T = polytab(K,T); end
+end
+
+function T = polytab(K,T)
+% the table for YTAB: on each of its intervals the coefficients in s of the quintic of INTERP6 (V, D: intervals x 6), and
+% for a cell of the map sc and lo, with s and the interval from (L - lo) sc, and of, the interval of its leaf's start; the
+% cells above ltop, where YTAB takes the asymptotic fit, have the polynomial zero
+persistent M
+if isempty(M), M = inv((-2:3)'.^(0:5)); M = M.'; end
+nl = numel(T.lo); N = sum(T.mt); V = complex(zeros(N + 1,6)); D = V; o = 0; of = zeros(1,nl);
+for i = 1:nl
+    m = T.mt(i); k = min(max(1:m,3),m - 3); j = T.off(i) + k(:) + (-2:3); of(i) = o;
+    V(o+(1:m),:) = T.V(j)*M; D(o+(1:m),:) = T.Dv(j)*M;
+    for q = [1 2 m-2 m-1 m], V(o+q,:) = tshift(V(o+q,:),q - k(q)); D(o+q,:) = tshift(D(o+q,:),q - k(q)); end
+    o = o + m;
+end
+b = T.map > 0; lf = T.map(b); n = K.NMAP + 1; at = ~isempty(T.asy);
+P = struct('n',nl,'V',V,'D',D,'sc',zeros(n,1),'lo',zeros(n,1),'of',(N + 1)*ones(n,1),'La',Inf,'at',at);
+P.sc(b) = (T.mt(lf) - 1)./T.w(lf); P.lo(b) = T.lo(lf); P.of(b) = of(lf) + 1;
+if at
+    c = round((T.ltop - K.LG0)/K.WF); P.sc(c+1:n) = 0; P.of(c+1:n) = N + 1;
+    g = find(~b(1:c),1,'last'); if isempty(g), g = 0; end
+    P.La = K.LG0 + g*K.WF;                           % (the table without a gap from here to ltop)
+end
+T.P = P;
+end
+
+function c = tshift(c,d)
+% the coefficients in s of the polynomial c(s + d)
+if d == 0, return, end
+for k = 1:5, for j = 5:-1:k, c(j) = c(j) + d*c(j+1); end, end
+end
+
+function [v,ok] = ytab(K,T,lq,s,der,Y)
+% Im(e^{-i s pi/4} J)/pi^{3/2}, J the integral of YRAW with G = Psi or dPsi/dL, for the values lq (a row), from the
+% polynomials of POLYTAB: one sum over the rule's nodes with Euler's transformation in the weights; the nodes with L >=
+% ltop, where G is a polynomial in y (and -L/2), from the moments of the rule.  ok false where there is no asymptotic fit
+% or the rule leaves the table below
+n = numel(lq); v = zeros(1,n); P = T.P; ok = ~isempty(P) && P.at && min(lq) - Y.ylog(end) > P.La + 1e-9;
+if ~ok, return, end
+if der, C = P.D; else, C = P.V; end
+C1 = C(:,1); C2 = C(:,2); C3 = C(:,3); C4 = C(:,4); C5 = C(:,5); C6 = C(:,6); ki = s*Y.ki; m = zeros(1,n);
+for b0 = 1:K.NYV:n
+    b = b0:min(b0 + K.NYV - 1,n);
+    L = lq(b) - Y.ylog; m(b) = sum(L >= T.ltop,1); c = min(floor((L - K.LG0)*(1/K.WF)) + 1,K.NMAP + 1);
+    x = (L - reshape(P.lo(c),size(c))).*reshape(P.sc(c),size(c)); k = floor(x); x = x - k; o = reshape(P.of(c),size(c)) + k;
+    if isscalar(b), G = ((((C6(o).*x + C5(o)).*x + C4(o)).*x + C3(o)).*x + C2(o)).*x + C1(o);
+    else, G = C6(o); G = G.*x + C5(o); G = G.*x + C4(o); G = G.*x + C3(o); G = G.*x + C2(o); G = G.*x + C1(o);
+    end
+    v(b) = sum(Y.kr.*imag(G) + ki.*real(G),1);
+end
+m = m + 1; x = exp((T.ltop - lq)/2); xp = ones(1,n);
+for j = 0:K.NASY-1
+    a = T.asy(j+1); if der, a = -j/2*a; end
+    v = v + xp.*(imag(a)*Y.mr(m,j+1).' + s*real(a)*Y.mi(m,j+1).'); xp = xp.*x;
+end
+if der, v = v - s/2*Y.mi(m,1).'; else, v = v - s/2*(lq.*Y.mi(m,1).' - Y.li(m).'); end
+% (the first panel [0, eps]: YFIRST)
+x = Y.eps*x; j = K.NASY-1; de = -j/2*T.asy(j+1); ps = T.asy(j+1);
+for j = K.NASY-2:-1:0, de = de.*x - j/2*T.asy(j+1); ps = ps.*x + T.asy(j+1); end
+if der, a = Y.eps*(-0.5 + de/2); else, a = Y.eps*(ps - (lq/2 - log(Y.eps)) - 1 + de); end
+Le = lq - 2*log(Y.eps); j = Le < T.ltop;             % (its end below the fit: from the table, as YRAWV)
+if any(j)
+    d = lookup(K,T,Le(j),true); if der, a(j) = Y.eps*(d/2 - 0.25); else, a(j) = Y.eps*(lookup(K,T,Le(j),false) - 0.5 + d); end
+end
+v = v + imag((1 - 1i*s)*a)*(sqrt(2)/pi^1.5);
 end
 
 function T = fitasy(Q,T)
@@ -2229,6 +2728,15 @@ for p = 1:np
 end
 y = vertcat(cy{:});
 Y = struct('ylog',2*log(y),'yc',cos(y.*y),'ys',sin(y.*y),'yw',vertcat(cw{:}),'yend',yend,'neul',neul,'eps',ye(1),'edges',ye);
+% (for YTAB: the weights with those of Euler's transformation, each partial sum at the last neul + 1 panel ends counting
+% binomial(neul, j)/2^neul, times 2 e^{i y^2} e^{-i pi/4}/pi^{3/2}: kr multiplies Im G and s ki Re G)
+b = 1; for j = 1:neul, b = conv(b,[0.5 0.5]); end
+e = ones(1,np); e(np-neul+1:np) = fliplr(cumsum(b(end:-1:2)));
+nn = diff([0 yend]); w = Y.yw.*repelem(e(:),nn(:))*(sqrt(2)/pi^1.5);
+Y.kr = w.*(Y.yc + Y.ys); Y.ki = w.*(Y.ys - Y.yc);
+% (their moments: the sums over the first nodes against y^j, j < NASY, and log y^2)
+K = kc(); yp = y.^(0:K.NASY-1); z1 = zeros(1,K.NASY);
+Y.mr = [z1; cumsum(Y.kr.*yp)]; Y.mi = [z1; cumsum(Y.ki.*yp)]; Y.li = [0; cumsum(Y.ki.*Y.ylog)];
 end
 
 function Y = yrule(Q)
@@ -2593,7 +3101,9 @@ K = kc();
 T = ensure(Q,T,lo,hi);
 Q = settab(Q,T);
 switch mode
-    case 0, J = yraw(K,T,lq,sg,der,false,Y,Inf);
+    case 0
+        if Q.fast, [v,ok] = ytab(K,T,lq,sg,der,Y); if ok, return, end, end
+        J = yraw(K,T,lq,sg,der,false,Y,Inf);
     case 1
         yb = exp((lq - T.lb)/2);
         [yz1,T] = apanok1(K,Q,T,lq,mu,Y,yb,hi); Q = settab(Q,T);      % (near x*, A dies out: by panels in y as well)
@@ -2817,6 +3327,22 @@ function [v,Q] = pvals(Q,x,which)
 % (the guard), the calls one at a time
 K = kc();
 v = zeros(size(x)); n = numel(x);
+if Q.fast && n > 1 && ~(isscalar(Q.c) && Q.c > K.CP2MAX)
+    % (the points on the side where the parabola does not turn: their tables, then all of them by YTAB)
+    Q0 = Q; done = false(size(x));
+    for sg = [1 -1]
+        if sg*Q.c0 > 0, continue, end
+        k = find(isfinite(x) & abs(x) >= K.QG/2 & (x <= 0) == (sg == 1)); if isempty(k), continue, end
+        [T,Q] = tabof(Q,sg); Y = yrule(Q); lq = reshape(2*log(abs(x(k))/2),1,[]);
+        T = ensure(Q,T,min(lq) - Y.ylog(end) - 1e-9,max(lq) - 2*log(Y.eps)); Q = settab(Q,T);
+        [y,ok] = ytab(K,T,lq,sg,which == 2,Y);
+        if ok && ~unresolved(Q,-sg), done(k) = true; if which == 1, v(k) = 0.5 - y; else, v(k) = -2./reshape(x(k),1,[]).*y; end, end
+    end
+    if unresolved(Q,-1) || unresolved(Q,1), done(:) = false; if nosecond(Q), Q = Q0; end, end
+    if which == 2 && Q.c0 > 0 && Q.r == 1, done(abs(x + 2*sqrt(Q.lam*Q.c0)) <= 1e-12*abs(x)) = false; end
+    if all(done(:)), return, end
+    if any(done(:)), k = find(~done); [w,Q] = pvals(Q,x(k),which); v(k) = w; return, end
+end
 if n < 4
     for k = 1:n
         if which == 1, [v(k),Q] = pcdf(Q,x(k)); else, [v(k),Q] = ppdf(Q,x(k)); end
@@ -2902,6 +3428,9 @@ for it = 1:200
     if F < 0, lo = x; else, hi = x; end
     [f,Q] = ppdf(Q,x);
     if f > 0, xn = x - F/f; else, xn = NaN; end
+    % (a step below the tolerance is taken before the bracket is asked: rounding can put it just outside, and a bisection
+    % would lead away from the root; not where the density is infinite, at x* = -2 (lam c0)^{1/2}, where every step is zero)
+    if isfinite(f) && abs(xn - x) < tol*max(1,abs(x)), x = xn; return, end
     if ~(isfinite(xn) && lo < xn && xn < hi), xn = (lo + hi)/2; end
     if abs(xn - x) < tol*max(1,abs(x)) || hi - lo < tol*max(1,abs(x)), x = xn; return, end
     x = xn;
@@ -2978,15 +3507,16 @@ S = struct('Q',Q,'rho',rho,'eta',eta,'R',{{prule(K,Q,1,eta),prule(K,Q,-1,eta)}},
 end
 
 function R = prule(K,Q,sg,eta)
-% the Poisson rule of side sg for the line Im om = eta: the leaves of the real table (a leaf of 33 points in two panels),
+% the Poisson rule of side sg for the line Im om = eta: the leaves of the real table (a leaf of 33 points in two panels,
+% of 65 in four),
 % at most 0.5 wide on [log eta - 4, log eta + 2], 2 elsewhere, 4 below log eta - 6, from log eta - 36 to 60; on the
 % turning side the chirp's phase at most SPHMAX a panel on [log w_c, L_b), and below w_c = min(eta/2, lam ct/30, e^{L_b}/2)
 % its part by the DE rule in v = 1/|w| (from v_0 = 1/w_c); w the nodes sg e^L, a the weights times e^L Psi(w)/pi, pid the
 % panel of each node; wk, ck the chirp part's nodes and weights times A/v^2/pi (prule of DFPar.jl)
 T = tabof(Q,sg); turn = T.turn;
 lc = Q.lam*sg*Q.c0; le = log(eta); Lmin = le - 36; Lmax = 60;
-big = T.mt > 200;
-E = [T.lo, T.lo + T.w, T.lo(big) + T.w(big)/2];
+big = T.mt > 200; bi4 = T.mt > 400;
+E = [T.lo, T.lo + T.w, T.lo(big) + T.w(big)/2, T.lo(bi4) + T.w(bi4)/4, T.lo(bi4) + 3*T.w(bi4)/4];
 if turn, wc = min([0.5*eta, lc/30, 0.5*exp(T.lb)]); lwc = log(wc); else, wc = 0; lwc = -Inf; end
 if turn && isfinite(T.lb), E(end+1) = T.lb; end
 if turn, E(end+1) = lwc; end

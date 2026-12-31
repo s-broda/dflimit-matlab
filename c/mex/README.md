@@ -108,7 +108,7 @@ rules of `dfl_det_path_region` (`ltratio('det', ...)` with `opts.rule`: `'auto'`
 start from the moments from jets (after Bao and Kan) and take F and f from one pass of the general engine's paths where the
 rule gives a Newton step's point to it; `ltratio('switch', 'mom_start', 0)` and `ltratio('switch', 'dist2', 0)` restore
 the computation of before.  The MEX file itself takes numeric arguments only (see the header of
-`ltratio_mex.c`): `'single'`, `'double'`, `'contour'`, `'dist'`, `'icdf'`, `'mom'`, `'tstar'`, `'adfmax'`, `'region'`, `'lincdf'`, `'envelope'`, `'threads'`, `'shortcuts'`, `'switch'`, `'rule'`, `'brittle'`
+`ltratio_mex.c`): `'single'`, `'double'`, `'contour'`, `'dist'`, `'icdf'`, `'mom'`, `'tstar'`, `'adfmax'`, `'region'`, `'lincdf'`, `'envelope'`, `'threads'`, `'shortcuts'`, `'each'`, `'switch'`, `'rule'`, `'brittle'`
 (`'dist'` and `'icdf'` take the method 0 automatic, 1 single, 2 double, 3 contour, and an optional last argument verified; `[F, err, status, nodes, level] =
 ltratio_mex('contour', kind, x, model, c, c0, g0, verified, rule, n1, hfac)` returns the error estimate, the status, the number of outer nodes and
 the level of the inner rules at each point; `ltratio_mex('rule', ...)` gives the rules of one evaluation of the three

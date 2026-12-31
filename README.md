@@ -95,9 +95,20 @@ tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an interc
 `ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf` and `dfdet_local_power` of `matlab/` hand their calls, after
 their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATLAB'`; `par_test` runs in 17 s instead
 of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
-(the largest difference is in a law whose values come from the old engines).
+(the largest difference is in a law whose values come from the old engines). `ltratio_switch('fast', false)` takes the
+MATLAB programs back to the transform one node at a time, for comparison (`matlab/fast_test.m`). The three laws without a
+parameter (no deterministic terms, an intercept, a linear trend; c = c0 = 0, a zero start, a constant variance) come from
+fixed polynomials (`matlab/dfdet_classic.m`), and with the MEX file calls with 100 arguments or 40 quantiles or more take
+polynomials fitted to the formula's own values as well. `opts.shortcuts = false` switches both off for one call,
+`ltratio_switch('shortcuts', false)` for the session, with and without the MEX file (`ltratio('shortcuts', 0)` of its
+folder is the same setting); every value then comes from the formula.
 
-The tests: `matlab/par_test.m` (741 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (288 cases,
+`dfdet_cdf_each` and `dfdet_icdf_each` of `matlab/` compute the distribution function and the quantiles for many laws in
+one call: the argument, the design, c and the options `c0`, `g0`, `gls` and `vol` are each one value for all laws or a
+list with an element for each law (a power curve; the p-values of many series, each with its own variance path). With the
+MEX file all laws go to the C engine in one call, which spreads them over its threads.
+
+The tests: `matlab/par_test.m` (869 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (288 cases,
 12,249 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
 set that none of them contains in `matlab/validation/held/`.
 
@@ -498,7 +509,8 @@ the line integral against stored values of the Julia engine (`matlab/validation/
 DFLimit.jl in `matlab/validation/kan_ref.txt` (a copy of `c/test/kan_ref.txt`); `ext_test` checks the extensions of the
 limit against `matlab/validation/ext_ref.txt` (a copy of `c/test/ext_ref.txt`), the regimes by two sweeps and the
 variance profile against `matlab/validation/step_ref.txt` (a copy of `c/test/step_ref.txt`) and, where it finds the MEX
-file, against the C engine (1071 checks in about five minutes); `start_test` checks the starts and the weighted first
+file, against the C engine (1071 checks in about five minutes); `fast_test` compares the fast route of the formula along parabolas
+with the route before it and checks `dfdet_cdf_each` and `dfdet_icdf_each`; `start_test` checks the starts and the weighted first
 observation against `matlab/validation/start_ref.txt` (a copy of `c/test/start_ref.txt`; `start_test(false, 40)` takes
 every fortieth law of it). Start
 MATLAB in a folder other than `matlab/`. With the folder of the MEX file ahead of `matlab/` on the path the same
