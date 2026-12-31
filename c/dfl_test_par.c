@@ -582,8 +582,8 @@ static void interface_checks(void)   /* (not "interface": a macro of the Windows
  * name, test/parabola.jl): the table's indicator measures the smoothness of Psi and was zero in Raymond Kan's laws of
  * 19 December 2026 while F was off by order one; with a fixed start each node compares the exponent from its stored
  * coefficients with the linear system's (par_chk) and looks at the transform's modulus (par_lphi).  With the numerator from
- * the one circle again (par_test_set(0, ...)) the guard trips with a warning that names the reason, and the old engine's
- * value is returned; with the node checks switched off as well (the engine before 19 December 2026), verified = 1 returns
+ * the one circle again (par_test_set(0, ...)) the guard trips with a warning that names the reason, and NaN
+ * is returned (until 31 December 2026 the old engine's value); with the node checks switched off as well (the engine before 19 December 2026), verified = 1 returns
  * NaN and a warning with both values instead of the formula's wrong value ---- */
 static void node_checks(void)
 {
@@ -614,10 +614,10 @@ static void node_checks(void)
     {
         dfl_det_opts o1; dfl_det_defaults(&o1); o1.start = DFL_START_FIXED; o1.gamma0 = 1.0; double x2 = -2.0, v; det_warn_clear();
         if (dfl_det_dist(2, &T0, 1, &x2, -5.0, &o1, &v, err, sizeof err)) fail("node checks, thresholds -1: %s", err);
-        else if (!has(dfl_det_warning(), "the formula along parabolas does not reproduce the fixed start's exponent at its nodes and has a transform of modulus above one here, and values are taken from the classical engine"))
+        else if (!has(dfl_det_warning(), "the formula along parabolas does not reproduce the fixed start's exponent at its nodes and has a transform of modulus above one here; NaN is returned"))
             fail("node checks, thresholds -1: the warning %s", dfl_det_warning() ? dfl_det_warning() : "(none)");
     }
-    /* (b) the one circle of before: the guard trips, the old engine's value (the inversion on paths) */
+    /* (b) the one circle of before: the guard trips, and no value is returned */
     par_test_set(0, NAN, NAN); dfl_det_empty_caches();
     if (par_law_build(&A3, 2.99, &a, &Q, err, sizeof err)) fail("node checks, one circle: %s", err);
     else {
@@ -629,13 +629,13 @@ static void node_checks(void)
     if (dfl_det_dist(2, &A3, 1, &x1, 2.99, &o, &F, err, sizeof err)) fail("node checks, one circle: %s", err);
     else {
         const char *w = dfl_det_warning(); int ne = par_cache_neng(&A3, 2.99, &a);
-        if (!has(w, REASON) || !(fabs(F - Fr) < 1e-6) || ne != 1) fail("node checks, one circle: F(-2.455) = %.12f, %d handed on, %s", F, ne, w ? w : "no warning");
-        else printf("  the guard trips: F(-2.455) = %.12f from the old engine (%.3g from the reference), the warning: %s\n", F, F - Fr, w);
+        if (!has(w, REASON) || !isnan(F) || ne != 1) fail("node checks, one circle: F(-2.455) = %.12f, %d handed on, %s", F, ne, w ? w : "no warning");
+        else printf("  the guard trips, the warning: %s\n", w);
     }
     /* the node checks switched off as well (the engine before 19 December 2026): the one circle with the table's check
      * alone.  What that returns depends on the rounding of the machine: at this argument a value off by 3e-9 to order one
-     * without a warning on the Unix machines tried, and on Windows the table's check trips (the old engine's value, with
-     * its warning).  So this is printed and not tested (the call must not fail); verified = 1 where the two evaluations
+     * without a warning on the Unix machines tried, and on Windows the table's check trips (NaN, with its
+     * warning).  So this is printed and not tested (the call must not fail); verified = 1 where the two evaluations
      * differ is tested above with a tolerance that cannot be met */
     par_test_set(0, INFINITY, INFINITY); dfl_det_empty_caches(); det_warn_clear();
     if (dfl_det_dist(2, &A3, 1, &x1, 2.99, &o, &F, err, sizeof err)) fail("node checks off: %s", err);

@@ -136,20 +136,17 @@ static void theswitch(void)
     ok(!dfl_det_dist_each(2, 2, Ds, xs, cs, oo, y, ERR, sizeof ERR) && y[0] == b && y[1] == a, "one law with and without in one call");
     dfl_design_free(&D); dfl_design_free(&T);
 }
-/* laws whose guard hands on a part of their values (a fixed start and c > 1; one side of the law): a long vector from empty caches,
- * and after a value that was handed on, the same bits.  Until 31 December 2026 one value handed on, of whatever argument, sent
- * the later calls of its law to the method (1.4e-12 in F for the first law) */
+/* laws whose guard refuses a part of their values (a large fixed start above the unit root: NaN on one side of the law): a long
+ * vector from empty caches, and after a value that was refused, the same bits.  Until 31 December 2026 one value refused, of
+ * whatever argument, sent the later calls of its law to the method */
 static void handed(void)
 {
-    static const struct { int d; double c, c0, g0, z, lo; } L[4] = {
-        {4, 3.2861705049872398, 13.299029264599085, -29.609855579017719, -6, 5},
-        {2, 2.9650011771358549, 0, -7.9187025833501332, 2, -4},
-        {3, 3.3284726461861283, 0, 12.197686142840801, 2, -4},
-        {1, 3.0408808638807385, -5.764862266369164, -22.76754044915802, 2, -4}};
-    static double x[450], a[450], b[450]; double l = 0.5, F; char e[512], w[700]; int nh = 0;
-    for (int t = 0; t < 4; t++) {
+    static const struct { int d; double c, c0, g0, z, lo; } L[2] = {
+        {0, 0.5, 0, 40, 9, -1}, {2, 3, 2, 20, 9, -1}};
+    static double x[450], a[450], b[450]; double F; char e[512], w[700]; int nh = 0;
+    for (int t = 0; t < 2; t++) {
         dfl_design D; dfl_det_opts o;
-        if (L[t].d < 4 ? dfl_design_trend(L[t].d - 1, &D, e, sizeof e) : dfl_design_perron('A', 1, &l, &D, e, sizeof e)) { ok(0, e); continue; }
+        if (dfl_design_trend(L[t].d - 1, &D, e, sizeof e)) { ok(0, e); continue; }
         dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.c0 = L[t].c0; o.gamma0 = L[t].g0; o.shortcuts = 1;
         for (int i = 0; i < 450; i++) x[i] = L[t].lo + 2.0 * i / 449;
         for (int kind = 1; kind < 3; kind++) {
@@ -163,7 +160,7 @@ static void handed(void)
         }
         dfl_design_free(&D);
     }
-    ok(nh == 8, "handed on: the value asked first was not handed on");
+    ok(nh == 4, "handed on: the value asked first was not refused");
 }
 int main(int argc, char **argv)
 {

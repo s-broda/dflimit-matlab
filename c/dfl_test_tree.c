@@ -171,23 +171,6 @@ int main(int argc, char **argv)
         snprintf(w, sizeof w, "%c%d%s %.3f %.3f, gls %.3f, c %.4f, c0 %.4f, start %d, g0 %.4f, %d regimes", s.kind, s.kind == 'T' ? s.p : s.nl, s.first ? " first" : "", s.lam[0], s.lam[1], s.gls, c, o.c0, st, o.gamma0, B);
         oldnew(w, &D, 40, x, c, &o, 1e-10, 1e-9); dfl_design_free(&D);
     }
-    sec("a fixed start far out keeps the route before, and its guard");
-    {
-        /* (no deterministic terms, gamma0 = 6: F by an independent computation with 400 bits, no engine code.  The formula is off there by
-         * 2e-7 to 1e-5 on every route; the guard hands the values to the old engine, with its warning, and must go on doing so) */
-        static const double c[3] = {-60, -80, -100}, x[3][3] = {{-34.3, -33.3, -32.3}, {-39.5, -38.5, -37.5}, {-44.05, -43.01, -42.0}},
-            R[3][3] = {{0.02677342037011264, 0.51628331345873472, 0.98087593796395487}, {0.021446321643389113, 0.47929186733769198, 0.97573591457374051},
-                       {0.020371433455648488, 0.50361616145937053, 0.97996650774943216}};
-        dfl_det_opts o; dfl_det_defaults(&o); o.start = DFL_START_FIXED; o.gamma0 = 6; double F[3];
-        dfl_design_trend(-1, &D, ERR, sizeof ERR);
-        for (int k = 0; k < 3; k++) {
-            dfl_det_empty_caches(); dfl_det_warning_clear();
-            ok(!dfl_det_dist(2, &D, 3, x[k], c[k], &o, F, ERR, sizeof ERR), "the values");
-            ok(dfl_det_warning() != NULL && dfl_det_par_handed(&D, c[k], &o) == 3, "the guard trips, with its warning");
-            chk(maxdiff(3, F, R[k]), 1e-10, "F, gamma0 = 6, against the independent values");
-        }
-        dfl_design_free(&D); dfl_det_empty_caches();
-    }
     sec("quantiles: F(q) = p whatever the starting point and the tolerance");
     {
         dfl_design T; double l = 0.6, b = 0.35, om[2] = {3, 1}, cr[2] = {-5, -10}, q, F; dfl_vol V = {2, &b, om, cr};

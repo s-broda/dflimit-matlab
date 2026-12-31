@@ -238,8 +238,8 @@ static void paropts(const mxArray *a, dfl_det_opts *o)
     o->phi = v[1];
 }
 /* the warnings of the t-ratio's new functions, one for each message of the engine: dfdet:parabola where the guard handed
- * values to the old engines (a table left unresolved, or with a fixed start the nodes' checks failed; and where those have
- * no value either, or are not asked, NaN), dfdet:verified where verified = 1 found the old engines beyond vtol or without a value (NaN is
+ * values to the old engines (a table left unresolved, or with a fixed start the nodes' checks failed; NaN with a fixed
+ * start or under regimes, and where those engines have no value either), dfdet:verified where verified = 1 found the old engines beyond vtol or without a value (NaN is
  * returned there; the identifiers of DFDET_PAR of the MATLAB programs), ltratio:det otherwise */
 static void par_warnings(void)
 {

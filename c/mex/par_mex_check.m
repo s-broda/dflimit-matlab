@@ -178,12 +178,14 @@ qw = ltratio('icdf', pv, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~,
 ok(strcmp(wid, 'dfdet:verified') && any(nn) && isequal(qw(~nn), qp(~nn)), ['icdf, verified with vtol = 1e-30: NaN with the warning dfdet:verified (' wid ')']);
 msg = ''; try, ltratio('cdf', -2, 'DK', 0, struct('g0', 2.5, 'verified', true)); catch e, msg = e.message; end
 ok(contains(msg, 'no second evaluation'), ['verified where the old engines refuse: ' msg]);
-% the guard: values handed to the old engines with the warning dfdet:parabola (case DK with a fixed start g0 = 6 at c = -60,
-% whose tables stay unresolved, 5e-7 and 9e-7 as in DFLimit.jl, at its 5, 50 and 95% points; case DT at c = -100, g0 = 3,
-% c0 = 5 and case DK at c = 10, c0 = 9 no longer hand on: the ray's Laguerre rule, the peak's root factored out)
+% the guard: with a fixed start NaN with the warning dfdet:parabola where the table stays unresolved (case DK, c = 0.5, g0 = 40);
+% case DK at c = -60, g0 = 6 at three points against values in extended precision, case DT at c = -100, g0 = 3, c0 = 5 and case
+% DK at c = 10, c0 = 9: nothing refused
 ltratio('clear'); lastwarn(''); ws = warning('on', 'dfdet:parabola');   % (a warning turned off does not reach lastwarn)
-[~, info] = ltratio('cdf', [-34.15 -33.32 -32.51], 'DK', -60, struct('g0', 6)); [~, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:parabola') && info.nhanded > 0, sprintf('the guard at DK c = -60, g0 = 6: warning %s, %d values handed on', wid, info.nhanded));
+[Fg, info] = ltratio('cdf', [26 27], 'DK', 0.5, struct('g0', 40)); [msg, wid] = lastwarn; warning(ws);
+ok(strcmp(wid, 'dfdet:parabola') && contains(msg, 'NaN is returned') && info.nhanded == 2 && all(isnan(Fg)), sprintf('the guard at DK c = 0.5, g0 = 40: warning %s, %d values refused', wid, info.nhanded));
+[Fg, info] = ltratio('cdf', [-34.3 -33.3 -32.3], 'DK', -60, struct('g0', 6));
+ok(max(abs(Fg - [0.026773420370113 0.516283313458735 0.980875937963955])) < 1e-10 && info.nhanded == 0, 'DK c = -60, g0 = 6: F, nothing refused');
 ltratio('clear'); [~, info] = ltratio('cdf', [-23.9 -22.7 -21.6], 'DT', -100, struct('c0', 5, 'g0', 3));
 ok(info.nhanded == 0, sprintf('DT c = -100, g0 = 3, c0 = 5: %d values handed on', info.nhanded));
 ltratio('clear'); x6 = [-3 -1 0.5 1 2 3e3];
@@ -283,8 +285,8 @@ if exist('dfdet_par', 'file') == 2 && ltratio_croute('on')
         o = so{1}; o.x0 = -2; w = [dfdet_icdf(0.05, T, 0, o), dfdet_icdf(0.05, P, 0, o)]; ok(isequal(dfdet_icdf_each(0.05, {T, P}, 0, o), w), 'DFDET_ICDF_EACH: a start of the search');
     end
     F = dfdet_cdf_each([-Inf Inf NaN], T); ok(isequaln(F, [0 1 NaN]), 'DFDET_CDF_EACH: the ends and NaN');
-    ltratio('clear'); w = dfdet_cdf([-34.3 -33.3], D, -60, struct('g0', 6)); lastwarn(''); [F, ie] = dfdet_cdf_each({[-34.3 -33.3], -3}, D, [-60 0], struct('g0', [6 0])); [~, wid] = lastwarn;
-    ok(isequal(F{1}, w) && ie.nhanded == 2 && strcmp(wid, 'dfdet:parabola'), sprintf('DFDET_CDF_EACH: the guard''s warning and count (%d)', ie.nhanded));
+    ltratio('clear'); w = dfdet_cdf([26 27], dfdet_trend(-1), 0.5, struct('g0', 40)); lastwarn(''); [F, ie] = dfdet_cdf_each({[26 27], -3}, dfdet_trend(-1), [0.5 0], struct('g0', [40 0])); [~, wid] = lastwarn;
+    ok(isequaln(F{1}, w) && ie.nhanded == 2 && strcmp(wid, 'dfdet:parabola'), sprintf('DFDET_CDF_EACH: the guard''s warning and count (%d)', ie.nhanded));
     F = dfdet_cdf_each(-3.41, T, cs); ltratio_switch('mex', false); G = dfdet_cdf_each(-3.41, T, cs); ltratio_switch('mex', true); ok(max(abs(F - G)) < 1e-11, sprintf('DFDET_CDF_EACH: the C engine against MATLAB: %.3g', max(abs(F - G))));
     clear bp bs
     fprintf('the MATLAB programs: the C engine against their own route (DFDET_PAR) on %d values of the reference file: F %.3g (%s), f %.3g (%s), quantiles %.3g (%s), %d of them beyond 1e-9 passed by the error in F, %d densities below 1e-9 next to zero that differ by 1e-10 to 5e-10 (%.0f s)\n', ...

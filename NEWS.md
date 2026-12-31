@@ -5,13 +5,27 @@
 These entries hold for the C engine, the MEX file and the MATLAB programs alike, which are ports of DFLimit.jl 0.7.0. The
 new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matlab/start_test.m`).
 
+### Fixed starts far from zero (31 December 2026)
+
+- The t-ratio's distribution with a fixed start far from zero (`opts.g0` in MATLAB, `gamma0` in C, with a large |c g0| or a large g0)
+  was inaccurate in 0.6.0 and before, by up to about 1e-2 at and below the unit root and about 0.2 above it (c = c_0 from 2, g0
+  from 10), and is corrected in the C engine, the MEX file and the MATLAB programs.
+- With a fixed start no value is taken from the old engines any more: where a check of the formula fails, the value is NaN, with a
+  warning (`dfdet:parabola` in MATLAB, `dfl_det_warning` in C), as it was under regimes already. This happens above the unit root with
+  a large g0 (from 20 at c = 2 to 4, from 40 at c = 0.5), with c_0 > 0 and an intercept or a trend from |c g0| of about 300, with no
+  deterministic terms, c_0 not zero and g0 from about 45, and in single cases with GLS detrending or regimes (an intercept,
+  c = -40, g0 = 1, c_0 = -1, standard deviations 3 and 1 with the break at 0.1).
+- `dfl_test_farstart` and `farstart_test` are new, with reference values computed apart from the programs
+  (`c/test/farstart_ref.txt`).
+
 ### A faster formula along parabolas in the C engine, many laws in one call, and two shortcuts (31 December 2026)
 
 - The transform behind the t-ratio's distribution function, density and quantiles is computed for many nodes at a time, and
   the regimes of a variance path are merged into blocks. A law with several hundred regimes gains most. The values agree
   with those of before to 2.5e-11 in the distribution function over 1,500 random laws, and a value does not depend on the
-  calls before it. A fixed start with |c gamma_0| above 100 (scaled by the volatility under regimes), and most values on the
-  side c_0 x < 0, are computed as before.
+  calls before it. Most values on the side c_0 x < 0 are computed as before. Regimes always go through the blocks; the closed form
+  of the transform remains with one regime only, above the unit root, for trend functions of degree eight or more or more than
+  twelve of them, and with GLS detrending and a fixed start.
 - `dfl_det_dist_each` and `dfl_det_quantile_each` compute many laws in one call, one thread a law;
   `ltratio_mex('each', what, designs, x, c, opts)` in the MEX file.
 - Two shortcuts, on by default: fixed coefficients for the three laws without a parameter (no deterministic terms, an

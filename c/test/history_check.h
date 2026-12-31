@@ -24,7 +24,7 @@ static int history_check(int *count, FILE *out)
     rc |= dfl_design_perron('C', 1, &lb, &D[3], err, sizeof err) | dfl_design_perron('A', 2, l2, &D[4], err, sizeof err);
     for (int i = 0; i < 30; i++) { om30[i] = 1 + 0.6 * sin(1.7 * i); if (i < 29) br30[i] = (i + 1) / 30.0; }
     dfl_vol V3 = {3, br3, om3, NULL}, V30 = {30, br30, om30, NULL}, V1 = {1, NULL, one, NULL};
-    hist_law L[16]; int nl = 0;
+    hist_law L[20]; int nl = 0;
 #define LAW(nm, d, cc) dfl_det_defaults(&L[nl].o); L[nl].name = nm; L[nl].D = &D[d]; L[nl].c = cc; nl++
     LAW("no terms", 0, 0.0); LAW("intercept", 1, -5.0); LAW("trend", 2, 0.0); LAW("break C", 3, -20.0); LAW("two breaks A", 4, -60.0);
     LAW("trend, c0 = -10", 2, -5.0); L[nl - 1].o.c0 = -10;
@@ -37,6 +37,9 @@ static int history_check(int *count, FILE *out)
     LAW("intercept, 30 regimes", 1, 0.0); L[nl - 1].o.vol = &V30;
     LAW("trend, GLS", 2, -7.0); L[nl - 1].o.gls = -13.5;
     LAW("no terms, c = 2", 0, 2.0);
+    LAW("no terms, fixed start 50", 0, -10.0); L[nl - 1].o.start = DFL_START_FIXED; L[nl - 1].o.gamma0 = 50;       /* (far out: a longer rule in y) */
+    LAW("trend, three regimes, fixed start 15, c0 = -4", 2, -10.0); L[nl - 1].o.vol = &V3; L[nl - 1].o.start = DFL_START_FIXED; L[nl - 1].o.gamma0 = 15; L[nl - 1].o.c0 = -4;
+    LAW("trend, c = 3, c0 = 2, fixed start 20", 2, 3.0); L[nl - 1].o.start = DFL_START_FIXED; L[nl - 1].o.gamma0 = 20; L[nl - 1].o.c0 = 2;     /* (NaN on one side) */
 #undef LAW
     if (rc) { fprintf(out, "history: %s\n", err); return 1; }
     for (int l = 0; l < nl; l++) {

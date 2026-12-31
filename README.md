@@ -85,19 +85,18 @@ below still apply to them; a normal component (`opts.rho ~= 1`) is computed by t
 argument (see "Extensions of the limit" below), and by the old engines only with `opts.method` `'lines'` or
 `'mixture'`, `opts.verified = true`, rho = -1, or c outside the formula's range. `opts.verified = true` adds a second evaluation by the old checked engines and warns
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
-case. And where the table of a law is not resolved (in a sweep of the programs' range only at arguments within
-1e-7 of zero for a fixed start with c0 = 0 and |c g0| of 750 and more), the value is taken from those engines with the warning
-`dfdet:parabola`, which names the case (for a fixed start under variance regimes, or with GLS detrending and an
-intercept, there is no such value, and the result is NaN with the warning). Above c = 12 the functions stop with an error: the transform is not resolved in
+case. And where the table of a law is not resolved, the value is taken from those engines with the warning
+`dfdet:parabola`, which names the case; with a fixed start or under variance regimes it is NaN instead, with the same warning
+(above the unit root with g0 from about 20, and for some laws with c0 not zero and g0 from about 45 or |c g0| from about 300). Above c = 12 the functions stop with an error: the transform is not resolved in
 double precision there. With a fixed start (g0 not zero) they stop above c = 4: beyond, the
-tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an intercept), and the old engines are documented to 3e-6 only and refuse some of the cases; g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
+tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an intercept); g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
 `dfdet_cdf_old`, `dfdet_pdf_old`, `dfdet_icdf_old` in `matlab/`, as `dfl_det_dist_old`, `dfl_det_quantile_old`,
 `dfl_engine_dist_old`, `dfl_engine_icdf_old` and their `_ext_old` forms in C, and as `'cdf_old'`, `'pdf_old'`,
 `'icdf_old'` of `ltratio.m`. With the MEX folder ahead of `matlab/` on the path, `ltratio_cdf`, `ltratio_pdf`,
 `ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf`, `dfdet_icdf` and `dfdet_local_power` of `matlab/` hand their calls, after
 their own checks, to the C engine (`info.engine` is then `'C'`, otherwise `'MATLAB'`; `par_test` runs in 17 s instead
 of 90 s); `ltratio_switch('mex', false)` keeps them in MATLAB. The two routes agree to 7e-11 on the reference file
-(the largest difference is in a law whose values come from the old engines). `ltratio_switch('fast', false)` takes the
+(the largest difference is in a law whose values came from the old engines). `ltratio_switch('fast', false)` takes the
 MATLAB programs back to the transform one node at a time, for comparison (`matlab/fast_test.m`). The three laws without a
 parameter (no deterministic terms, an intercept, a linear trend; c = c0 = 0, a zero start, a constant variance) come from
 fixed polynomials (`matlab/dfdet_classic.m`), and with the MEX file calls with 100 arguments or 40 quantiles or more take
@@ -110,8 +109,8 @@ one call: the argument, the design, c and the options `c0`, `g0`, `gls` and `vol
 list with an element for each law (a power curve; the p-values of many series, each with its own variance path). With the
 MEX file all laws go to the C engine in one call, which spreads them over its threads.
 
-The tests: `matlab/par_test.m` (869 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (288 cases,
-12,249 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
+The tests: `matlab/par_test.m` (869 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (326 cases,
+13,373 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
 set that none of them contains in `matlab/validation/held/`.
 
 ## Two engines
@@ -489,7 +488,7 @@ reference values of the Julia engine in `c/test/`:
 
 ```sh
 cd c
-for t in prim single gen fixed mom dbl app det kan ext step par start; do ./dfl_test_$t test/${t}_ref.txt; done
+for t in prim single gen fixed mom dbl app det kan ext step par start farstart; do ./dfl_test_$t test/${t}_ref.txt; done
 ./dfl_test_batch test/single_ref.txt    # the fixed node layouts against the adaptive rules
 ./dfl_test_vmath
 ./dfl_test_bounds
@@ -501,7 +500,8 @@ Every program ends with a line that counts the checks and the failures (`dfl_tes
 `test/contour_ref.txt`, the reference values of the contour integral; `dfl_test_step` reads `test/tb3ms.txt`, the
 Treasury bill series of the lead paper's illustration, and checks the regimes by two sweeps against the model with a
 functional per regime as well; `dfl_test_start` checks the starts of the three t-ratios with and without regimes, the
-first observation weighted and the point-optimal statistic under a stationary start; `dfl_test_bounds` has its reference values in
+first observation weighted and the point-optimal statistic under a stationary start; `dfl_test_farstart` checks fixed starts near
+zero and far from it against values computed apart from the engines, the cases that return NaN, and the transform under regimes; `dfl_test_bounds` has its reference values in
 the source: the points of the repairs of 0.5.0, where the line integral exceeds the bounds of the engine or, with a
 fixed start, climbed, and those of the upper tail above the unit root of November 23, 2026). The workflow "C engine" (`.github/workflows/c.yml`)
 runs the same tests on Linux, macOS and Windows, on a push that changes `c/`, on a tag `v*` and by hand.
@@ -515,7 +515,8 @@ variance profile against `matlab/validation/step_ref.txt` (a copy of `c/test/ste
 file, against the C engine (1071 checks in about five minutes); `fast_test` compares the fast route of the formula along parabolas
 with the route before it and checks `dfdet_cdf_each` and `dfdet_icdf_each`; `start_test` checks the starts and the weighted first
 observation against `matlab/validation/start_ref.txt` (a copy of `c/test/start_ref.txt`; `start_test(false, 40)` takes
-every fortieth law of it). Start
+every fortieth law of it); `farstart_test` checks fixed starts near zero and far from it against values computed apart from
+the programs (`matlab/validation/farstart_ref.txt`), and the cases that return NaN. Start
 MATLAB in a folder other than `matlab/`. With the folder of the MEX file ahead of `matlab/` on the path the same
 `ltratio_test` runs on the C engine, in about 35 seconds, which is the check of a built MEX file.
 

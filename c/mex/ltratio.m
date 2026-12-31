@@ -4,8 +4,8 @@ function varargout = ltratio(what,varargin)
 %   F = LTRATIO('cdf',x,cas,c,opts)    P[t <= x]     (LTRATIO_CDF of the MATLAB programs)
 %   f = LTRATIO('pdf',x,cas,c,opts)    density       (LTRATIO_PDF)
 %   q = LTRATIO('icdf',p,cas,c,opts)   quantiles     (LTRATIO_ICDF)
-%   [v,info] = LTRATIO('cdf'|'pdf'|'icdf',...)  info.method ('parabola'), info.nhanded (the values the guard handed to
-%                                      the old engines), info.time; for 'icdf' also info.F (the distribution function
+%   [v,info] = LTRATIO('cdf'|'pdf'|'icdf',...)  info.method ('parabola'), info.nhanded (the values the guard refused:
+%                                      from the old engines, or NaN), info.time; for 'icdf' also info.F (the distribution function
 %                                      at q) and info.conv (|F - p| < 1e-6)
 %   F = LTRATIO('cdf_old',x,cas,c,opts), f = LTRATIO('pdf_old',...), q = LTRATIO('icdf_old',...)   the old computation
 %                                      (LTRATIO_CDF_OLD, LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD): the representations of the
@@ -27,8 +27,8 @@ function varargout = ltratio(what,varargin)
 %                                      shortcuts of opts (true, false) says it for one call
 %   LTRATIO('clear')                   empties the caches of the engine (the laws of the formula along parabolas, eight,
 %                                      among them; DFDET_CACHE('clear') of the MATLAB programs)
-%   n = LTRATIO('handed',cas,c,opts)   the values that the cached law of (cas, c, opts) has handed to the old engines so
-%                                      far (the guard, below; -1 where the law is not in the cache)
+%   n = LTRATIO('handed',cas,c,opts)   the values that the cached law of (cas, c, opts) has refused so far (from the old
+%                                      engines, or NaN: the guard, below; -1 where the law is not in the cache)
 %   v = LTRATIO('switch',name[,v])     the switches of the quantile searches: 'mom_start' (the start from the moments
 %                                      from jets of Bao and Kan) and 'dist2' (F and f from one pass of the general
 %                                      engine's paths where the rule gives a Newton step's point to it); 1 (on, the
@@ -95,9 +95,8 @@ function varargout = ltratio(what,varargin)
 %   of the MATLAB programs), with the arguments and options of LTRATIO_CDF, LTRATIO_PDF and LTRATIO_ICDF of the MATLAB
 %   programs: cas a case string (below; its start and detrending are in its code, so opts.start and opts.gls are refused,
 %   and g0 ~= 0 outside cases DK, DU, DT) or a design, c (0) at most 12 (beyond, the transform is not resolved in double
-%   precision: an error; with a fixed start, g0 ~= 0, at most 4: beyond, the table is not resolved for g0 of order one and
-%   the old engines are documented to 3e-6 only there) and at least -550, and opts with the
-%   fields c0 (0), g0 (0), start and gls (a design), vol, verified (false; true: every value a second time by the old
+%   precision: an error; with a fixed start, g0 ~= 0, at most 4: beyond, the table is not resolved for g0 of order one)
+%   and at least -550, and opts with the fields c0 (0), g0 (0), start and gls (a design), vol, verified (false; true: every value a second time by the old
 %   checked engines, the classical engine with verified = 1 for a classical case without vol, the general engine's
 %   checked inversion on paths otherwise: the formula's values where the two agree within vtol, 1e-9, the density
 %   relative to max(1, f); NaN with the warning dfdet:verified where they differ by more or the second evaluation has no
@@ -105,11 +104,11 @@ function varargout = ltratio(what,varargin)
 %   it phi, hfac and rule, the rules of the old inversion on paths, are allowed), vtol, rho (1), and for 'icdf' x0 (-1.5,
 %   the start of a bracket by doubling steps, then Newton's method safeguarded by bisection) and tol (1e-11, |dx| <
 %   tol max(1, |x|)).  The options method and engine were removed (an error names them, unless opts.rho ~= 1); other
-%   options are refused.  Where the method leaves its table of Psi unresolved (a few fixed starts with a large |c g0|,
-%   c0 near c above the unit root without deterministic terms), the value is taken from the old engines by a fixed rule
+%   options are refused.  Where the method leaves its table of Psi unresolved (c0 near c above the unit root without
+%   deterministic terms), the value is taken from the old engines by a fixed rule
 %   (the classical engine for a classical case, the general engine's inversion on paths otherwise), with the warning
-%   dfdet:parabola.  The laws built are cached (eight; LTRATIO('clear') empties the cache); a vector of 16 points or
-%   more is spread over the threads.  Non-finite x: 0 at -Inf, 1 (cdf) or 0 (pdf) at Inf, NaN at NaN.
+%   dfdet:parabola; with a fixed start or under regimes it is NaN, with the same warning.
+%   The laws built are cached (eight; LTRATIO('clear') empties the cache); a vector of 16 points or more is spread over the threads.  Non-finite x: 0 at -Inf, 1 (cdf) or 0 (pdf) at Inf, NaN at NaN.
 %
 %   The old computation ('cdf_old', 'pdf_old', 'icdf_old', and 'mom'), with the arguments of LTRATIO_CDF_OLD,
 %   LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD and LTRATIO_MOM of the MATLAB programs: cas is

@@ -155,7 +155,7 @@ distribution"), with the interface of `ltratio_cdf`, `ltratio_pdf`, `ltratio_icd
 `opts.engine` are an error, c > 12 is refused, a fixed start (g0 not zero) above c = 4 is refused, `opts.verified` is a second evaluation by the old engines (NaN with the warning `dfdet:verified` where the two differ by more than `opts.vtol`), and the
 quantile search starts at `x0 = -1.5` and stops at `tol = 1e-11` (1e-10 before). The old computation is `'cdf_old'`,
 `'pdf_old'`, `'icdf_old'`, and it is what `opts.rho ~= 1` uses; `ltratio('clear')` empties the caches and
-`ltratio('handed', cas, c, opts)` returns how many values a cached law took from the old engines (warning
+`ltratio('handed', cas, c, opts)` returns how many values of a cached law its checks refused, which come from the old engines, or are NaN with a fixed start or under regimes (warning
 `dfdet:parabola`, which names the guard's check that failed: the table left unresolved or, with a fixed start, the
 transform's checks at the nodes). What this file says below about the router, `opts.engine`, the automatic method and one evaluation
 by default now describes the `_old` functions, and its timing tables are those of the old representations (the new
@@ -167,8 +167,8 @@ and the other functions run on the C engine as before. `det_check.m` checks the 
 
 The start and g0 of the point-optimal statistic and of MSB are the last two arguments of `ltratio('det', ...)`: with
 `W = ltratio('design', 'weight', ltratio('design', 'trend', 1))`, `ltratio('det', 'ptenvelope', W, -10, 0.05, [], [], [], [], 2, 0)`
-is the power envelope under a stationary start at c = -10 (start 0 zero, 1 fixed, 2 stationary).  A fixed start under
-volatility regimes, or with GLS detrending and an intercept, has no second method: where the guard's check fails the value
+is the power envelope under a stationary start at c = -10 (start 0 zero, 1 fixed, 2 stationary).  With a fixed
+start, and under volatility regimes, no value is taken from the old engines: where the guard's check fails the value
 is NaN, with the warning `dfdet:parabola`.
 
 ## Downloading a built MEX file
