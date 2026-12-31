@@ -277,6 +277,7 @@ static void selftests(void)
 
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/kan_ref.txt", "r");
     if (!f) { printf("no reference file\n"); return 1; }
     char tag[32], err[512], what[256];

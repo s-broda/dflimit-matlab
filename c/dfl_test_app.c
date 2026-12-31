@@ -12,6 +12,7 @@
 #include <math.h>
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/app_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     char tag[16], err[256]; int n = 0, fails = 0; double w = 0, tt = 0;
     while (fscanf(f, "%15s", tag) == 1) {

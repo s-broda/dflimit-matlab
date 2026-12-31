@@ -10,6 +10,7 @@ cdouble dfl_ncG_S(cdouble Y, cdouble a, cdouble b1, cdouble b2, int libm, double
 static double urand(double lo, double hi) { return lo + (hi - lo) * (rand() / (RAND_MAX + 1.0)); }
 int main(void)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     srand(12345);
     enum { N = 1 << 16 };
     static double x[N], y[N], s[N], c[N];

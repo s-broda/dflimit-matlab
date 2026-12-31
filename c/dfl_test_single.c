@@ -6,6 +6,7 @@
 double dfl_single_value_c0(int kind, double x, int model, double c, bool stat, const dfl_single_opts *o);
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/single_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     dfl_single_opts o; dfl_single_defaults(&o);
     int model, st, n = 0, fails = 0; double c, x, F, fd, wF = 0, wf = 0, tt = 0;

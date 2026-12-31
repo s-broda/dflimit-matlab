@@ -151,6 +151,7 @@ static dfl_vol mkvol(int nreg, const double *b, const double *om, const double *
 static int SKIP_RHO = 0, SKIP_SEAS = 0;
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     clock_t t0 = clock();
     FILE *f = fopen(argc > 1 ? argv[1] : "test/ext_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     for (int i = 2; i < argc; i++) { if (!strcmp(argv[i], "-v")) VERB = 1; if (!strcmp(argv[i], "norho")) SKIP_RHO = 1; if (!strcmp(argv[i], "noseas")) SKIP_SEAS = 1; }

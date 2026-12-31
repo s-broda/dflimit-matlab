@@ -21,6 +21,10 @@ function varargout = ltratio(what,varargin)
 %   [v,err] = LTRATIO(...)              the error estimates of the single inversion of Bao and Kan (coefcdf, coefpdf,
 %                                      coeficdf, coefmom, mom, lincdf, envelope; NaN where the engines computed)
 %   n = LTRATIO('threads'[,n])         the number of threads (sets it with n)
+%   on = LTRATIO('shortcuts'[,on])     1 (the default): fixed coefficients for the three laws without a parameter and
+%                                      polynomials fitted to the values for calls with many arguments; 0: every value by
+%                                      the method.  With on: sets it, and returns the setting before; the field
+%                                      shortcuts of opts (true, false) says it for one call
 %   LTRATIO('clear')                   empties the caches of the engine (the laws of the formula along parabolas, eight,
 %                                      among them; DFDET_CACHE('clear') of the MATLAB programs)
 %   n = LTRATIO('handed',cas,c,opts)   the values that the cached law of (cas, c, opts) has handed to the old engines so
@@ -142,6 +146,13 @@ function varargout = ltratio(what,varargin)
 %      ltratio('lincdf', -0.2639, -3.5, 'DK', 0)            % 0.05: the size of the point-optimal test at cbar = -7
 %      ltratio('envelope', [-5 -10], 'DG')                  % the power envelope of the trend case
 if strcmpi(what,'threads'), varargout{1} = ltratio_mex('threads', varargin{:}); return, end
+if strcmpi(what,'shortcuts'), varargout{1} = ltratio_mex('shortcuts', varargin{:}); return, end
+if ~isempty(varargin) && isstruct(varargin{end}) && isfield(varargin{end},'shortcuts')      % (for this call: the setting before, afterwards)
+    if ~isempty(varargin{end}.shortcuts)
+        sc = ltratio_mex('shortcuts', double(logical(varargin{end}.shortcuts))); back = onCleanup(@() ltratio_mex('shortcuts', sc)); %#ok<NASGU>
+    end
+    varargin{end} = rmfield(varargin{end}, 'shortcuts');
+end
 if strcmpi(what,'switch'), varargout{1} = ltratio_mex('switch', varargin{:}); return, end
 if strcmpi(what,'clear'), ltratio_mex('clear'); return, end
 if strcmpi(what,'handed')                             % the guard's count of a cached law (-1: not in the cache)

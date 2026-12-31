@@ -3,7 +3,7 @@
 # power envelope: dfl_test_app; the general engine and the router: dfl_test_det; the devices of Bao and Kan: dfl_test_kan;
 # the extensions of the limit: dfl_test_ext; the regimes by two sweeps and the variance profile: dfl_test_step; the starts of the three
 # t-ratios with and without regimes, the first observation weighted, the point-optimal statistic under a stationary
-# start: dfl_test_start); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
+# start: dfl_test_start; the fast route against the route before it and the calls of many laws: dfl_test_tree); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
 # and by hand (Actions tab, "Run workflow", or gh workflow run c.yml).  The job musl does the same on Alpine Linux, whose
 # C library is musl and not glibc (CRAN checks the R package there; musl has no indirect functions, see DFL_CLONES in
 # dfl_gen.c).
@@ -28,12 +28,12 @@ jobs:
         run: |
           cd c
           CFLAGS="-std=c11 -O2 -Wall -Wno-unused-function -Wno-logical-op-parentheses"
-          for f in dfl_special dfl_mgf dfl_single dfl_batch dfl_gen dfl_moments dfl_double dfl_gilpelaez dfl_api dfl_threads tables dfl_det_la dfl_det_design dfl_det_mgf dfl_det_path dfl_det_inner dfl_det_api dfl_det_paper2 dfl_det_route dfl_det_line dfl_det_tables dfl_kan dfl_det_kan dfl_det_ext dfl_det_step dfl_par dfl_par_api; do cc $CFLAGS -c $f.c -o $f.o; done
+          for f in dfl_special dfl_mgf dfl_single dfl_batch dfl_gen dfl_moments dfl_double dfl_gilpelaez dfl_api dfl_threads tables dfl_det_la dfl_det_design dfl_det_mgf dfl_det_path dfl_det_inner dfl_det_api dfl_det_paper2 dfl_det_route dfl_det_line dfl_det_tables dfl_kan dfl_det_kan dfl_det_ext dfl_det_step dfl_det_tree dfl_par dfl_par_batch dfl_par_short dfl_par_api; do cc $CFLAGS -c $f.c -o $f.o; done
           c++ -std=c++11 -O2 -c faddeeva/Faddeeva.cc -o Faddeeva.o
           c++ -std=c++11 -O2 -c faddeeva/faddeeva_shim.cpp -o faddeeva_shim.o
           OBJ="dfl_special.o dfl_mgf.o dfl_single.o dfl_batch.o dfl_gen.o dfl_moments.o dfl_double.o dfl_gilpelaez.o dfl_api.o dfl_threads.o tables.o Faddeeva.o faddeeva_shim.o"
-          OBJ="$OBJ dfl_det_la.o dfl_det_design.o dfl_det_mgf.o dfl_det_path.o dfl_det_inner.o dfl_det_api.o dfl_det_paper2.o dfl_det_route.o dfl_det_line.o dfl_det_tables.o dfl_kan.o dfl_det_kan.o dfl_det_ext.o dfl_det_step.o dfl_par.o dfl_par_api.o"
-          for t in prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
+          OBJ="$OBJ dfl_det_la.o dfl_det_design.o dfl_det_mgf.o dfl_det_path.o dfl_det_inner.o dfl_det_api.o dfl_det_paper2.o dfl_det_route.o dfl_det_line.o dfl_det_tables.o dfl_kan.o dfl_det_kan.o dfl_det_ext.o dfl_det_step.o dfl_det_tree.o dfl_par.o dfl_par_batch.o dfl_par_short.o dfl_par_api.o"
+          for t in prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start tree short; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
           ./dfl_test_prim test/prim_ref.txt
           ./dfl_test_single test/single_ref.txt
           ./dfl_test_batch test/single_ref.txt
@@ -50,6 +50,8 @@ jobs:
           ./dfl_test_step test/step_ref.txt
           ./dfl_test_par test/par_ref.txt
           ./dfl_test_start test/start_ref.txt
+          ./dfl_test_tree
+          ./dfl_test_short
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: build and test (Windows)
@@ -57,7 +59,7 @@ jobs:
         shell: cmd
         run: |
           cd c
-          set SRC=dfl_special.c dfl_mgf.c dfl_single.c dfl_batch.c dfl_gen.c dfl_moments.c dfl_double.c dfl_gilpelaez.c dfl_api.c dfl_threads.c tables.c dfl_det_la.c dfl_det_design.c dfl_det_mgf.c dfl_det_path.c dfl_det_inner.c dfl_det_api.c dfl_det_paper2.c dfl_det_route.c dfl_det_line.c dfl_det_tables.c dfl_kan.c dfl_det_kan.c dfl_det_ext.c dfl_det_step.c dfl_par.c dfl_par_api.c faddeeva\Faddeeva.cc faddeeva\faddeeva_shim.cpp
+          set SRC=dfl_special.c dfl_mgf.c dfl_single.c dfl_batch.c dfl_gen.c dfl_moments.c dfl_double.c dfl_gilpelaez.c dfl_api.c dfl_threads.c tables.c dfl_det_la.c dfl_det_design.c dfl_det_mgf.c dfl_det_path.c dfl_det_inner.c dfl_det_api.c dfl_det_paper2.c dfl_det_route.c dfl_det_line.c dfl_det_tables.c dfl_kan.c dfl_det_kan.c dfl_det_ext.c dfl_det_step.c dfl_det_tree.c dfl_par.c dfl_par_batch.c dfl_par_short.c dfl_par_api.c faddeeva\Faddeeva.cc faddeeva\faddeeva_shim.cpp
           cl /nologo /O2 /std:c11 /Fe:dfl_test_prim.exe dfl_test_prim.c %SRC%
           dfl_test_prim.exe test\prim_ref.txt
           cl /nologo /O2 /std:c11 /Fe:dfl_test_single.exe dfl_test_single.c %SRC%
@@ -90,6 +92,10 @@ jobs:
           dfl_test_par.exe test\par_ref.txt
           cl /nologo /O2 /std:c11 /Fe:dfl_test_start.exe dfl_test_start.c %SRC%
           dfl_test_start.exe test\start_ref.txt
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_tree.exe dfl_test_tree.c %SRC%
+          dfl_test_tree.exe
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_short.exe dfl_test_short.c %SRC%
+          dfl_test_short.exe
   musl:
     runs-on: ubuntu-latest
     container: alpine:3
@@ -116,3 +122,5 @@ jobs:
           ./dfl_test_step test/step_ref.txt
           ./dfl_test_par test/par_ref.txt
           ./dfl_test_start test/start_ref.txt
+          ./dfl_test_tree
+          ./dfl_test_short

@@ -7,7 +7,7 @@ function nfail = par_mex_check(ref)
 %   statistic that detrends first, c0 on both sides, volatility paths with a scalar or a vector c, c up to 12): F within
 %   1e-10 of the reference set into [0, 1] (as the C engine sets F since 14 December 2026; DFLimit.jl gives up to
 %   1 + 1.1e-10 in case 252), f within 1e-10 max(1, |f|) (1e-9 inside |x| < 0.1 for a fixed start with |c g0| >= 25, where both programs
-%   return noise of order 1e-8 for a density of 1e-40), quantiles within 1e-9 max(1, |q|); the refusals of the file; the
+%   return noise of order 1e-8 for a density of 1e-40), quantiles within 1e-9 max(1, |q|) or |dq| f(q) <= 1e-10; the refusals of the file; the
 %   guard's count of the values handed to the old engines, law by law (LTRATIO('handed')); then the options (method and
 %   engine removed, rule only with verified, unknown options, c > 12, a fixed start above c = 4, a case string with
 %   opts.start), verified (agreement, NaN with the warning dfdet:verified beyond vtol, the error where the old engines refuse), the
@@ -24,6 +24,7 @@ if nargin < 1 || isempty(ref)
     ref = fullfile(here, 'par_ref.txt');                  % (beside it in the zip of the MEX file, c/test in the repository)
     if exist(ref, 'file') ~= 2, ref = fullfile(here, '..', 'test', 'par_ref.txt'); end
 end
+sc = ltratio_mex('shortcuts', 0); back = onCleanup(@() ltratio_mex('shortcuts', sc));   % (the method: the shortcuts off, as they were at the end)
 t00 = tic; nfail = 0; nchk = 0; worst = [0 0 0];
 function ok(cond, what)
     nchk = nchk + 1;
@@ -47,7 +48,7 @@ for k = 1:numel(L)
 end
 ids = keys(cases); ids = ids(~cellfun(@isempty, values(cases, ids))); [~,o] = sort(cellfun(@str2double, ids)); ids = ids(o);
 ws = warning('off', 'dfdet:parabola');
-nv = 0;
+nv = 0; nqf = 0;
 for k = 1:numel(ids)
     id = ids{k}; [target, c, opts, gap] = refcase(cases(id));
     if isKey(neng, id), ltratio('clear'); end          % (the guard's count from an empty cache, in Julia's order: F, f, quantiles)
@@ -66,6 +67,13 @@ for k = 1:numel(ids)
             case 'Q', d = abs(v - r)./max(1, abs(r)); tol = 1e-9 + 0*d;
         end
         j = find('FfQ' == kind); nv = nv + numel(x);
+        % (an error in a quantile is the error in F divided by the density, so in the far tails, where the density is tiny, rounding
+        % in F alone moves q by more than 1e-9: such a quantile passes if |dq| f(q) is within F's tolerance)
+        if kind == 'Q' && ~all(d <= tol)
+            m = find(~(d <= tol)); dF = abs(v(m) - r(m)).*ltratio('pdf', r(m), target, c, opts); m = m(dF <= 1e-10);
+            for i = reshape(m, 1, []), fprintf('quantile by the error in F: case %s at p = %.17g: difference %.3g in q\n', id, x(i), v(i) - r(i)); end
+            nqf = nqf + numel(m); d(m) = 0;
+        end
         worst(j) = max([worst(j) d(tol == min(tol))]);   % (the largest difference outside the listed exception)
         bad = ~(d <= tol);
         ok(~any(bad), sprintf('case %s %s at x = %s: differences %s', id, kind, mat2str(x(bad),6), mat2str(d(bad),3)));
@@ -85,7 +93,7 @@ for k = 1:numel(refus)
     msg = ''; try, ltratio(fn, str2double(s{4}), target, c, opts); catch e, msg = e.message; end
     ok(~isempty(msg), sprintf('refusal of case %s (%s) not raised', s{3}, strjoin(s(5:end), ' ')));
 end
-fprintf('refusals: %d\n', numel(refus));
+fprintf('refusals: %d; quantiles beyond 1e-9 in q passed by the error in F, |dq| f(q) <= 1e-10: %d\n', numel(refus), nqf);
 % ---- the interface (that of LTRATIO_CDF, LTRATIO_PDF, LTRATIO_ICDF of the MATLAB programs)
 xs = [-3.5 -2.86 -2 -1 0.3]; DU = ltratio('design', 'trend', 0); PC = ltratio('design', 'perron', 'C', 0.5);
 F = ltratio('cdf', xs, 'DU', -5);
@@ -152,12 +160,17 @@ lastwarn('');
 Fv = ltratio('cdf', xs, 'DU', -5, struct('verified', true)); [~, wid] = lastwarn;
 ok(isequal(Fv, F) && isempty(wid), 'verified: the formula''s values, no warning (case DU)');
 lastwarn(''); ws = warning('on', 'dfdet:verified');
-Fw = ltratio('cdf', [xs NaN], PC, -5, struct('verified', true, 'vtol', 1e-30)); [msg, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:verified') && all(isnan(Fw)) && contains(msg, 'NaN is returned at the'), ...
+% (the two evaluations are so close that they may agree to the last bit somewhere: a value is then returned, rightly, and must be the
+% formula's own; at least one of 21 arguments, and of 9 quantiles, must be NaN, and the warning must count the NaN)
+xv = -4:0.2:0; Fp = ltratio('cdf', xv, PC, -5);
+Fw = ltratio('cdf', [xv NaN], PC, -5, struct('verified', true, 'vtol', 1e-30)); [msg, wid] = lastwarn; warning(ws);
+nn = isnan(Fw(1:21)); if sum(nn) == 1, pl = ''; else, pl = 's'; end
+ok(strcmp(wid, 'dfdet:verified') && any(nn) && isnan(Fw(22)) && isequal(Fw(~nn), Fp(~nn)) ...
+    && contains(msg, sprintf('NaN is returned at the %d argument%s', sum(nn), pl)), ...
     ['verified with vtol = 1e-30: NaN with the warning dfdet:verified (' wid ': ' msg ')']);
-lastwarn(''); ws = warning('on', 'dfdet:verified');
-qw = ltratio('icdf', 0.05, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~, wid] = lastwarn; warning(ws);
-ok(strcmp(wid, 'dfdet:verified') && isnan(qw), ['icdf, verified with vtol = 1e-30: NaN with the warning dfdet:verified (' wid ')']);
+lastwarn(''); ws = warning('on', 'dfdet:verified'); pv = 0.05:0.1:0.85; qp = ltratio('icdf', pv, 'DT', -5);
+qw = ltratio('icdf', pv, 'DT', -5, struct('verified', true, 'vtol', 1e-30)); [~, wid] = lastwarn; warning(ws); nn = isnan(qw);
+ok(strcmp(wid, 'dfdet:verified') && any(nn) && isequal(qw(~nn), qp(~nn)), ['icdf, verified with vtol = 1e-30: NaN with the warning dfdet:verified (' wid ')']);
 msg = ''; try, ltratio('cdf', -2, 'DK', 0, struct('g0', 2.5, 'verified', true)); catch e, msg = e.message; end
 ok(contains(msg, 'no second evaluation'), ['verified where the old engines refuse: ' msg]);
 % the guard: values handed to the old engines with the warning dfdet:parabola (case DK with a fixed start g0 = 6 at c = -60,
@@ -205,7 +218,7 @@ if exist('dfdet_par', 'file') == 2 && ltratio_croute('on')
     ok(strcmp(ic.engine, 'C') && isequal(Fc, F), 'LTRATIO_CDF of the MATLAB programs on the C engine (info.engine ''C''), the values of LTRATIO(''cdf'')');
     sw = ltratio_switch('mex', false); [Fm, im] = ltratio_cdf(xs, 'DU', -5); ltratio_switch('mex', sw);
     ok(strcmp(im.engine, 'MATLAB') && max(abs(Fm - F)) < 1e-12, 'LTRATIO_SWITCH(''mex'', false): LTRATIO_CDF in MATLAB (info.engine ''MATLAB'')');
-    dm = [0 0 0]; wm = {'', '', ''}; nm = 0; t1 = tic; ws = warning('off', 'dfdet:parabola');
+    dm = [0 0 0]; wm = {'', '', ''}; nm = 0; nqm = 0; t1 = tic; ws = warning('off', 'dfdet:parabola');
     for k = 1:numel(ids)
         id = ids{k}; s = cases(id); if strncmp(s{3}, 'poly:', 5), continue, end   % (a design token of this file only)
         [fnm, args] = matcase(s);
@@ -222,13 +235,18 @@ if exist('dfdet_par', 'file') == 2 && ltratio_croute('on')
             j = find('FfQ' == kind); nm = nm + numel(x);
             if kind == 'F', d = abs(vc - vm); else, d = abs(vc - vm)./max(1, abs(vm)); d(isinf(vm) & vc == vm) = 0; end
             if max(d) > dm(j), dm(j) = max(d); wm{j} = sprintf('case %s at x = %.6g', id, x(find(d == max(d), 1))); end
+            if kind == 'Q' && ~all(d <= 1e-9)              % (or the error in F, |dq| f(q) <= 1e-10, as above)
+                m = find(~(d <= 1e-9)); fd = fnm.f; dF = abs(vc(m) - vm(m)).*fd(vm(m), args{:}); m = m(dF <= 1e-10);
+                for i = reshape(m, 1, []), fprintf('quantile by the error in F, against MATLAB: case %s at p = %.17g: difference %.3g in q\n', id, x(i), vc(i) - vm(i)); end
+                nqm = nqm + numel(m); d(m) = 0;
+            end
             tl = 1e-10; if kind == 'Q', tl = 1e-9; end    % (the quantiles: both searches stop at |dx| < 1e-11 max(1, |x|))
             ok(all(d <= tl), sprintf('case %s %s: the C engine and the MATLAB route differ by %.3g', id, kind, max(d)));
         end
     end
     warning(ws);
-    fprintf('the MATLAB programs: the C engine against their own route (DFDET_PAR) on %d values of the reference file: F %.3g (%s), f %.3g (%s), quantiles %.3g (%s) (%.0f s)\n', ...
-        nm, dm(1), wm{1}, dm(2), wm{2}, dm(3), wm{3}, toc(t1));
+    fprintf('the MATLAB programs: the C engine against their own route (DFDET_PAR) on %d values of the reference file: F %.3g (%s), f %.3g (%s), quantiles %.3g (%s), %d of them beyond 1e-9 passed by the error in F (%.0f s)\n', ...
+        nm, dm(1), wm{1}, dm(2), wm{2}, dm(3), wm{3}, nqm, toc(t1));
 end
 fprintf('par_mex_check: %d checks, %d failed (%.0f s)\n', nchk, nfail, toc(t00));
 if nfail > 0, error('par_mex_check:fail', 'par_mex_check: %d checks failed', nfail); end

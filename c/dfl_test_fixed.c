@@ -11,6 +11,7 @@
 #include <math.h>
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/fixed_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     dfl_single_opts o; dfl_single_defaults(&o);
     if (getenv("DFL_NLNC")) DFL_NLNC = atoi(getenv("DFL_NLNC"));          /* the l-rule's node count, for checking */

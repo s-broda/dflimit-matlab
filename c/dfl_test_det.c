@@ -743,6 +743,7 @@ static det_prep *prep_of(int id, double cb, char *err)
 
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/det_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     VERB = getenv("DFL_VERBOSE") != NULL;
     static char line[1 << 16]; char err[512], what[256];

@@ -108,7 +108,7 @@ rules of `dfl_det_path_region` (`ltratio('det', ...)` with `opts.rule`: `'auto'`
 start from the moments from jets (after Bao and Kan) and take F and f from one pass of the general engine's paths where the
 rule gives a Newton step's point to it; `ltratio('switch', 'mom_start', 0)` and `ltratio('switch', 'dist2', 0)` restore
 the computation of before.  The MEX file itself takes numeric arguments only (see the header of
-`ltratio_mex.c`): `'single'`, `'double'`, `'contour'`, `'dist'`, `'icdf'`, `'mom'`, `'tstar'`, `'adfmax'`, `'region'`, `'lincdf'`, `'envelope'`, `'threads'`, `'switch'`, `'rule'`, `'brittle'`
+`ltratio_mex.c`): `'single'`, `'double'`, `'contour'`, `'dist'`, `'icdf'`, `'mom'`, `'tstar'`, `'adfmax'`, `'region'`, `'lincdf'`, `'envelope'`, `'threads'`, `'shortcuts'`, `'switch'`, `'rule'`, `'brittle'`
 (`'dist'` and `'icdf'` take the method 0 automatic, 1 single, 2 double, 3 contour, and an optional last argument verified; `[F, err, status, nodes, level] =
 ltratio_mex('contour', kind, x, model, c, c0, g0, verified, rule, n1, hfac)` returns the error estimate, the status, the number of outer nodes and
 the level of the inner rules at each point; `ltratio_mex('rule', ...)` gives the rules of one evaluation of the three
@@ -189,7 +189,7 @@ From the repository root, on macOS (Linux: `c++ -shared`, extension `mexa64`; ad
 ```sh
 mkdir -p build
 for f in dfl_special dfl_mgf dfl_single dfl_moments dfl_double dfl_gilpelaez dfl_api dfl_threads tables \
-         dfl_det_la dfl_det_design dfl_det_mgf dfl_det_path dfl_det_inner dfl_det_api dfl_det_paper2 dfl_det_route dfl_det_line dfl_det_tables dfl_kan dfl_det_kan dfl_det_ext dfl_det_step dfl_par dfl_par_api; do
+         dfl_det_la dfl_det_design dfl_det_mgf dfl_det_path dfl_det_inner dfl_det_api dfl_det_paper2 dfl_det_route dfl_det_line dfl_det_tables dfl_kan dfl_det_kan dfl_det_ext dfl_det_step dfl_det_tree dfl_par dfl_par_batch dfl_par_short dfl_par_api; do
   cc -std=c11 -O2 -c c/$f.c -o build/$f.o; done
 cc -std=c11 -O3 -c c/dfl_gen.c -o build/dfl_gen.o    # -O3: the l-rule of the fixed start is written to be vectorized
 cc -std=c11 -O3 -c c/dfl_batch.c -o build/dfl_batch.o    # (and the sums over the nodes of the fixed layouts)

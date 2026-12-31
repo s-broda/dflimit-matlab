@@ -32,6 +32,9 @@
  *   P = ltratio_mex('envelope', c, model, alpha, gopt)                   the power envelope of Elliott, Rothenberg and Stock
  *                     (1996), model 1 (case DK, also DU) or 4 (case DG), level alpha (default 0.05)
  *   n = ltratio_mex('threads'[, n])                                      the number of threads (sets it with n)
+ *   on = ltratio_mex('shortcuts'[, on])                                 whether the t-ratio's functions take the shortcuts (1, the
+ *                                                                       default) or the method for every value (0); with on, the
+ *                                                                       setting before, and sets it (dfl_set_shortcuts)
  *   v = ltratio_mex('switch', name[, v])                                 the switches of the quantile searches, 'mom_start'
  *                     (the start from the moments from jets, DFL_MOM_START) and 'dist2' (F and f from one pass of the general
  *                     engine's paths, DFL_DIST2): the value (1 on, the default; 0 the computation of before), set with v; and
@@ -48,6 +51,8 @@
  *   lam = ltratio_mex('jumps', br, C, loc, first)                        the breaks at which the design jumps (a row, empty
  *                     if none; dfl_design_jumps: some regressor's values on the two sides differ by more than 1e-6 of its range)
  *   v = ltratio_mex('det', what, br, C, loc, first, ..., opts)          the general engine (dfl_det_*; see det_op below)
+ *   v = ltratio_mex('each', what, designs, x, c, opts)                   many laws in one call, one thread a law (dfl_det_dist_each,
+ *                     dfl_det_quantile_each; see each_op below)
  *   ltratio_mex('clear')                                                 empties the caches of the engine (dfl_det_empty_caches)
  *   v = ltratio_mex('route', what, engine, spec, ...)                    the router over the two engines (dfl_engine_*)
  *   [v, err] = ltratio_mex('route', what, ...)                          with the error estimates of the single inversion of Bao
@@ -251,6 +256,63 @@ static void par_warnings(void)
         if (!e) break;
         w = e + 1;
     }
+}
+/* v = ltratio_mex('each', what, designs, x, c, opts): element i of v the value of the law i at x(i), i = 1..N, N the number of
+ * elements of x and v of its shape; what 'cdf', 'pdf', or 'icdf' (x the probabilities).  designs a cell array of one design
+ * for all laws or of N, each the cell {br, C, loc, first}; c one value or N; opts (left out or empty: the defaults) a cell
+ * array of one option vector for all or of N, each as for 'det' (c0, start, g0, gls, rho and the volatility path are read;
+ * rho must be 1 and verified 0).  Several arguments of one law: an element each (its tables are computed once).  The warnings
+ * as those of 'det', 'cdf' */
+static const mxArray *cellat(const mxArray *a, int i, int n, const char *name)
+{
+    int m = mxIsCell(a) ? (int) mxGetNumberOfElements(a) : 0;
+    if (m != 1 && m != n) mexErrMsgIdAndTxt("ltratio:args", "each: %s must be a cell array of one element or of one for each law", name);
+    const mxArray *e = mxGetCell(a, m == 1 ? 0 : i);
+    if (e == NULL) mexErrMsgIdAndTxt("ltratio:args", "each: an element of %s is empty", name);
+    return e;
+}
+static void each_law(const mxArray *designs, const mxArray *opts, int i, int n, dfl_design *D, dfl_det_opts *o, dfl_vol *V)
+{
+    const mxArray *d = cellat(designs, i, n, "designs"), *a[4];
+    if (!mxIsCell(d) || mxGetNumberOfElements(d) != 4) mexErrMsgIdAndTxt("ltratio:args", "each: a design must be the cell {br, C, loc, first}");
+    for (int k = 0; k < 4; k++) { a[k] = mxGetCell(d, k); if (a[k] == NULL) mexErrMsgIdAndTxt("ltratio:args", "each: a design must be the cell {br, C, loc, first}"); }
+    design_in(a, D);
+    dfl_det_defaults(o);
+    if (opts == NULL) return;
+    const mxArray *v = cellat(opts, i, n, "opts"); double b[10]; optvec(v, b, 10);
+    if (!isnan(b[0])) o->c0 = b[0]; if (!isnan(b[1])) o->start = (int) b[1]; if (!isnan(b[2])) o->gamma0 = b[2]; o->gls = b[3]; if (!isnan(b[4])) o->verified = b[4] != 0;
+    int m = (int) mxGetNumberOfElements(v) - 10; const double *p = mxGetPr(v) + 10;
+    if (m > 0 && !isnan(p[0])) o->rho = p[0];
+    if (m > 1 && !isnan(p[1]) && p[1] > 0) {         /* (the path stays where it is in the option vector) */
+        int nreg = (int) p[1], rest = m - 2 - (2 * nreg - 1);
+        if (nreg != p[1] || !(rest == 0 || rest == nreg)) mexErrMsgIdAndTxt("ltratio:args", "the volatility path in the options: [nreg breaks(nreg - 1) omega(nreg) c(nreg)] after rho");
+        V->nreg = nreg; V->breaks = p + 2; V->omega = p + 1 + nreg; V->c = rest ? p + 1 + 2 * nreg : NULL;
+        o->vol = V;
+    }
+}
+static void each_op(mxArray *plhs[], int nrhs, const mxArray *prhs[])
+{
+    char what[16], err[1100]; int n, nc = 0, rc = 1;
+    need(nrhs, 4, "ltratio_mex('each', what, designs, x, c, opts)");
+    if (!mxIsChar(prhs[1])) mexErrMsgIdAndTxt("ltratio:args", "what must be a string");
+    mxGetString(prhs[1], what, sizeof what);
+    int kind = !strcmp(what, "cdf") ? 2 : !strcmp(what, "pdf") ? 1 : !strcmp(what, "icdf") ? 0 : -1;
+    if (kind < 0) mexErrMsgIdAndTxt("ltratio:args", "each: what must be cdf, pdf or icdf");
+    const mxArray *xa = vecarg(prhs[3], "x", &n), *ca = nrhs > 4 ? vecarg(prhs[4], "c", &nc) : NULL, *oa = nrhs > 5 && mxGetNumberOfElements(prhs[5]) > 0 ? prhs[5] : NULL;
+    if (nc > 1 && nc != n) mexErrMsgIdAndTxt("ltratio:args", "each: c must have one element or one for each law");
+    /* (the arguments are checked, which may end the call, before anything is allocated) */
+    for (int i = 0; i < n; i++) { dfl_design D; dfl_det_opts o; dfl_vol V; each_law(prhs[2], oa, i, n, &D, &o, &V); }
+    plhs[0] = like(xa);
+    if (n == 0) return;
+    dfl_design *D = malloc(n * sizeof *D); const dfl_design **Dp = malloc(n * sizeof *Dp); dfl_det_opts *o = malloc(n * sizeof *o); dfl_vol *V = malloc(n * sizeof *V); double *c = malloc(n * sizeof *c);
+    snprintf(err, sizeof err, "out of memory");
+    if (D && Dp && o && V && c) {
+        for (int i = 0; i < n; i++) { each_law(prhs[2], oa, i, n, &D[i], &o[i], &V[i]); Dp[i] = &D[i]; c[i] = nc == 0 ? 0.0 : mxGetPr(ca)[nc == 1 ? 0 : i]; }
+        rc = kind ? dfl_det_dist_each(kind, n, Dp, mxGetPr(xa), c, o, mxGetPr(plhs[0]), err, sizeof err) : dfl_det_quantile_each(n, Dp, mxGetPr(xa), c, o, mxGetPr(plhs[0]), err, sizeof err);
+    }
+    free(D); free(Dp); free(o); free(V); free(c);
+    if (rc) mexErrMsgIdAndTxt("ltratio:engine", "%s", err);
+    par_warnings();
 }
 /* v = ltratio_mex('det', what, br, C, loc, first, a1, a2, ..., opts): the general engine (dfl_det_*); what and its arguments
  *   'cdf' 'pdf' x c opts vp | 'icdf' p c x0 tol opts vp (the formula along parabolas; x0, tol NaN: -1.5, 1e-11; vp =
@@ -531,6 +593,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         else mexErrMsgIdAndTxt("ltratio:args", "the rules are 'paths', 'contour' and 'conditional'");
         return;
     }
+    if (strcmp(op, "shortcuts") == 0) {
+        plhs[0] = mxCreateDoubleScalar(dfl_shortcuts());
+        if (nrhs > 1) dfl_set_shortcuts(intarg(prhs[1], "on") != 0);
+        return;
+    }
     if (strcmp(op, "threads") == 0) {
         if (nrhs > 1) dfl_set_nworkers(intarg(prhs[1], "n"));
         plhs[0] = mxCreateDoubleScalar(dfl_nworkers()); return;
@@ -677,6 +744,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         return;
     }
     if (strcmp(op, "det") == 0) { det_op(nlhs, plhs, nrhs, prhs); return; }
+    if (strcmp(op, "each") == 0) { each_op(plhs, nrhs, prhs); return; }
     if (strcmp(op, "route") == 0) { route_op(nlhs, plhs, nrhs, prhs); return; }
     mexErrMsgIdAndTxt("ltratio:args", "unknown operation %s", op);
 }

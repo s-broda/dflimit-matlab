@@ -6,6 +6,7 @@
 #include <string.h>
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/dbl_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     /* verified = 1: the stored values at the tolerances of the present behaviour; and the one-evaluation default (o1) against
      * them at the tolerance it meets (5e-7 in F, 1e-5 absolute or 1e-6 relative in f), except in the regimes named by

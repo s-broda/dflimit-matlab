@@ -5,6 +5,23 @@
 These entries hold for the C engine, the MEX file and the MATLAB programs alike, which are ports of DFLimit.jl 0.7.0. The
 new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matlab/start_test.m`).
 
+### A faster formula along parabolas in the C engine, many laws in one call, and two shortcuts (31 December 2026)
+
+- The transform behind the t-ratio's distribution function, density and quantiles is computed for many nodes at a time, and
+  the regimes of a variance path are merged into blocks. A law with several hundred regimes gains most. The values agree
+  with those of before to 2.5e-11 in the distribution function over 1,500 random laws, and a value does not depend on the
+  calls before it. A fixed start with |c gamma_0| above 100 (scaled by the volatility under regimes), and most values on the
+  side c_0 x < 0, are computed as before.
+- `dfl_det_dist_each` and `dfl_det_quantile_each` compute many laws in one call, one thread a law;
+  `ltratio_mex('each', what, designs, x, c, opts)` in the MEX file.
+- Two shortcuts, on by default: fixed coefficients for the three laws without a parameter (no deterministic terms, an
+  intercept, a linear trend, at c = c_0 = 0), and, in calls with 100 arguments or 40 quantiles or more, polynomials fitted to the
+  formula's own values. The distribution function agrees with the formula within 2e-12, the density within 2e-11. To
+  switch them off: `dfl_set_shortcuts(0)` or the field `shortcuts` of `dfl_det_opts` in C; `ltratio('shortcuts', 0)` or
+  `opts.shortcuts = false` in the MEX file's functions.
+- `dfl_test_tree` and `dfl_test_short` are new; the other test programs run with the shortcuts off. A quantile of
+  `dfl_test_par` and `par_mex_check` also passes if its error times the density is at most 1e-10.
+
 ### GLS detrending with a stationary start (27 December 2026)
 
 - `opts.gls = cbar` together with `opts.start = 'stationary'` (c < 0): the limit of the DF-GLS t-ratio when the initial

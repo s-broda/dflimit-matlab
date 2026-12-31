@@ -181,6 +181,7 @@ static void examples(void)
 }
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     const char *path = "test/start_ref.txt";
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "-v")) VERB = 1; else path = argv[i];
     FILE *f = fopen(path, "r"); if (!f) { printf("cannot open %s\n", path); return 1; }

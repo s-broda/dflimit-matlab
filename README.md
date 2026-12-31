@@ -479,6 +479,8 @@ for t in prim single gen fixed mom dbl app det kan ext step par start; do ./dfl_
 ./dfl_test_batch test/single_ref.txt    # the fixed node layouts against the adaptive rules
 ./dfl_test_vmath
 ./dfl_test_bounds
+./dfl_test_tree                        # the fast route against the route before it, and many laws in one call
+./dfl_test_short                       # the shortcuts against the method, and their switch (the other programs run with them off)
 ```
 
 Every program ends with a line that counts the checks and the failures (`dfl_test_fixed` also reads

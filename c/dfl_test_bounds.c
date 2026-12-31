@@ -84,6 +84,7 @@ static void agree(const char *lbl, double e, double tol)
 
 int main(void)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     double t0 = dfl_wtime();
     /* 1. large x above the unit root (the former crash) */
     val("DT c = 7 x = 751 F", 2, 3, 7, 0, 0, false, 0, 751, 0.990823749760809, 1e-12, 0, 0);

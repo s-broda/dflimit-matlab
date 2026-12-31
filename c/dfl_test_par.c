@@ -7,7 +7,7 @@
  * the guard's count, the point x*, a vector of points over the threads against the scalar calls, the cache of laws (and of
  * shifted laws), the rule of a normal component, the parabola region on the formula, and the guard's checks at the nodes
  * with a fixed start (node_checks: with the one circle of before restored by par_test_set the guard trips).
- * Agreement required (laws whose values the guard hands to the old engines: 1e-8, quantiles 1e-6): F within 1e-10, the density within 1e-10 max(1, |f|), the quantiles within 1e-9; Psi is reported
+ * Agreement required (laws whose values the guard hands to the old engines: 1e-8, quantiles 1e-6): F within 1e-10, the density within 1e-10 max(1, |f|), the quantiles within 1e-9, or |dq| f(q) <= 1e-10; Psi is reported
  * (an intermediate check) and required within 1e-8 max(1, |Psi|).
  *   ./dfl_test_par [ref file (default test/par_ref.txt)] [workers (default: the machine's)] [shift ref file (default:
  *   shift_ref.txt beside the ref file; "-" none)] */
@@ -161,7 +161,7 @@ static int eval(rcase *C, char kind, int n, const double *x, double *out, char *
 
 static int dcmpx(const void *a, const void *b) { double x = *(const double *) a, y = *(const double *) b; return x < y ? -1 : x > y; }
 /* ---- the comparisons with Julia ---- */
-static double MAXD[3]; static char MAXW[3][160]; static double MAXS[3]; static char MAXSW[3][160]; static int NSV = 0; static int NNOISE = 0; static double MAXNOISE = 0; static int NBEY = 0; static double MAXBEY = 0; static int NFAR = 0; static double MAXFAR = 0;
+static double MAXD[3]; static char MAXW[3][160]; static double MAXS[3]; static char MAXSW[3][160]; static int NSV = 0; static int NNOISE = 0; static double MAXNOISE = 0; static int NBEY = 0; static double MAXBEY = 0; static int NFAR = 0; static double MAXFAR = 0; static int NQF = 0;
 static void reference(void)
 {
     char err[2048];
@@ -205,6 +205,13 @@ static void reference(void)
                  * tolerances of the old engines' tests, 1e-8 and 1e-6 for the quantiles, as the laws of the guard are) */
                 int farstart = !C->kcase && C->start == 1 && fabs(C->c * C->gamma0) >= 750;
                 if (farstart) { NFAR++; if (d > MAXFAR) MAXFAR = d; tol = kind == 'Q' ? 1e-6 : 1e-8; }
+                /* (an error in a quantile is the error in F divided by the density, so in the far tails, where the density is tiny,
+                 * rounding in F alone moves q by more than 1e-9: such a quantile passes if |dq| f(q) is within F's tolerance) */
+                if (kind == 'Q' && !(d <= tol)) {
+                    double fq = NAN, dF; if (eval(C, 'f', 1, &v[i], &fq, err, sizeof err)) fq = NAN;
+                    dF = fabs(out[i] - v[i]) * fq;
+                    if (dF <= 1e-10) { NQF++; printf("  quantile by the error in F: case %d (%s, c = %g) at p = %.17g: difference %.3g in q, %.3g in F\n", C->id, C->name, C->c, x[i], out[i] - v[i], dF); d = 0; }
+                }
                 nvals++;
                 if (C->rho != 1) {                   /* (a normal component, shift_ref.txt: reported apart) */
                     NSV++;
@@ -215,6 +222,7 @@ static void reference(void)
         }
     }
     printf("reference values: %d compared, %d beyond the tolerance; %d densities in the gap of fixed starts with |c gamma0| >= 25 (noise of 1e-8 in both engines), largest difference %.3g\n", nvals, nbad, NNOISE, MAXNOISE);
+    printf("  %d quantiles beyond 1e-9 in q passed by the error in F, |dq| f(q) <= 1e-10\n", NQF);
     printf("  %d values of laws beyond the users' limit (X lines: F and f within 1e-9), largest difference %.3g\n", NBEY, MAXBEY);
     printf("  %d values of fixed starts with |c gamma0| >= 750 (F and f within 1e-8), largest difference %.3g\n", NFAR, MAXFAR);
     printf("  largest difference of F: %.3g (%s)\n  of f (relative to max(1, f)): %.3g (%s)\n  of the quantiles (relative to max(1, |q|)): %.3g (%s)\n", MAXD[0], MAXW[0], MAXD[1], MAXW[1], MAXD[2], MAXW[2]);
@@ -370,20 +378,36 @@ static void interface_checks(void)   /* (not "interface": a macro of the Windows
      * difference and the count (until 19 December 2026 the formula's values with the warning); a NaN argument stays NaN and is
      * not counted; a quantile whose check fails is NaN */
     {
-        double xn[4] = {-3.0, -2.0, NAN, -1.0}, Fn[4], qn;
-        dfl_det_defaults(&o); o.verified = 1; o.vtol = 1e-30; det_warn_clear();
-        if (dfl_det_dist(2, &T0, 4, xn, -5, &o, Fn, err, sizeof err)) fail("verified, vtol = 1e-30: %s", err);
+        /* (the two evaluations are so close that they may agree to the last bit somewhere: a value is then returned, rightly, and must
+         * be the old engine's; with 21 arguments, and 9 quantiles, all of them agreeing is out of the question) */
+        double xn[22], Fn[22], Fo[22]; int nn = 0, bad = 0; char want[120]; dfl_spec DU5 = {NULL, 2, 0, 0.0, NAN}, DT5 = {NULL, 3, 0, 0.0, NAN};
+        for (int i = 0; i < 21; i++) xn[i] = -4.0 + 0.2 * i;
+        xn[21] = NAN;
+        dfl_det_defaults(&o); o.verified = 1; o.vtol = 1e-30;
+        if (dfl_engine_dist_old(2, 21, xn, &DU5, -5, 0, DFL_ENGINE_CLASSICAL, 0, 1, Fo, err, sizeof err)) fail("the old engine, intercept: %s", err);
+        det_warn_clear();
+        if (dfl_det_dist(2, &T0, 22, xn, -5, &o, Fn, err, sizeof err)) fail("verified, vtol = 1e-30: %s", err);
         else {
             const char *w = dfl_det_warning();
-            if (!(isnan(Fn[0]) && isnan(Fn[1]) && isnan(Fn[2]) && isnan(Fn[3]))) fail("verified, vtol = 1e-30: not NaN: %g %g %g %g", Fn[0], Fn[1], Fn[2], Fn[3]);
-            else if (!has(w, "verified = 1: the formula along parabolas and the classical engine (case DU, verified = 1) differ by") || !has(w, "NaN is returned at the 3 arguments where they differ by more"))
+            for (int i = 0; i < 21; i++) { if (isnan(Fn[i])) nn++; else if (Fn[i] != Fo[i]) { bad++; fail("verified, vtol = 1e-30: %.17g at x = %g, the old engine %.17g", Fn[i], xn[i], Fo[i]); } }
+            snprintf(want, sizeof want, "NaN is returned at the %d argument%s where they differ by more", nn, nn == 1 ? "" : "s");
+            if (nn == 0 || !isnan(Fn[21])) fail("verified, vtol = 1e-30: %d NaN of 21, %g at NaN", nn, Fn[21]);
+            else if (!has(w, "verified = 1: the formula along parabolas and the classical engine (case DU, verified = 1) differ by") || !has(w, want))
                 fail("verified, vtol = 1e-30: the warning %s", w ? w : "(none)");
-            else printf("  verified = 1 with vtol = 1e-30 (intercept, c = -5): NaN at the 3 finite arguments and at NaN, the warning: %s\n", w);
+            else if (!bad) printf("  verified = 1 with vtol = 1e-30 (intercept, c = -5): NaN at %d of 21 finite arguments, the old engine's value at the others, NaN at NaN, the warning: %s\n", nn, w);
         }
+        double pn[9], qn[9]; nn = bad = 0; for (int i = 0; i < 9; i++) pn[i] = 0.05 + 0.1 * i;
         det_warn_clear();
-        if (dfl_det_quantile(&T1, 1, &p5, -5, NAN, NAN, &o, &qn, err, sizeof err)) fail("verified quantile, vtol = 1e-30: %s", err);
-        else if (!isnan(qn) || !has(dfl_det_warning(), "NaN is returned")) fail("verified quantile, vtol = 1e-30: %g, %s", qn, dfl_det_warning() ? dfl_det_warning() : "no warning");
-        else printf("  verified quantile with vtol = 1e-30 (linear trend, c = -5): NaN with the warning\n");
+        if (dfl_det_quantile(&T1, 9, pn, -5, NAN, NAN, &o, qn, err, sizeof err)) fail("verified quantile, vtol = 1e-30: %s", err);
+        else {
+            int warned = has(dfl_det_warning(), "NaN is returned");
+            for (int i = 0; i < 9; i++) {
+                double Fq; if (isnan(qn[i])) { nn++; continue; }
+                if (dfl_engine_dist_old(2, 1, &qn[i], &DT5, -5, 0, DFL_ENGINE_CLASSICAL, 0, 1, &Fq, err, sizeof err) || Fq != pn[i]) { bad++; fail("verified quantile, vtol = 1e-30: %.17g at p = %g without agreement", qn[i], pn[i]); }
+            }
+            if (nn == 0 || !warned) fail("verified quantile, vtol = 1e-30: %d NaN of 9, %s", nn, warned ? "warned" : "no warning");
+            else if (!bad) printf("  verified quantiles with vtol = 1e-30 (linear trend, c = -5): NaN with the warning at %d of 9, agreement to the last bit at the others\n", nn);
+        }
     }
     dfl_spec DK25 = {NULL, 1, 0, 2.5, NAN};
     if (!dfl_engine_dist(2, 1, &x2, &DK25, 0, 0, 0, 0, 1, out, err, sizeof err) || !has(err, "no second evaluation")) fail("verified DK g0 = 2.5 not refused: %s", err);
@@ -633,6 +657,7 @@ int main(int argc, char **argv)
 #ifndef _WIN32
     alarm(3600);                                     /* (a hang ends the test after an hour) */
 #endif
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     if (argc > 2) dfl_set_nworkers(atoi(argv[2]));
     printf("dfl_test_par: %d workers\n", dfl_nworkers());
     if (read_ref(path)) return 2;

@@ -31,6 +31,8 @@ MEX_IMPORT size_t mxGetN_800(const mxArray *pa);
 MEX_IMPORT bool mxIsDouble_800(const mxArray *pa);
 MEX_IMPORT bool mxIsComplex_800(const mxArray *pa);
 MEX_IMPORT bool mxIsChar_800(const mxArray *pa);
+MEX_IMPORT bool mxIsCell_800(const mxArray *pa);
+MEX_IMPORT mxArray *mxGetCell_800(const mxArray *pa, mwSize i);
 MEX_IMPORT int mxGetString_800(const mxArray *pa, char *buf, mwSize buflen);
 MEX_IMPORT char *mxArrayToString_800(const mxArray *pa);
 MEX_IMPORT void mxFree_800(void *ptr);
@@ -50,6 +52,8 @@ MEX_IMPORT void mexLock_800(void);
 #define mxIsDouble mxIsDouble_800
 #define mxIsComplex mxIsComplex_800
 #define mxIsChar mxIsChar_800
+#define mxIsCell mxIsCell_800
+#define mxGetCell mxGetCell_800
 #define mxGetString mxGetString_800
 #define mxArrayToString mxArrayToString_800
 #define mxFree mxFree_800

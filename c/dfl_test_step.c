@@ -348,6 +348,7 @@ static void profile_checks(void)
 /* ---------------------------------------------------------------------------------------------------------------- */
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     double w0 = now(); clock_t t0 = clock();
     const char *ref = argc > 1 ? argv[1] : "test/step_ref.txt";
     FILE *f = fopen(ref, "r"); if (!f) { printf("no reference file\n"); return 1; }

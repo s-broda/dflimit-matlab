@@ -5,6 +5,7 @@
 #include <math.h>
 int main(int argc, char **argv)
 {
+    dfl_set_shortcuts(0);                            /* (this program checks the method: dfl_test_short.c has the shortcuts) */
     FILE *f = fopen(argc > 1 ? argv[1] : "test/mom_ref.txt", "r"); if (!f) { printf("no reference file\n"); return 1; }
     int model, st, n = 0, fails = 0; double c, c0, g0, mr[4], m[4], e[4], worst = 0, tt = 0; char err[256];
     while (fscanf(f, "%d %lf %lf %lf %d %lf %lf %lf %lf", &model, &c, &c0, &g0, &st, &mr[0], &mr[1], &mr[2], &mr[3]) == 9) {
