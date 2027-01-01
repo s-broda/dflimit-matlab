@@ -32,7 +32,7 @@ new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matla
   c_0: at c = 4 from about 13 for no deterministic terms, an intercept and a trend, 14 to 23 for a trend with a break; at c = 3 from about
   15 to 17 for no terms and an intercept; at c = 2.5 from about 20 for no terms and 25 for an intercept, at c = 2 from 24 for no terms.
   Also above the unit root, by the older check, on part or all of the line, from g0 of about 80 on (no terms, c_0 = 5, c = 0.25: 60), and
-  for x below zero with c_0 far above c in single laws from 13 (an intercept, c = 1.6, c_0 = 10.56; 16 of 3,000 random laws with c from
+  for x below zero with c_0 far above c in single laws from 9 (a trend, c = 1.6, c_0 = 10.56; an intercept from 12; 16 of 3,000 random laws with c from
   -3 to 2.4, c_0 from -9 to 13 and g0 from 3 to 40). At and below it: with no terms from |c g0| of about 800, and for c above -5 from g0
   of about 100, with c_0 = c close to the unit root from 30; with an intercept from |c g0| of about 800, for c_0 = c at c = -3 from
   g0 = 150; with a trend from |c g0| of about 1,500. Under regimes g0 counts in units of the first regime's standard deviation. With GLS

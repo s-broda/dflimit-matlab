@@ -62,7 +62,7 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   regimes it is NaN instead, with the same warning (above the unit root from
 %   g0 = 13 at c = 4, 15 at c = 3 and 24 at c = 2 on, later with more trend
 %   functions, and from g0 of about 60 to 100 at smaller c, with c0 far above c
-%   in single laws from 13; at and below it from |c g0| of about 800 or g0 of
+%   in single laws from 9; at and below it from |c g0| of about 800 or g0 of
 %   about 100, with no deterministic terms and c0 = c near zero from g0 = 30).
 %   The three laws without a parameter (no deterministic terms, an intercept,
 %   a linear trend; c = c0 = 0, a zero start, a constant variance) come from

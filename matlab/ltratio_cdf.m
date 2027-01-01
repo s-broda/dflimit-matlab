@@ -54,7 +54,7 @@ function [F,info] = ltratio_cdf(x,cas,c,opts)
 %   start or under regimes it is NaN instead, with the same warning (above the
 %   unit root from g0 = 13 at c = 4, 15 at c = 3 and 24 at c = 2 on, and from
 %   g0 of about 60 to 100 at smaller c, with c0 far above c in single laws from
-%   13; at and below it from |c g0| of about 800 or g0 of about 100, in case DK
+%   9; at and below it from |c g0| of about 800 or g0 of about 100, in case DK
 %   with c0 = c near zero from g0 = 30).
 %   Non-finite x: 0 at -Inf, 1 at Inf, NaN at NaN.  F is returned in [0, 1]
 %   (far in the tails the rounding left values up to about 1e-10 outside, which

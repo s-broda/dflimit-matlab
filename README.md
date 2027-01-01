@@ -88,7 +88,7 @@ argument (see "Extensions of the limit" below), and by the old engines only with
 case. And where the table of a law is not resolved, the value is taken from those engines with the warning
 `dfdet:parabola`, which names the case; with a fixed start or under variance regimes it is NaN instead, with the same warning
 (above the unit root from g0 = 13 at c = 4, 15 at c = 3 and 24 at c = 2 on, later with more trend functions, and from g0 of about 60
-to 100 at smaller c, with c0 far above c in single laws from 13; at and below it from |c g0| of about 800 or g0 of about 100, with no
+to 100 at smaller c, with c0 far above c in single laws from 9; at and below it from |c g0| of about 800 or g0 of about 100, with no
 deterministic terms and c0 = c near zero from g0 = 30). Above c = 12 the functions stop with an error: the transform is not resolved in
 double precision there. With a fixed start (g0 not zero) they stop above c = 4: beyond, the
 tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an intercept); g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
