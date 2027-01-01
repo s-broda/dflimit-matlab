@@ -22,12 +22,27 @@ new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matla
 
 - The t-ratio's distribution with a fixed start far from zero (`opts.g0` in MATLAB, `gamma0` in C, with a large |c g0| or a large g0)
   was inaccurate in 0.6.0 and before, by up to about 1e-2 at and below the unit root and about 0.2 above it (c = c_0 from 2, g0
-  from 10), and is corrected in the C engine, the MEX file and the MATLAB programs.
-- With a fixed start no value is taken from the old engines any more: where a check of the formula fails, the value is NaN, with a
-  warning (`dfdet:parabola` in MATLAB, `dfl_det_warning` in C), as it was under regimes already. This happens above the unit root with
-  a large g0 (from 15 at c = 4, 20 at c = 3; with no deterministic terms from 20 at c = 2, 40 at c = 1 and 80 at c = 0.5), with
-  c_0 > 0 and an intercept or a trend from |c g0| of about 300, with no deterministic terms, c_0 not zero and g0 from about 45, and in single cases with GLS detrending or regimes (an intercept,
-  c = -40, g0 = 1, c_0 = -1, standard deviations 3 and 1 with the break at 0.1).
+  from 10). It is corrected in the C engine, the MEX file and the MATLAB programs where the formula's checks pass; where they fail
+  the value is NaN, with a warning that names the check (`dfdet:parabola` in MATLAB, `dfl_det_warning` in C), as it was under regimes
+  already. With a fixed start no value is taken from the old engines any more.
+- The rules above the unit root are those of DFLimit.jl, which were checked on 1,925 random laws (c up to 10, g0 up to 60, seven
+  designs) against finer grids: the largest error of a value that is returned is 2e-9. On a second map with GLS detrending and a fixed
+  start of ordinary size above the unit root, where errors were up to 1e-5, up to 4e-7 is left.
+- Where there is no value. Above the unit root, from a g0 on at which the integrals need exponentials beyond double precision, whatever
+  c_0: at c = 4 from about 13 for no deterministic terms, an intercept and a trend, 14 to 23 for a trend with a break; at c = 3 from about
+  15 to 17 for no terms and an intercept; at c = 2.5 from about 20 for no terms and 25 for an intercept, at c = 2 from 24 for no terms.
+  Also above the unit root, by the older check, on part or all of the line, from g0 of about 80 on (no terms, c_0 = 5, c = 0.25: 60), and
+  for x below zero with c_0 far above c in single laws from 13 (an intercept, c = 1.6, c_0 = 10.56; 16 of 3,000 random laws with c from
+  -3 to 2.4, c_0 from -9 to 13 and g0 from 3 to 40). At and below it: with no terms from |c g0| of about 800, and for c above -5 from g0
+  of about 100, with c_0 = c close to the unit root from 30; with an intercept from |c g0| of about 800, for c_0 = c at c = -3 from
+  g0 = 150; with a trend from |c g0| of about 1,500. Under regimes g0 counts in units of the first regime's standard deviation. With GLS
+  detrending single laws are refused (an intercept, c = -40, g0 = 1, c_0 = -1, standard deviations 3 and 1 with the break at 0.1). On
+  DFLimit.jl's 2,232 random laws with c_0 not zero and g0 up to 6, three quarters of them with GLS detrending or regimes, none is.
+- A law that is refused is refused within about a second in C, and at once where the exponentials are the reason; the MATLAB programs
+  take up to about twenty seconds where the table is the reason.
+- 1,000 arguments of a law whose oscillating part is negligible take a fraction of the time: 12 ms in C in place of 75 for an intercept,
+  c = c_0 = -10, g0 = 2.
+- `dfl_test_startgrid` and `startgrid_test` are new, with the values of DFLimit.jl (`c/test/startgrid_ref.txt`).
 - `dfl_test_farstart` and `farstart_test` are new, with reference values computed apart from the programs
   (`c/test/farstart_ref.txt`).
 
@@ -39,8 +54,7 @@ new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matla
   c = 0.5, g0 = 40), are no longer refused.
 - Laws of one regime above the unit root take the transform from merged blocks as those at and below it do: a first value at c = 2 takes
   1 to 2 ms in C in place of 3 to 8. With a fixed start and c above about 3.5 values change by up to 3e-10: the closed form of before
-  lost that much, the blocks agree with a computation in 32 digits to about 1e-12. Some laws with a fixed start and c close to 4,
-  whose values were NaN, have values now.
+  lost that much, the blocks agree with a computation in 32 digits to about 1e-12.
 - So do the last laws that did not: trend functions of degree eight or more, more than twelve of them, and GLS detrending with a fixed
   start that enters the denominator. A first value with fourteen trend functions or a trend of order nine takes 3 to 6 ms in C in place
   of 23 to 49.
