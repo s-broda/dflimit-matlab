@@ -1,7 +1,7 @@
 /* dfl_test_farstart.c: a fixed start near zero and far from it, and the transform under regimes by merged blocks throughout;
  * the checks of test/farstart.jl and test/regimeblocks.jl of DFLimit.jl.  The reference values (test/farstart_ref.txt) are
- * P(U <= b(V)) from the joint transform of U and V in 32 digits, with no code of the engines (dev/farstart/ref2d.jl of
- * DFLimit.jl): the distribution function to 1e-9, by the method alone and by the public functions, without a warning and with
+ * P(U <= b(V)) from the joint transform of U and V in 32 digits, with no code of the engines (by a program of
+ * its own): the distribution function to 1e-9, by the method alone and by the public functions, without a warning and with
  * nothing refused; the density against the difference quotient; the quantiles.  Then the rules a fixed start asks for, NaN with a
  * warning where the guard trips, and regimes: the blocks against the closed form of the transform (another code), and GLS
  * detrending with a fixed start against the joint transform.

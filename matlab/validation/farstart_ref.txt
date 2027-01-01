@@ -1,4 +1,4 @@
-# F(x) with a fixed start, by dev/farstart/ref2d.jl (P(U <= b(V)) from the joint transform of U and V, in 32 digits; nothing of the package): design c gamma0 c0 regimes cbar x F.  Regimes: volpath([0.3, 0.7], [1, 2, 0.5]); cbar 0: no GLS detrending
+# F(x) with a fixed start, by a program of its own (P(U <= b(V)) from the joint transform of U and V, in 32 digits; nothing of the package): design c gamma0 c0 regimes cbar x F.  Regimes: volpath([0.3, 0.7], [1, 2, 0.5]); cbar 0: no GLS detrending
 none -2 1 0 0 0 -3.14 0.009952897628099021
 none -2 1 0 0 0 -1.50 0.5031759303809203
 none -2 1 0 0 0 -0.59 0.9505028796766529
