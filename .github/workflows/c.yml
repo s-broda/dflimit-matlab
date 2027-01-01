@@ -3,7 +3,7 @@
 # power envelope: dfl_test_app; the general engine and the router: dfl_test_det; the devices of Bao and Kan: dfl_test_kan;
 # the extensions of the limit: dfl_test_ext; the regimes by two sweeps and the variance profile: dfl_test_step; the starts of the three
 # t-ratios with and without regimes, the first observation weighted, the point-optimal statistic under a stationary
-# start: dfl_test_start; the fast route against the route before it and the calls of many laws: dfl_test_tree; fixed starts far from zero: dfl_test_farstart); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
+# start: dfl_test_start; the fast route against the route before it and the calls of many laws: dfl_test_tree; fixed starts far from zero: dfl_test_farstart; the span of the trend functions: dfl_test_spans; the transform sixteen nodes at a time: dfl_test_nodes); mex.yml builds the MATLAB MEX file from it.  Runs on a push to main that changes c/ or this file, on a tag v*,
 # and by hand (Actions tab, "Run workflow", or gh workflow run c.yml).  The job musl does the same on Alpine Linux, whose
 # C library is musl and not glibc (CRAN checks the R package there; musl has no indirect functions, see DFL_CLONES in
 # dfl_gen.c).
@@ -33,7 +33,7 @@ jobs:
           c++ -std=c++11 -O2 -c faddeeva/faddeeva_shim.cpp -o faddeeva_shim.o
           OBJ="dfl_special.o dfl_mgf.o dfl_single.o dfl_batch.o dfl_gen.o dfl_moments.o dfl_double.o dfl_gilpelaez.o dfl_api.o dfl_threads.o tables.o Faddeeva.o faddeeva_shim.o"
           OBJ="$OBJ dfl_det_la.o dfl_det_design.o dfl_det_mgf.o dfl_det_path.o dfl_det_inner.o dfl_det_api.o dfl_det_paper2.o dfl_det_route.o dfl_det_line.o dfl_det_tables.o dfl_kan.o dfl_det_kan.o dfl_det_ext.o dfl_det_step.o dfl_det_tree.o dfl_par.o dfl_par_batch.o dfl_par_short.o dfl_par_api.o"
-          for t in prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start tree short farstart; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
+          for t in prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start tree short farstart spans nodes; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
           ./dfl_test_prim test/prim_ref.txt
           ./dfl_test_single test/single_ref.txt
           ./dfl_test_batch test/single_ref.txt
@@ -53,6 +53,8 @@ jobs:
           ./dfl_test_tree
           ./dfl_test_short
           ./dfl_test_farstart test/farstart_ref.txt
+          ./dfl_test_spans test/spans_ref.txt
+          ./dfl_test_nodes test/nodes_ref.txt
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: build and test (Windows)
@@ -99,6 +101,10 @@ jobs:
           dfl_test_short.exe || exit /b 1
           cl /nologo /O2 /std:c11 /Fe:dfl_test_farstart.exe dfl_test_farstart.c %SRC% || exit /b 1
           dfl_test_farstart.exe test\farstart_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_spans.exe dfl_test_spans.c %SRC% || exit /b 1
+          dfl_test_spans.exe test\spans_ref.txt || exit /b 1
+          cl /nologo /O2 /std:c11 /Fe:dfl_test_nodes.exe dfl_test_nodes.c %SRC% || exit /b 1
+          dfl_test_nodes.exe test\nodes_ref.txt || exit /b 1
   musl:
     runs-on: ubuntu-latest
     container: alpine:3
@@ -128,3 +134,5 @@ jobs:
           ./dfl_test_tree
           ./dfl_test_short
           ./dfl_test_farstart test/farstart_ref.txt
+          ./dfl_test_spans test/spans_ref.txt
+          ./dfl_test_nodes test/nodes_ref.txt

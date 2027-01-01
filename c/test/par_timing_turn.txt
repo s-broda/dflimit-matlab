@@ -134,3 +134,23 @@ new 4 TURN 18 2.201 5.52 6.08 7.22 644.731899452675 (mono) intercept, c = 0, c0 
 # (mono) intercept, c = 0, c0 = -2           |    2.19 /   2.20 |    6.5 /   5.5 |   32.9 /   6.1 |   40.9 /   7.2 | 8.5e-10
 #   turning (13): first old 17.7-40.9 new 2.41-7.02 (x5.5-12.3); further old 69.4-105 new 5.32-8.46 (x9.8-19.6); 181 old 23.9-51.5 new 3.59-11.7 (x4.4-8.1); 1000 old 35.8-73.1 new 4.94-12.9 (x5.2-8.4)
 #   monotone (6): first old 0.986-4.87 new 0.988-4.87 (x1.0-1.0); further old 6.48-11.4 new 5.5-8.94 (x1.2-1.3); 181 old 2.48-32.9 new 2.47-6.08 (x1.0-5.4); 1000 old 3.82-40.9 new 3.61-7.22 (x1.0-5.7)
+# 1 January 2027 05:30: the transform sixteen nodes at a time and the blocks above the unit root; Apple M4, mains; the shortcuts off (every value from the formula); a Julia job of another agent ran on one core during the run
+TURN 0 1.251 5.56 6.27 10.40 621.067697588365 intercept, c = 0, c0 = 1.2
+TURN 1 1.582 6.04 4.10 9.77 529.443088918388 linear trend, c = -11, c0 = 3.3
+TURN 2 1.967 6.32 4.05 9.33 377.137399050085 no det, c = -2, c0 = 8
+TURN 3 2.396 8.90 4.56 12.31 492.513346696576 intercept, c = -35, c0 = 6
+TURN 4 1.831 6.86 4.70 14.40 563.41258903701 cubic trend, c = -7, c0 = 0.8
+TURN 5 1.753 6.04 4.57 12.03 610.82752685038 level break 0.62, c = -3, c0 = 2.7
+TURN 6 1.690 8.56 7.60 14.09 475.650770370663 trend GLS -13.5, c = -13.5, c0 = 1.6
+TURN 7 1.507 5.86 4.40 8.65 563.027279192527 intercept, stat, c = -6, c0 = 4
+TURN 8 3.974 9.32 8.08 16.36 554.565504314514 intercept, fixed 0.6, c = -8, c0 = 2.4
+TURN 9 1.568 6.04 8.27 13.10 611.758037014667 trend, 3 regimes, c = -9, c0 = 1.1
+TURN 10 1.788 5.68 5.11 8.27 597.185502357815 intercept, c = c0 = -7 (upper)
+TURN 11 1.505 7.76 4.14 8.55 688.346209612016 trend, c = -2, c0 = -15 (upper)
+TURN 12 1.460 5.74 4.00 11.23 542.851884847234 DU, c = -7, c0 = 2
+TURN 13 0.417 2.88 1.73 4.03 623.602609833341 (mono) no det, c = 0
+TURN 14 0.413 2.78 1.78 4.08 625.15185730873 (mono) intercept, c = 0
+TURN 15 0.467 2.76 1.04 4.06 539.960685565493 (mono) linear trend, c = -10
+TURN 16 0.875 3.76 1.56 4.66 532.030682498992 (mono) linear trend, c = -80
+TURN 17 1.076 2.80 1.81 4.39 544.562671381064 (mono) intercept, fixed 1, c = -10
+TURN 18 0.908 2.80 5.93 9.23 644.731899452664 (mono) intercept, c = 0, c0 = -2

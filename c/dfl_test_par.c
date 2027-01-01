@@ -593,7 +593,8 @@ static void node_checks(void)
     const double Fr = 0.013386465893; double x1 = -2.455, F, xv[2] = {-2.455, NAN}, Fv[2];
     const char *REASON = "does not reproduce the fixed start's exponent at its nodes";
     par_args_t a = {2.99, DFL_START_FIXED, 2.0, NAN, NULL}, a0 = {0, DFL_START_ZERO, 0, NAN, NULL};
-    dfl_det_empty_caches();
+    /* (the closed form of one regime: the blocks have their numerator from determinants, without circles, and no such check) */
+    par_fast_set(PAR_FAST_ALL & ~PAR_FAST_BLOCKS); dfl_det_empty_caches();
     /* (a) the shipped rule: Perron A, breaks 0.05, 0.5, 0.95, c = c0 = 2.99, gamma0 = 2 */
     if (par_law_build(&A3, 2.99, &a, &Q, err, sizeof err)) fail("node checks: %s", err);
     else {
@@ -643,7 +644,7 @@ static void node_checks(void)
                 dfl_det_warning() ? "the table's check trips" : "no warning");
     o.verified = 1;
     /* the shipped rule again: verified = 1 agrees, the formula's value, NaN at NaN, no warning */
-    par_test_set(1, NAN, NAN); dfl_det_empty_caches(); det_warn_clear();
+    par_test_set(1, NAN, NAN); par_fast_set(-1); dfl_det_empty_caches(); det_warn_clear();
     if (dfl_det_dist(2, &A3, 2, xv, 2.99, &o, Fv, err, sizeof err)) fail("node checks, verified: %s", err);
     else if (dfl_det_warning() || !(fabs(Fv[0] - Fr) < 1e-9) || !isnan(Fv[1])) fail("node checks, verified: %.12f %g (%s)", Fv[0], Fv[1], dfl_det_warning() ? dfl_det_warning() : "no warning");
     else printf("  the shipped rule, verified = 1: %.12f and NaN at NaN, no warning\n", Fv[0]);

@@ -5,6 +5,19 @@
 These entries hold for the C engine, the MEX file and the MATLAB programs alike, which are ports of DFLimit.jl 0.7.0. The
 new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matlab/start_test.m`).
 
+### Polynomial trends of order eight or more (1 January 2027)
+
+- `dfdet_trend(p)` (`dfl_design_trend` in C, `ltratio('design','trend',p)` in the MEX file) with p of eight or more returned the law of a smaller
+  set of trend functions, without a warning, in 0.5.0 and 0.6.0: with p = 8 the distribution function at c = 0, x = -4 was 0.577 and is
+  0.705. Every function that takes a design was affected, least squares and GLS detrending alike, and so were other designs whose trend
+  functions are nearly dependent as they are written: powers of r or of t in `dfdet_fdesign` and `dfdet_design_from_matrix` from order eight, a
+  trend of high order with breaks, exp(3r) next to exp(3.0000001r). (`dfdet_ltrend(p)` was right.) The span of the trend functions is
+  now found from the singular values of their coefficients. `dfdet_trend(p)` and `dfdet_ltrend(p)` agree to 1e-11 or better up to p = 12;
+  orders five to seven, which were off by up to 1e-7, do too. From p = 14 `dfdet_trend(p)` gives a warning that its powers do not resolve
+  the span in double precision and names `dfdet_ltrend`. Trend functions of very different size (1 and 1e6 r) lost the smaller one in
+  the same way, and do not any more; a trend function that is zero, or a combination of the others, no longer raises an error.
+- `dfl_test_spans` and `spans_test` are new, with the values of DFLimit.jl (`c/test/spans_ref.txt`).
+
 ### Fixed starts far from zero (31 December 2026)
 
 - The t-ratio's distribution with a fixed start far from zero (`opts.g0` in MATLAB, `gamma0` in C, with a large |c g0| or a large g0)
@@ -12,20 +25,41 @@ new reference values are in `c/test/start_ref.txt` (`c/dfl_test_start.c`, `matla
   from 10), and is corrected in the C engine, the MEX file and the MATLAB programs.
 - With a fixed start no value is taken from the old engines any more: where a check of the formula fails, the value is NaN, with a
   warning (`dfdet:parabola` in MATLAB, `dfl_det_warning` in C), as it was under regimes already. This happens above the unit root with
-  a large g0 (from 20 at c = 2 to 4, from 40 at c = 0.5), with c_0 > 0 and an intercept or a trend from |c g0| of about 300, with no
-  deterministic terms, c_0 not zero and g0 from about 45, and in single cases with GLS detrending or regimes (an intercept,
+  a large g0 (from 15 at c = 4, 20 at c = 3; with no deterministic terms from 20 at c = 2, 40 at c = 1 and 80 at c = 0.5), with
+  c_0 > 0 and an intercept or a trend from |c g0| of about 300, with no deterministic terms, c_0 not zero and g0 from about 45, and in single cases with GLS detrending or regimes (an intercept,
   c = -40, g0 = 1, c_0 = -1, standard deviations 3 and 1 with the break at 0.1).
 - `dfl_test_farstart` and `farstart_test` are new, with reference values computed apart from the programs
   (`c/test/farstart_ref.txt`).
+
+### The side on which the parabola turns, and laws above the unit root, faster (1 January 2027)
+
+- Where the parabola turns back (c_0 > 0 with x < 0, c_0 < 0 with x > 0), and above the unit root, the C engine sums the transform's
+  integral a panel of sixteen nodes at a time (`c/dfl_par_nodes.h`): a first value on these sides takes a third to a half of the time. No
+  value changes by more than about 1e-14, and some with a large fixed start, whose sums overflowed (no deterministic terms,
+  c = 0.5, g0 = 40), are no longer refused.
+- Laws of one regime above the unit root take the transform from merged blocks as those at and below it do: a first value at c = 2 takes
+  1 to 2 ms in C in place of 3 to 8. With a fixed start and c above about 3.5 values change by up to 3e-10: the closed form of before
+  lost that much, the blocks agree with a computation in 32 digits to about 1e-12. Some laws with a fixed start and c close to 4,
+  whose values were NaN, have values now.
+- So do the last laws that did not: trend functions of degree eight or more, more than twelve of them, and GLS detrending with a fixed
+  start that enters the denominator. A first value with fourteen trend functions or a trend of order nine takes 3 to 6 ms in C in place
+  of 23 to 49.
+- The MATLAB programs take the blocks for all these laws too; their sums over the nodes were taken together before.
+- The blocks are longer at and below the unit root, which shortens the computation of the grid. No value changes by more than about 1e-12.
+- `dfl_test_nodes` and `nodes_test` are new, with the values of DFLimit.jl (`c/test/nodes_ref.txt`).
+
+### At most 64 threads on Windows (1 January 2027)
+
+- The C engine uses all processors by default (`ltratio('threads', n)`, `dfl_set_nworkers` or the environment variable `DFL_NTHREADS` sets
+  another number), and on Windows now at most 64 threads. With more the engine did not wait for the others to finish, because the system
+  call it waits with takes no more than 64.
 
 ### A faster formula along parabolas in the C engine, many laws in one call, and two shortcuts (31 December 2026)
 
 - The transform behind the t-ratio's distribution function, density and quantiles is computed for many nodes at a time, and
   the regimes of a variance path are merged into blocks. A law with several hundred regimes gains most. The values agree
   with those of before to 2.5e-11 in the distribution function over 1,500 random laws, and a value does not depend on the
-  calls before it. Most values on the side c_0 x < 0 are computed as before. Regimes always go through the blocks; the closed form
-  of the transform remains with one regime only, above the unit root, for trend functions of degree eight or more or more than
-  twelve of them, and with GLS detrending and a fixed start.
+  calls before it. Every law goes through the blocks; the closed form of the transform remains as a check.
 - `dfl_det_dist_each` and `dfl_det_quantile_each` compute many laws in one call, one thread a law;
   `ltratio_mex('each', what, designs, x, c, opts)` in the MEX file.
 - Two shortcuts, on by default: fixed coefficients for the three laws without a parameter (no deterministic terms, an

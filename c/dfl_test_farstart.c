@@ -114,7 +114,12 @@ int main(int argc, char **argv)
         ok(a[0] == 64 && a[2] == a[1], "a start near zero"); ok(b[0] > a[0] && b[2] > b[1], "a start far out"); ok(z[0] == 64 && z[2] == 1, "a zero start");
     }
     sec("a fixed start where the guard trips: no value, and a warning");
-    refused("none", 0.5, 40, 0, 26, NULL, "gamma0 = 40", "NaN is returned");
+    refused("none", 1, 50, 0, 26, NULL, "gamma0 = 50", "NaN is returned");
+    {   /* (at c = 0.5 and gamma0 = 40 the start's factor overflowed in the sums node after node, and no longer does; the value from a grid five times
+         * as fine) */
+        dfl_design D; dfl_det_opts o; dfl_det_defaults(&o); double x = 26, v; o.start = DFL_START_FIXED; o.gamma0 = 40; design("none", &D); dfl_det_warning_clear();
+        ok(!dfl_det_dist(2, &D, 1, &x, 0.5, &o, &v, ERR, sizeof ERR) && !dfl_det_warning(), "gamma0 = 40"); chk(fabs(v - 0.43734164136), 1e-10, "gamma0 = 40"); dfl_design_free(&D);
+    }
     refused("trend", 3, 20, 2, 9, NULL, "gamma0 = 20", "NaN is returned");
     par_test_unres(-1); refused("mu", -5, 1, 0, -2, &V3, "with regimes", "NaN is returned"); par_test_unres(NAN); dfl_det_empty_caches();
     sec("regimes: the merged blocks against the closed form of the transform");

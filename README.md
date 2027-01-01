@@ -66,15 +66,15 @@ integral of a fixed kernel. The three programs are ports of `src/DFPar.jl` of DF
 
 These functions take no method and no engine: `opts.method` and `opts.engine` are an error that names them (in C, an
 engine or method code other than the automatic one). With the shortcuts off, so that every value comes from the
-formula, the distribution function at 1,000 arguments takes 3.4 to 13.5 ms from scratch in C on one thread and 1.5 to
-6.5 ms on four (16 designs, `c/test/par_timing_c_t1.txt`, `_t4.txt`; 3.4 to 5.0 ms on one thread but above the unit root
-and with c0 != 0), a further value of the same law 3 to 4 microseconds; in MATLAB without the MEX file 27 to 145 ms and
+formula, the distribution function at 1,000 arguments takes 3.3 to 8.5 ms from scratch in C on one thread and 1.4 to
+5.7 ms on four (16 designs, `c/test/par_timing_c_t1.txt`, `_t4.txt`; 3.3 to 4.7 ms on one thread but above the unit root
+and with c0 != 0; January 1, 2027), a further value of the same law 3 to 4 microseconds; in MATLAB without the MEX file 27 to 145 ms and
 0.5 to 1.8 ms (`matlab/validation/par_timing.txt`; December 31, 2026, on mains power), against 16 to 48 seconds for the
 1,000 values by the old route. On the side on
 which the parabola turns back (c0 > 0 with x < 0, c0 < 0 with x > 0) the oscillating part of the transform is
-separated by a ray from the turn of the parabola: a first value takes 5 to 9 ms in C on one thread and 41 to 73 ms in
-MATLAB, a further value 6 to 9 microseconds and 0.2 to 0.3 ms, 1,000 values 14 to 27 ms and 0.16 to 0.31 s (thirteen
-laws, December 3, 2026, on mains power; `c/test/par_timing_turn.txt`, `matlab/validation/turn_timing.txt`). The last eight laws are kept
+separated by a ray from the turn of the parabola: a first value takes 1.2 to 4 ms in C on one thread and 41 to 73 ms in
+MATLAB, a further value 6 to 9 microseconds and 0.2 to 0.3 ms, 1,000 values 8 to 16 ms and 0.16 to 0.31 s (thirteen
+laws, on mains power, C on January 1, 2027, MATLAB on December 3, 2026; `c/test/par_timing_turn.txt`, `matlab/validation/turn_timing.txt`). The last eight laws are kept
 (`dfdet_cache('clear')`, `dfl_det_empty_caches`, `ltratio('clear')` free them). The quantiles are found by a
 safeguarded Newton search from `x0 = -1.5` to `tol = 1e-11`.
 
@@ -87,7 +87,7 @@ argument (see "Extensions of the limit" below), and by the old engines only with
 (`dfdet:verified`) where the two differ by more than `opts.vtol`, 1e-9; it is an error where those engines refuse the
 case. And where the table of a law is not resolved, the value is taken from those engines with the warning
 `dfdet:parabola`, which names the case; with a fixed start or under variance regimes it is NaN instead, with the same warning
-(above the unit root with g0 from about 20, and for some laws with c0 not zero and g0 from about 45 or |c g0| from about 300). Above c = 12 the functions stop with an error: the transform is not resolved in
+(above the unit root with g0 from about 15 at c = 4 and 20 at c = 3, and for some laws with c0 not zero and g0 from about 45 or |c g0| from about 300). Above c = 12 the functions stop with an error: the transform is not resolved in
 double precision there. With a fixed start (g0 not zero) they stop above c = 4: beyond, the
 tables of some designs fail (from c = 4.5 with breaks, from c = 6 with an intercept); g0 = 0 is the zero start. The old functions remain as `ltratio_cdf_old`, `ltratio_pdf_old`, `ltratio_icdf_old`,
 `dfdet_cdf_old`, `dfdet_pdf_old`, `dfdet_icdf_old` in `matlab/`, as `dfl_det_dist_old`, `dfl_det_quantile_old`,
@@ -107,7 +107,7 @@ folder is the same setting); every value then comes from the formula.
 `dfdet_cdf_each` and `dfdet_icdf_each` of `matlab/` compute the distribution function and the quantiles for many laws in
 one call: the argument, the design, c and the options `c0`, `g0`, `gls` and `vol` are each one value for all laws or a
 list with an element for each law (a power curve; the p-values of many series, each with its own variance path). With the
-MEX file all laws go to the C engine in one call, which spreads them over its threads.
+MEX file all laws go to the C engine in one call, which spreads them over its threads (all processors by default, on Windows at most 64; `ltratio('threads', n)` sets another number).
 
 The tests: `matlab/par_test.m` (869 checks against `matlab/validation/par_ref.txt`), `c/dfl_test_par.c` (326 cases,
 13,373 values, `c/test/par_ref.txt`), `c/mex/par_mex_check.m` (the same file through the MEX file), and a held-out
@@ -488,7 +488,7 @@ reference values of the Julia engine in `c/test/`:
 
 ```sh
 cd c
-for t in prim single gen fixed mom dbl app det kan ext step par start farstart; do ./dfl_test_$t test/${t}_ref.txt; done
+for t in prim single gen fixed mom dbl app det kan ext step par start farstart spans nodes; do ./dfl_test_$t test/${t}_ref.txt; done
 ./dfl_test_batch test/single_ref.txt    # the fixed node layouts against the adaptive rules
 ./dfl_test_vmath
 ./dfl_test_bounds
@@ -501,7 +501,9 @@ Every program ends with a line that counts the checks and the failures (`dfl_tes
 Treasury bill series of the lead paper's illustration, and checks the regimes by two sweeps against the model with a
 functional per regime as well; `dfl_test_start` checks the starts of the three t-ratios with and without regimes, the
 first observation weighted and the point-optimal statistic under a stationary start; `dfl_test_farstart` checks fixed starts near
-zero and far from it against values computed apart from the engines, the cases that return NaN, and the transform under regimes; `dfl_test_bounds` has its reference values in
+zero and far from it against values computed apart from the engines, the cases that return NaN, and the transform under regimes; `dfl_test_spans` checks the span
+of the trend functions, polynomial trends of high order above all; `dfl_test_nodes` the transform sixteen nodes at a time against node after
+node, and the blocks of one regime against the closed form; `dfl_test_bounds` has its reference values in
 the source: the points of the repairs of 0.5.0, where the line integral exceeds the bounds of the engine or, with a
 fixed start, climbed, and those of the upper tail above the unit root of November 23, 2026). The workflow "C engine" (`.github/workflows/c.yml`)
 runs the same tests on Linux, macOS and Windows, on a push that changes `c/`, on a tag `v*` and by hand.
@@ -516,7 +518,9 @@ file, against the C engine (1071 checks in about five minutes); `fast_test` comp
 with the route before it and checks `dfdet_cdf_each` and `dfdet_icdf_each`; `start_test` checks the starts and the weighted first
 observation against `matlab/validation/start_ref.txt` (a copy of `c/test/start_ref.txt`; `start_test(false, 40)` takes
 every fortieth law of it); `farstart_test` checks fixed starts near zero and far from it against values computed apart from
-the programs (`matlab/validation/farstart_ref.txt`), and the cases that return NaN. Start
+the programs (`matlab/validation/farstart_ref.txt`), and the cases that return NaN; `spans_test` checks polynomial trends of high order
+and other trend functions that are nearly dependent as they are written (`matlab/validation/spans_ref.txt`), and `nodes_test` laws above the
+unit root, with many trend functions and on the side on which the parabola turns, against DFLimit.jl (`matlab/validation/nodes_ref.txt`). Start
 MATLAB in a folder other than `matlab/`. With the folder of the MEX file ahead of `matlab/` on the path the same
 `ltratio_test` runs on the C engine, in about 35 seconds, which is the check of a built MEX file.
 

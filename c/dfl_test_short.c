@@ -142,7 +142,7 @@ static void theswitch(void)
 static void handed(void)
 {
     static const struct { int d; double c, c0, g0, z, lo; } L[2] = {
-        {0, 0.5, 0, 40, 9, -1}, {2, 3, 2, 20, 9, -1}};
+        {0, 1, 0, 50, 26, -1}, {2, 3, 2, 20, 9, -1}};
     static double x[450], a[450], b[450]; double F; char e[512], w[700]; int nh = 0;
     for (int t = 0; t < 2; t++) {
         dfl_design D; dfl_det_opts o;

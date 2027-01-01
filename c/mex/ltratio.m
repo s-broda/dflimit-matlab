@@ -20,7 +20,7 @@ function varargout = ltratio(what,varargin)
 %   m = LTRATIO('coefmom',p,cas,c,opts)
 %   [v,err] = LTRATIO(...)              the error estimates of the single inversion of Bao and Kan (coefcdf, coefpdf,
 %                                      coeficdf, coefmom, mom, lincdf, envelope; NaN where the engines computed)
-%   n = LTRATIO('threads'[,n])         the number of threads (sets it with n)
+%   n = LTRATIO('threads'[,n])         the number of threads (sets it with n); by default all processors, on Windows at most 64
 %   on = LTRATIO('shortcuts'[,on])     1 (the default): fixed coefficients for the three laws without a parameter and
 %                                      polynomials fitted to the values for calls with many arguments; 0: every value by
 %                                      the method.  With on: sets it, and returns the setting before; the field

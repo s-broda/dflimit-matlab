@@ -12,4 +12,4 @@ c++ -std=c++11 -O2 -c faddeeva/Faddeeva.cc -o Faddeeva.o
 c++ -std=c++11 -O2 -c faddeeva/faddeeva_shim.cpp -o faddeeva_shim.o
 OBJ="dfl_special.o dfl_mgf.o dfl_single.o dfl_batch.o dfl_gen.o dfl_moments.o dfl_double.o dfl_gilpelaez.o dfl_api.o dfl_threads.o tables.o Faddeeva.o faddeeva_shim.o"
 OBJ="$OBJ dfl_det_la.o dfl_det_design.o dfl_det_mgf.o dfl_det_path.o dfl_det_inner.o dfl_det_api.o dfl_det_paper2.o dfl_det_route.o dfl_det_line.o dfl_det_tables.o dfl_kan.o dfl_det_kan.o dfl_det_ext.o dfl_det_step.o dfl_det_tree.o dfl_par.o dfl_par_batch.o dfl_par_short.o dfl_par_api.o"
-for t in ${TESTS:-prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start tree short farstart}; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done
+for t in ${TESTS:-prim single batch gen fixed vmath mom dbl app bounds det kan ext step par start tree short farstart spans nodes}; do cc $CFLAGS -c dfl_test_$t.c -o dfl_test_$t.o; c++ -o dfl_test_$t dfl_test_$t.o $OBJ -lm -lpthread; done

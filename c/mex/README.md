@@ -30,7 +30,7 @@ ltratio('envelope', [-5 -10], 'DG')                   % the power envelope of th
 [F, e] = ltratio('coefcdf', -14.0936, 'DU', -10)      % the coefficient statistic (the single inversion of Bao and Kan) and its error estimate
 ltratio('coefpdf', -8.039, 'DK')                      % its density
 ltratio('coefmom', 2, 'DK', -5)                       % its moments
-ltratio('threads')                                    % the number of threads (all processors; set with a second argument)
+ltratio('threads')                                    % the number of threads (all processors, on Windows at most 64; set with a second argument)
 ```
 
 The general engine (`c/dfl_det_*.c`, any piecewise smooth deterministic design) is reached through designs:
