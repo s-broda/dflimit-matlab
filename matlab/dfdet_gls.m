@@ -75,19 +75,14 @@ for j = 1:np-1
 end
 nj = numel(jl);
 % orthonormal basis of span{delta, delta''}
-F = cell(1,np); for j = 1:np, F{j} = [Cd{j}, Cd2{j}]; end
-[U,E] = eig(dfdet_gram(F,br,D.loc)); [lv,ix] = sort(diag(E)); U = U(:,ix);
-keep = lv > 1e-11*max(lv);
-U = U(:,keep); lv = lv(keep); p = numel(lv);
-g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lv)); end
-Phi = U*diag(sqrt(lv)); Phid = Phi(1:k,:); Phi2 = Phi(k+1:2*k,:);
+[g,Phi,p] = dfdet_span('basis',{Cd,Cd2},br,D.loc); Phid = Phi{1}; Phi2 = Phi{2};
 if ~(max(max(abs(Phid*Phid' - Gd))) < 1e-10*max(abs(Gd(:)))), error('dfdet:prep','dfdet_prep: basis does not reproduce G_d.'); end
 N = 1 + nj + p;
 H = zeros(k,N); H(:,1) = psi1;
 for i = 1:nj, H(:,1+i) = -vs(:,i); end
 H(:,(2 + nj):N) = -(Phi2 - cbar^2*Phid);
 q = struct('weighted',weighted,'k',k,'p',p,'nj',nj,'N',N,'g',{g},'jl',jl,'H',H,'hx',-(ev(Cd1,1,0) + cbar*delta0),'Psi',Psi, ...
-    'Cd1',{Cd1},'Phid',Phid,'Gd',Gd,'delta1',delta1,'delta0',delta0,'deg',size(F{1},1) - 1);
+    'Cd1',{Cd1},'Phid',Phid,'Gd',Gd,'delta1',delta1,'delta0',delta0,'deg',size(Cd{1},1) - 1);
 end
 
 function [A,B] = gls_ab(q,H,a0)

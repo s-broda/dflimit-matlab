@@ -238,12 +238,18 @@
 %                   the point-optimal statistic under a stationary start (validation/start_ref.txt)
 %   farstart_test - fixed starts near zero and far from it against values computed apart from the programs
 %                   (validation/farstart_ref.txt), the cases that return NaN, and the transform under regimes
+%   spans_test    - the law depends on the span of the trend functions alone: polynomial trends of high order
+%                   (validation/spans_ref.txt), dependent and nearly dependent trend functions
+%   nodes_test    - the merged blocks above the unit root and for many trend functions, and the side on which the
+%                   parabola turns, against the Julia package (validation/nodes_ref.txt)
 %   dfdet_prep    - the prepared design: the functionals ell, the matrices A, B of U + 1/2 and V - int J^2, the
 %                   roots and their signs (least squares, GLS, the point-optimal and the LM statistics)
 %   dfdet_model, dfdet_startmodel - the design with its start (the shift of the fixed start, the extended
 %                   matrices of the stationary start), cached
 %   dfdet_gls     - GLS detrending: its directions and matrices, how the trend functions meet the origin, and the
 %                   matrices of the starts that are not zero
+%   dfdet_span    - the span of the trend functions from the singular values of their coefficients: an orthonormal
+%                   basis, and the design in such a basis where its trend functions are ill conditioned
 %   dfdet_gram, dfdet_span_has_constant - the Gram matrix of piecewise polynomials, and whether a constant lies in
 %                   the span of a design
 %   dfdet_sigma   - the covariance Sigma(theta) of ell under the tilted Ornstein-Uhlenbeck law

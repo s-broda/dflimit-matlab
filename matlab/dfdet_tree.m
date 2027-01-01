@@ -3,7 +3,7 @@ function varargout = dfdet_tree(op,varargin)
 %
 %   The two sweeps of DFDET_STEP visit every regime at every t.  Here the
 %   regimes are merged once per law into blocks, and one evaluation at t
-%   visits about sqrt(2 |t|/16) blocks, whatever the number of regimes; a law
+%   visits about sqrt(2 |t|/32) blocks, whatever the number of regimes; a law
 %   without regimes is one regime cut into equal pieces.
 %
 %   On a block [a, b] of regimes let Phi(r,u) be the transfer matrix of
@@ -16,12 +16,12 @@ function varargout = dfdet_tree(op,varargin)
 %      E = [M_2; R_2] [M_1 V_1] + [0 V_2; R_1 L_1 + L_2].                 (*)
 %   Every entry is an entire function of t with real Taylor coefficients, of
 %   the size x^k/(2k)! with x = 2 |t| (int omega^2)(b - a), so that for
-%   x <= 16 some sixteen coefficients give it to rounding.  The coefficients
+%   x <= 32 some nineteen coefficients give it to rounding.  The coefficients
 %   of one regime are closed forms (LEAVES), those of a block follow from (*)
 %   by multiplication of polynomials (MERGE), level by level; no quadrature
 %   and no exponential.  A block carries the |t| up to which it may be used,
-%   x <= 16 and int |c| <= 1; an evaluation takes the largest blocks that its
-%   t allows.  Blocks end at the jumps of the trend functions, whose J(a)
+%   x <= 32 and int |c| <= 4 (16 and 1 above the unit root); an evaluation
+%   takes the largest blocks that its t allows.  Blocks end at the jumps of the trend functions, whose J(a)
 %   are functionals.
 %
 %   The evaluation is that of the two sweeps with blocks for sub-steps: Psi
@@ -37,10 +37,7 @@ function varargout = dfdet_tree(op,varargin)
 %   T = DFDET_TREE('model',D,c,Mo,gls,tol): the blocks of the law whose model is
 %   Mo (DFDET_STARTMODEL, or DFDET_VOL, DFDET_STEP with regimes), c the local
 %   alternative (used without regimes), for the arguments t = i z^2 up to the
-%   z where the transform falls below tol; [] where the blocks do not serve
-%   the law, which is without regimes only (c > 0, a fixed start in the
-%   denominator, more than 12 trend functions or a degree above 7): with
-%   regimes the transform always comes from the blocks.
+%   z where the transform falls below tol.
 %   [lD,C,N,cf] = DFDET_TREE('eval',T,tau): log D_V(t) and the coefficients C (a
 %   column a value of tau) of D(s,t)/D_V(t) in s at t = i tau; with a fixed
 %   start cf and the coefficients N of the start's part, E1(s) = s N(s)/P(s)
@@ -59,27 +56,25 @@ switch op
 end
 end
 
-function [X,CM,DEL,DMAX] = consts()
+function [X,CM,DEL,DMAX] = consts(up)
 % the largest 2 |t| (int omega^2)(length) and int |c| of a block, the size of the first term left out of its series, the
-% largest degree
-X = 16; CM = 1; DEL = 1e-17; DMAX = 40;
+% largest degree.  Where a c is above zero (up) the blocks are shorter: there E[.] carries e^{c h} with a transform of the size
+% e^{-c h}, and a longer block loses the digits between (a cubic trend, c = 3.6, g0 = 2.4: F off by 9e-10 at (32, 4))
+X = 32; CM = 4; DEL = 1e-17; DMAX = 40;
+if nargin > 0 && up, X = 16; CM = 1; end
 end
 
 % ---------------------------------------------------------------------------------------------------- the blocks ------
 function T = tree_model(D,c,Mo,gls,tol)
-T = []; M = [];
-regs = isfield(Mo,'vm'); P = Mo.P;
-if ~regs && (P.p > 12 || any(cellfun(@(G) size(G,1),P.g) > 8)), return, end
+M = []; regs = isfield(Mo,'vm');
 if regs
     if isfield(Mo,'step'), M = Mo; else, V = struct('lam',Mo.lam,'om',Mo.om); cr = Mo.cr; end
 else
-    if ~(isscalar(c) && c <= 0), return, end
     V = struct('lam',[0 1],'om',1); cr = c;
 end
 if strcmp(Mo.start,'fixed')
     Mi = Mo; if regs, Mi = dfdet_startmodel(D,-1,'fixed',Mo.g0,gls); end
     den = Mi.cq ~= 0 || any(Mi.bq ~= 0);                          % (the start in the denominator: DFDET_GLS)
-    if ~regs && den, return, end
     if den, M = dfdet_step('model',D,V,cr,'zero',gls,Mi.P); else, M = dfdet_step('model',D,V,cr,'zero',gls); end
     M.start = 'fixed'; M.g0 = Mi.g0; M.yb = Mi.yb; M.bq = Mi.bq(:); M.cq = Mi.cq;
 elseif isempty(M)
@@ -92,16 +87,16 @@ function z = zcap(M,tol)
 % a z up to which the transform at i z^2 is needed at most: |D| about exp(sum l (Re theta + c)), so |D|^{-1/2} < tol from
 % sum l (Re theta + c) = 2 log(1/tol) on; a margin for the factors that are not exponential (about |theta| a trend function)
 lev = 2*log(1/tol) + 8 + 5*M.P.p; zs = 8*1.2.^(0:39);
-c2 = M.c(:).'.^2; o2 = M.om2(:).'; len = M.L(:);
-if all(c2 == c2(1)) && all(o2 == o2(1)), c2 = c2(1); o2 = o2(1); len = sum(len); end
+c = M.c(:).'; o2 = M.om2(:).'; len = M.L(:);
+if all(c == c(1)) && all(o2 == o2(1)), c = c(1); o2 = o2(1); len = sum(len); end
 t2 = (2*zs(:).^2)*o2;
-s = (sqrt((sqrt(c2.^2 + t2.^2) + c2)/2) - sqrt(c2))*len;
+s = (sqrt((sqrt(c.^4 + t2.^2) + c.^2)/2) + c)*len;
 k = find(s >= lev,1); if isempty(k), k = numel(zs); end
 z = zs(k);
 end
 
 function T = tree_build(M,tcap)
-[X,CM,DEL,DMAX] = consts();
+up = any(M.c > 0); [X,CM,DEL,DMAX] = consts(up);
 % the leaves: the regimes, cut where one is too long for a block
 ns = max(1,max(ceil(M.L.*sqrt(2*tcap*M.om2/X)),ceil(abs(M.c).*M.L/CM)));
 n = sum(ns); first = cumsum([1 ns(1:end-1)]);
@@ -132,7 +127,7 @@ while true
     V = Va; H = Ha; Ca = Cc; lf = lf(a); sid = sid(a);
 end
 cn = M.c(end);
-T = struct('M',M,'tcap',tcap,'lev',lev,'n',n,'jx',jx,'cn',cn);
+T = struct('M',M,'tcap',tcap,'lev',lev,'n',n,'jx',jx,'cn',cn,'up',up);
 end
 
 function d = tdeg(x,del,dmax)
@@ -152,7 +147,7 @@ sh = @(x) reshape(x,1,1,1,n);
 ch = c.*h; ga = ch.^2;
 if all(abs(ga - ga(1)) <= 1e-13*ga(1)), ga = ga(1); end          % (regimes of equal length have it equal to rounding only)
 ng = 1; for j = 1:numel(P.g), ng = max(ng,size(P.g{j},1)); end
-TB = tables(ng,K); gp = ga.^((0:14)'); nu = numel(ga);
+TB = tables(ng,K); gp = ga.^((0:22)'); nu = numel(ga);
 yk = reshape((-2*om2.*h.*h).^((0:d)'),K,1,1,n);
 Cc = reshape(TB.C*gp,K,1,1,nu); Sc = reshape(TB.S*gp,K,1,1,nu);
 E(:,1,1,:) = yk.*(Cc + sh(ch).*Sc); E(:,2,2,:) = yk.*(Cc - sh(ch).*Sc);
@@ -176,10 +171,15 @@ for a = 1:ng
     gr = reshape(qc(a,:,:),1,p,1,n); gc = reshape(qc(a,:,:),1,1,p,n);
     R1 = R1 + gr.*(mC + sh(ch).*mS); R2 = R2 + gr.*mS;
     V1 = V1 + gc.*vS; V2 = V2 + gc.*(vC - sh(ch).*vS);
+    if nu == 1, continue, end
     for b = 1:ng
         ib = ((a - 1)*ng + b - 1)*K + (1:K);
         Lm = Lm + reshape(TB.w(ib,:)*gp,K,1,1,nu).*reshape(qc(b,:,:),1,p,1,n).*gc;
     end
+end
+if nu == 1                                                       % (one c h: the sum over the pairs of powers as two matrix products)
+    Z = reshape(permute(reshape(TB.w*gp,K,ng,ng),[1 3 2]),K*ng,ng)*reshape(qc,ng,p*n); Z = reshape(Z,K,ng,p,n);
+    for l = 1:n, Lm(:,:,:,l) = reshape(reshape(permute(Z(:,:,:,l),[1 3 2]),K*p,ng)*qc(:,:,l),K,p,p); end
 end
 f1 = sh(h).*yk; f2 = sh(om2.*h.*h).*yk; f3 = sh(om2.*h.^3).*yk;
 E(:,3:q,1,:) = f1.*R1; E(:,3:q,2,:) = f2.*R2;
@@ -187,7 +187,7 @@ E(:,1,3:q,:) = f2.*V1; E(:,2,3:q,:) = f1.*V2; E(:,3:q,3:q,:) = f3.*Lm;
 end
 
 function TB = tables(ng,K)
-% the numbers of LEAVES that multiply (c h)^{2j}, j = 0..14, for the powers t^k, k < K, and the powers a, b < ng of x
+% the numbers of LEAVES that multiply (c h)^{2j}, j = 0..22, for the powers t^k, k < K, and the powers a, b < ng of x
 persistent S NG KK
 if ~isempty(S) && ng == NG && K <= KK
     TB = S; if K == KK, return, end
@@ -195,8 +195,8 @@ if ~isempty(S) && ng == NG && K <= KK
     TB = struct('C',S.C(1:K,:),'S',S.S(1:K,:),'mC',pick(S.mC,ng),'mS',pick(S.mS,ng),'vC',pick(S.vC,ng),'vS',pick(S.vS,ng),'w',pick(S.w,ng^2));
     return
 end
-fac = cumprod([1 1:170]); f = @(m) reshape(fac(m + 1),size(m));
-[k,j] = ndgrid(0:K-1,0:14); e = 2*(k + j); B = f(k + j)./(f(k).*f(j));
+fac = [cumprod([1 1:170]) inf(1,200)]; f = @(m) reshape(fac(m + 1),size(m));
+[k,j] = ndgrid(0:K-1,0:22); e = 2*(k + j); B = f(k + j)./(f(k).*f(j));
 S = struct('C',B./f(e),'S',B./f(e + 1),'mC',[],'mS',[],'vC',[],'vS',[],'w',[]);
 for a = 0:ng-1
     S.mC = [S.mC; B./f(e)./(e + a + 1)]; S.mS = [S.mS; B./f(e + 1)./(e + a + 2)];
@@ -273,7 +273,10 @@ if numel(B) == 1, B = B{1}; else, B = cat(3,B{:}); end
 [lf,o] = sort(lf); if ~isequal(o,1:numel(o)), B = B(:,:,o); end
 K = numel(lf); jx = T.jx(lf);                                   % (the jump at the left end of each block)
 M11 = reshape(B(:,1,:),nt,K); M21 = reshape(B(:,2,:),nt,K); M12 = reshape(B(:,1+q,:),nt,K); M22 = reshape(B(:,2+q,:),nt,K);
-b1 = -(1 + 0.5i)*(T.cn + sqrt(complex(T.cn^2,-2*tau)));         % (the terminal value of the two sweeps)
+% (the terminal value of the two sweeps; above the unit root one that vanishes with t, like |t|/c: with the other one W grows
+% like e^c where D_V is e^{-c} + |t| e^c/(2 c^2), and the determinant of M_0 lost the digits of e^{2c}, 1e-7 at c = 10; with
+% none the covariances grow like e^{2c})
+if T.cn > 0, b1 = -(1 + 0.5i)*2*abs(tau)./(T.cn + sqrt(T.cn^2 + 2*abs(tau))); else, b1 = -(1 + 0.5i)*(T.cn + sqrt(complex(T.cn^2,-2*tau))); end
 % backward: u(a) = M^{-1} u(b), M^{-1} = [M22 -M12; -M21 M11], a new scale every eighth block
 p1 = complex(zeros(nt,K)); p2 = p1; ls = zeros(nt,K);
 a = complex(ones(nt,1)); b = b1; sc = zeros(nt,1);
@@ -362,8 +365,8 @@ for j = 1:r, Hh(:,:,j) = Y(:,:,j)*(2*M.Lx.*M.Dv(:).'); end
 C = ccoef(Hh,nt,r);
 N = complex(zeros(r,nt)); cf = complex(zeros(1,nt));
 if fix
-    % cf = phi(0)/2 + m' M_0^{-1} (t B - b_1/2 E_11) m, and N(s) = w' Dv adj(I - s H') w, w = L' (M_0'^{-1} m + yb), by v_k =
-    % H' v_{k-1} + C_k w, v_0 = w, N_k = (Dv w)' v_k.  With the start in the denominator (GLS detrending) V has J(0) b' (ell + J(0)
+    % cf = phi(0)/2 + m' M_0^{-1} (t B - b_1/2 E_11) m, and N(s) = w' Dv adj(I - s H') w, w = L' (M_0'^{-1} m + yb), by
+    % FIXNUM.  With the start in the denominator (GLS detrending) V has J(0) b' (ell + J(0)
     % y) + J(0)^2 cq more, b = M.bq, y = M.yb: t b/2 in the right-hand side of cf, then t (cq + b' y + b' m/2 + h' (t (B m + b/2) -
     % b_1/2 E_11 m)) with h = M_0'^{-1} Sigma b, and t h in w
     g = Y(:,:,r+1);
@@ -374,13 +377,55 @@ if fix
         g = g + t.*h;
     end
     cf = cf.';
-    w = (g + M.yb(:).')*M.Lx; v = w; Dw = w.*M.Dv(:).';
-    for k = 0:r-1
-        if k > 0, v = reshape(sum(Hh.*v,2),nt,r) + C(k+1,:).'.*w; end
-        N(k+1,:) = sum(Dw.*v,2).';
-    end
+    if r > 0, [N,C] = fixnum(Hh,(g + M.yb(:).')*M.Lx,M.Dv(:).',C,T.up); end
 end
 C = reshape(C,r + 1,nt);
+end
+
+function q = adjform(H,x,y,C)
+% the coefficients (a column a lane) of x' adj(I - s A) y, A' = H(l,:,:), from those of det(I - s A) in C and a second determinant,
+%    det(I - s (A - kap y x')) = det(I - s A) + kap s x' adj(I - s A) y,
+% kap such that the two matrices are of one size.  (The recursion v_k = A v_{k-1} + C_k y of before loses digits with every step:
+% a fixed start with twelve trend functions or more had its density off by 1e-9 to 1e-6.)
+[nt,n,~] = size(H); q = complex(zeros(n,nt));
+a = max(reshape(abs(H).^2,nt,[]),[],2); ax = max(abs(x).^2,[],2); ay = max(abs(y).^2,[],2);
+s = n > 1 & a > 0 & ax > 0 & ay > 0; z = find(~s); q(1,z) = sum(x(z,:).*y(z,:),2).';
+if ~any(s), return, end
+kap = sqrt(a(s)./(ax(s).*ay(s)));
+D = ccoef(H(s,:,:) - x(s,:).*reshape(kap.*y(s,:),[],1,n),nnz(s),n);
+q(:,s) = (D(2:n+1,:) - C(2:n+1,s))./kap.';
+end
+
+function [N,C] = fixnum(H,w,Dv,C,up)
+% N(s) = (Dv w)' adj(I - s A) w, A' = H(l,:,:), a column a lane: ADJFORM on the whole matrix, but above the unit root (up), where one
+% eigenvalue mu of A is far above the others (it grows like e^{2c}), with that one split off: the recursion of before multiplied by A
+% r - 1 times and kept nothing of the leading coefficients, which the integrand needs at a large s (a level and a trend with a
+% break, c = 9, g0 = 6: exp(g0^2 s N/P) overflowed).  The eigenvector z (largest component one) by iteration, and with S = [1 0; z_2 I]
+%    S^{-1} A S = [mu b'; 0 A_2],  det(I - s A) = (1 - s mu) P_2(s),  N = x_1 y_1 P_2 + s x_1 b' v(s) + (1 - s mu) x_2' v(s),
+% x = S' Dv w, y = S^{-1} w, v(s) = adj(I - s A_2) y_2.  Where the iteration does not settle no eigenvalue is far above the others,
+% and the whole matrix loses nothing.  C is det(I - s A), replaced in the lanes that split
+[nt,r] = size(w); N = complex(zeros(r,nt)); x = w.*Dv; y = w; d = false(nt,1); z = complex(ones(nt,r)); pv = ones(nt,1);
+if up && r > 1
+    act = true(nt,1);
+    for it = 1:24
+        j = find(act); if isempty(j), break, end
+        u = reshape(sum(H(j,:,:).*z(j,:),2),numel(j),r); [~,q] = max(abs(u),[],2); uq = u((1:numel(j)).' + numel(j)*(q - 1));
+        u = u./uq; e = max(abs(u - z(j,:)),[],2); z(j,:) = u; pv(j) = q; d(j) = e <= 1e-15; act(j) = ~(d(j) | uq == 0);
+    end
+end
+j = find(~d); if ~isempty(j), N(:,j) = adjform(H(j,:,:),x(j,:),y(j,:),C(:,j)); end
+j = find(d); if isempty(j), return, end
+H = H(j,:,:); x = x(j,:); y = y(j,:); z = z(j,:); pv = pv(j); m = numel(j); n = r - 1;
+for q = 2:r                                                      % (the largest component first)
+    s = pv == q; if ~any(s), continue, end
+    a = H(s,1,:); H(s,1,:) = H(s,q,:); H(s,q,:) = a; a = H(s,:,1); H(s,:,1) = H(s,:,q); H(s,:,q) = a;
+    a = z(s,1); z(s,1) = z(s,q); z(s,q) = a; a = x(s,1); x(s,1) = x(s,q); x(s,q) = a; a = y(s,1); y(s,1) = y(s,q); y(s,q) = a;
+end
+mu = sum(H(:,:,1).*z,2).'; z2 = z(:,2:r); i = 2:r;
+x1 = (x(:,1) + sum(z2.*x(:,i),2)).'; y2 = y(:,i) - z2.*y(:,1); b = H(:,i,1); H2 = H(:,i,i) - b.*reshape(z2,m,1,n);
+c = ccoef(H2,m,n); O = zeros(1,m); C(:,j) = [c; O] - mu.*[O; c];
+v = adjform(H2,b,y2,c); a = adjform(H2,x(:,i),y2,c);
+N(:,j) = (x1.*y(:,1).').*c + x1.*[O; v] + [a; O] - mu.*[O; a];
 end
 
 function C = ccoef(H,nt,r)

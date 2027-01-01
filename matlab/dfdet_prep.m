@@ -37,10 +37,14 @@ function [P,a1] = dfdet_prep(D,kind,cbar)
 %   statistic (LM_CDF; the numerator a placeholder), and the row a1 with
 %   J_0(1) = a1' ell.
 %
-%   See also DFDET_MODEL, DFDET_GLS, DFDET_SIGMA, DFDET_CDF.
+%   The design is first replaced by DFDET_SPAN('resolved',D), the same span
+%   in an orthonormal basis, where its trend functions are ill conditioned.
+%
+%   See also DFDET_SPAN, DFDET_MODEL, DFDET_GLS, DFDET_SIGMA, DFDET_CDF.
 if nargin < 2 || isempty(kind), kind = 'ls'; end
 if ~any(strcmp(D.detrend,{'onestep','first','weighted'})), error('dfdet:args','the statistic of the design must be ''onestep'', ''first'' or ''weighted''.'); end
 a1 = [];
+if ~(strcmp(kind,'ls') && strcmp(D.detrend,'weighted')) && ~(strcmp(kind,'gls') && strcmp(D.detrend,'first')), D = dfdet_span('resolved',D); end   % (the limit is that of the span)
 switch kind
     case 'ls'
         if strcmp(D.detrend,'weighted'), error('dfdet:args','%s',dfdet_msg('weight_gls')); end
@@ -64,16 +68,9 @@ K = size(D.C{1},2); np = numel(D.br) - 1; deg = size(D.C{1},1) - 1; br = D.br; o
 if K == 0
     g = repmat({zeros(deg + 1,0)},1,np); p = 0; G = zeros(0);
 else
-    F = cell(1,np); for j = 1:np, F{j} = [D.C{j}, dcoef(D.C{j})]; end
-    Gf = dfdet_gram(F,br,D.loc);
-    [U,lam] = symeig(Gf);
-    keep = lam > 1e-11*max(lam);
-    U = U(:,keep); lam = lam(keep); p = numel(lam);
-    g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lam)); end
-    Phi = U*diag(sqrt(lam));
-    Phid = Phi(1:K,:); Phin = Phi(K+1:2*K,:);
-    G = Gf(1:K,1:K);
-    Pm = Phid'/G;                                       % p x K: m' G^{-1} = z' Pm
+    [g,Phi,p] = dfdet_span('basis',{D.C,cellfun(@dcoef,D.C,'UniformOutput',false)},br,D.loc); Phid = Phi{1}; Phin = Phi{2};
+    G = dfdet_gram(D.C,br,D.loc);
+    [Qq,Rq] = qr(Phid',0); Pm = Qq/Rq';                 % p x K: m' G^{-1} = z' Pm, Pm = Phid' G^{-1} (without G, whose condition is the square)
     if ~(max(max(abs(Phid*Phid' - G))) < 1e-10*max(abs(G(:)))), error('dfdet:prep','dfdet_prep: basis does not reproduce G.'); end
 end
 N = 1 + nj + p;
@@ -136,11 +133,7 @@ for j = 1:np-1
     if max(abs(s1)) > 1e-12, jl(end+1) = lam; vs(:,end+1) = s1; end %#ok<AGROW>
 end
 nj = numel(jl);
-F = cell(1,np); for j = 1:np, F{j} = [Cd{j}, Cd2{j}]; end
-[U,lv] = symeig(dfdet_gram(F,br,D.loc));
-keep = lv > 1e-11*max(lv); U = U(:,keep); lv = lv(keep); p = numel(lv);
-g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lv)); end
-Phi = U*diag(sqrt(lv)); Phid = Phi(1:k,:); Phi2 = Phi(k+1:2*k,:);
+[g,Phi,p] = dfdet_span('basis',{Cd,Cd2},br,D.loc); Phid = Phi{1}; Phi2 = Phi{2};
 N = 1 + nj + p; iz = (2 + nj):N;
 H = zeros(k,N); H0 = zeros(k,N); H(:,1) = psi1; H0(:,1) = dot1;
 for i = 1:nj, H(:,1+i) = -vs(:,i); H0(:,1+i) = -vs(:,i); end
@@ -148,7 +141,7 @@ H(:,iz) = -(Phi2 - cbar^2*Phid); H0(:,iz) = -Phi2;
 C = -(H'*(Xi\H)) + H0'*(Xi0\H0); C(1,1) = C(1,1) - cbar;
 Pg = prep_gls(D,cbar); C = C - cbar^2*Pg.B; C = (C + C')/2;
 [L,Dv] = rangeeig(C);
-P = mkprep(D,k,p,nj,N,size(F{1},1) - 1,br,g,jl,C,Pg.B,L,Dv,Gd,zeros(N,1),off,cbar,'onestep');
+P = mkprep(D,k,p,nj,N,size(Cd{1},1) - 1,br,g,jl,C,Pg.B,L,Dv,Gd,zeros(N,1),off,cbar,'onestep');
 end
 
 function P = prep_ptw(D,cbar)
@@ -191,11 +184,7 @@ for j = 1:np-1
     if max(abs(s1)) > 1e-12, jl(end+1) = lam; vs(:,end+1) = s1; end %#ok<AGROW>
 end
 nj = numel(jl);
-F = cell(1,np); for j = 1:np, F{j} = [Cd{j}, Cd1{j}, Cd2{j}]; end
-[U,lv] = symeig(dfdet_gram(F,br,D.loc));
-keep = lv > 1e-11*max(lv); U = U(:,keep); lv = lv(keep); p = numel(lv);
-g = cell(1,np); for j = 1:np, g{j} = F{j}*U*diag(1./sqrt(lv)); end
-Phi = U*diag(sqrt(lv)); Pd = Phi(1:k,:); P1 = Phi(k+1:2*k,:); P2 = Phi(2*k+1:3*k,:);
+[g,Phi,p] = dfdet_span('basis',{Cd,Cd1,Cd2},br,D.loc); Pd = Phi{1}; P1 = Phi{2}; P2 = Phi{3};
 N = 1 + nj + p; iz = (2 + nj):N;
 H0 = zeros(k,N); H0(:,1) = ev(Cd1,np,1);
 for i = 1:nj, H0(:,1+i) = -vs(:,i); end
@@ -209,7 +198,7 @@ a1 = zeros(N,1); a1(1) = 1; a1 = a1 - Bb'*ev(Cd,np,1);   % J_0(1) = a1' ell
 A = zeros(N); A(1,1) = 0.5;                             % placeholder
 % (detrend 'lm': V is not the norm of an orthogonal projection of J, and DFDET_TSTAR takes the estimate of the edge t_* from
 % the quadratic form itself)
-P = mkprep(D,k,p,nj,N,size(F{1},1) - 1,br,g,jl,A,B,[1; zeros(N - 1,1)],0.5,Pd*Pd',zeros(N,1),off,NaN,'lm');
+P = mkprep(D,k,p,nj,N,size(Cd{1},1) - 1,br,g,jl,A,B,[1; zeros(N - 1,1)],0.5,Pd*Pd',zeros(N,1),off,NaN,'lm');
 end
 
 % ---------------------------------------------------------------------------------------------------------------------

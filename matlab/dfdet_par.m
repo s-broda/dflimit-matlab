@@ -24,8 +24,8 @@ function varargout = dfdet_par(op,varargin)
 %   of a parabola, and the values of Psi a table asks for, at once instead
 %   of one at a time.
 %
-%   For c <= 0 the transform at all nodes of the grid comes from blocks of
-%   regimes that are merged once per law (DFDET_TREE).  On the side where the
+%   The transform at all nodes of the grid comes from blocks of regimes that
+%   are merged once per law (DFDET_TREE), for every law.  On the side where the
 %   parabola does not turn (c <= 0) the values of Psi are taken by arrays of
 %   arguments that share their panels, on leaves of up to 65 points, and a
 %   value of F or f there is one sum with the local polynomials of the
@@ -33,11 +33,12 @@ function varargout = dfdet_par(op,varargin)
 %   LTRATIO_SWITCH('fast',false) returns to one evaluation of DFDET_MGF a
 %   node and one plan of panels an argument, for comparison; the laws of the
 %   two routes are cached apart.
-%   Under regimes the transform always comes from the blocks, whatever the
-%   number and the degree of the trend functions.  With a fixed start the
+%   Under regimes the transform always comes from the blocks.  With a fixed start the
 %   grid follows the phase of the start's factor (STARTPHASE), and the rule in
 %   y the distance of the mass of T from zero in units of its spread (NHSTART,
-%   NHGLS, YCHIRP); without regimes twelve nodes of the blocks are checked.
+%   NHGLS, YCHIRP); at and below the unit root without regimes, with
+%   at most twelve trend functions of a degree up to seven, twelve nodes of
+%   the blocks are checked.
 %
 %   [v,info] = DFDET_PAR('dist',fn,which,D,x,c,opts): which = 1 the distribution
 %   function, 2 the density at the points x (any array; the values in its
@@ -857,7 +858,7 @@ end
 if ~fixed, gsub = 1; else, gs3 = [2 4 6]; gsub = gs3(lvl+1); end
 ru3 = [1.5 1.2 1.1]; ph3 = [4 2 1]; zg = 2;
 ratio_up = ru3(lvl+1); phmax = ph3(lvl+1); interp = lvl == 0;
-% (the transforms by the merged blocks of DFDET_TREE where they serve the law, all nodes together; LTRATIO_SWITCH('fast',false):
+% (the transforms by the merged blocks of DFDET_TREE, all nodes together; LTRATIO_SWITCH('fast',false):
 % one evaluation of DFDET_MGF a node, and the table one argument after the other)
 fast = ltratio_switch('fast'); Tr = [];
 if fast && K.NCIRC, Tr = dfdet_tree('model',D,c,Mo,gls,1e-13); end
@@ -880,7 +881,8 @@ if isempty(Tr)
     G = grid2(K,Mo,cc,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,shifted,gv,fine);
 else
     G = grid2b(K,Tr,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,double(c0),shifted,gv,fine);
-    if fixed && isempty(VM), [G.chk,G.lphi] = blockchk(G,Mo,cc,g02); end      % (under regimes the closed form is no reference)
+    % (the closed form is a reference at and below the unit root, for a few trend functions of low degree and without regimes)
+    if fixed && isempty(VM) && cc <= 0 && ~shifted && Mo.P.p <= 12 && Mo.P.deg <= 7, [G.chk,G.lphi] = blockchk(G,Mo,cc,g02); end
 end
 Q = G; Q.fast = fast; Q.gmax = max(gsub,G.gmax);
 Q.g02 = g02; Q.lam = lam; Q.c0 = double(c0);
@@ -1167,7 +1169,7 @@ dphi = []; cfi = []; zcfi = Inf;
         for it = 1:12, m = (za + z)/2; if f(m) < lv, za = m; else, z = m; end, end
     end
 lt = 2*log(1/tol); zend = max(reach(lt + 2),8);
-if c0 ~= 0
+if c0 ~= 0 || any(c > 0)
     % (the ray of the turning side sees the panels' edges: a per cent moves the density by 1e-10 far below the unit root)
     zp = exp(linspace(log(0.9*edges(end-1)),log(min(1.6*zend,sqrt(Tr.tcap))),48)); lp = dfdet_tree('eval',Tr,zp.^2);
     d = imag(lp) - phase(zp); d = d - 2*pi*cumsum([round(d(1)/(2*pi)), round(diff(d)/(2*pi))]); dphi = spline(log(zp),d);
@@ -1456,11 +1458,8 @@ if Q.fixed
         Nv = Nv.*s + N(m,:);
     end
     X = Q.g02*s.*Nv.*iP;
-    if der && Q.cpk == 0 && isempty(Q.pkok)
-        V = V.*exp(complex(min(real(X),700),imag(X)));         % (the monotone side without a peak: exp at most e^700, as in
-    else                                                       % the C engine's batches; where it overflows E is zero)
-        V = V.*exp(X);                                         % (elsewhere Inf*0 = NaN, and the value is refused)
-    end
+    if Q.fast, X1 = complex(min(real(X),700),imag(X)); else, X1 = X; end
+    V = V.*exp(X1);                                            % (exp at most e^700, as in the C engine: where it overflows E is zero)
     if nargout > 6, Xi = reshape(sig.*imag(X),sz); end
 end
 ng = sig < 0;
@@ -2431,7 +2430,7 @@ dz = abs(Pv)./max(abs(Pd),1e-300);
 if Q.fixed
     Nv = N(r,:); for k = r-1:-1:1, Nv = Nv.*sc + N(k,:); end
     X = Q.g02*sc.*Nv.*iP;
-    vv = vv.*exp(X);
+    if Q.fast, vv = vv.*exp(complex(min(real(X),700),imag(X))); else, vv = vv.*exp(X); end      % (as in VCORE)
     dz = dz./(1 + abs(X));                       % (exp(X) changes on the scale |P/P'|/(1 + |X|) near a zero of P)
 end
 dz = reshape(dz,ns,m);

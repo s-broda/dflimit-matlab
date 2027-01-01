@@ -3,8 +3,10 @@ function D = dfdet_trend(p)
 %
 %   D = DFDET_TREND(p): p = -1 no deterministic terms (case DK), 0 an
 %   intercept (DU), 1 a linear trend (DT), 2 a quadratic trend, and so on, in
-%   the monomial basis.  For p >= 7 DFDET_LTREND (the same span in an
-%   orthonormal basis) is the better conditioned form.
+%   the monomial basis.  The law depends on the span of the trend functions
+%   alone (DFDET_SPAN), and DFDET_LTREND (the same span in an orthonormal
+%   basis) gives the same values.  From p = 14 the powers do not resolve the
+%   span in double precision, with the warning dfdet:span: use DFDET_LTREND.
 %
 %   Example: the 5% critical value of the t-ratio with a cubic trend
 %      dfdet_icdf(0.05, dfdet_trend(3))

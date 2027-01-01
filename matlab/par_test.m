@@ -347,7 +347,9 @@ end
 % one without a warning, or the table's check trips: the C engine on Windows), so that it is printed and not tested;
 % verified = true where the two evaluations differ is tested in group 9 with a tolerance that cannot be met
 A3 = dfdet_perron('A',[0.05 0.5 0.95]); oA = struct('c0',2.99,'start','fixed','g0',2); FA = 0.013386465893; xA = -2.455;
-dfdet_cache('clear'); dfdet_par('warnreset'); warning('on','dfdet:parabola'); warning('on','dfdet:verified');
+% (the closed form of one regime, LTRATIO_SWITCH('fast',false): the blocks have their numerator from determinants, without circles, and
+% above the unit root no such check)
+fs = ltratio_switch('fast',false); dfdet_cache('clear'); dfdet_par('warnreset'); warning('on','dfdet:parabola'); warning('on','dfdet:verified');
 Q = dfdet_par('law',A3,2.99,oA);
 check(sprintf('the nodes'' checks, %s, c = c0 = 2.99, g0 = 2: chk below 1e-10 (%.3g), lphi at most 0 (%.3g)',char(A3.name),Q.chk,Q.lphi), ...
     double(~(Q.chk < 1e-10 && Q.lphi <= 0)),0);
@@ -364,7 +366,7 @@ check('the one circle: the guard trips, NaN, the warning dfdet:parabola names th
 dfdet_par('dev','CHKMAX',Inf); dfdet_par('dev','PHIMAX',Inf); dfdet_cache('clear'); dfdet_par('warnreset');
 lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [~,wid] = lastwarn;
 fprintf('  ----  the one circle with the checks off (not tested): F off by %.3g on this machine, %d handed on, warning ''%s''\n',abs(F - FA),info.nhanded,wid);
-dfdet_par('dev','NCIRC',[]); dfdet_par('dev','CHKMAX',[]); dfdet_par('dev','PHIMAX',[]); dfdet_cache('clear');
+dfdet_par('dev','NCIRC',[]); dfdet_par('dev','CHKMAX',[]); dfdet_par('dev','PHIMAX',[]); dfdet_cache('clear'); ltratio_switch('fast',fs);
 warning('off','dfdet:parabola');
 dfdet_cache('clear');
 ltratio_switch('mex',mexsw);

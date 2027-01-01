@@ -3,9 +3,9 @@ function D = dfdet_ltrend(p)
 %
 %   D = DFDET_LTREND(p): the regressors sqrt(2k + 1) P_k(2r - 1), k = 0..p, the
 %   same span as DFDET_TREND(p), hence the same statistic, with the Gram
-%   matrix I instead of a Hilbert matrix (condition 5e11 at p = 8, where the
-%   eigenvalue threshold of the preparation would drop directions of the
-%   monomial basis).  A function design (DFDET_FDESIGN).
+%   matrix I instead of a Hilbert matrix (condition 5e11 at p = 8).  The form
+%   for high orders: from p = 14 the powers of DFDET_TREND do not resolve the
+%   span in double precision.  A function design (DFDET_FDESIGN).
 %
 %   Example: dfdet_cdf(-4, dfdet_ltrend(8))
 %
