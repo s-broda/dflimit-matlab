@@ -67,11 +67,11 @@ Q1 = dfdet_par('law',dfdet_trend(-1),-5,struct('g0',1)); Q2 = dfdet_par('law',df
 ok(Q1.nh == 64 && Q1.gmax == Q1.gsub,'a start near zero'); ok(Q2.nh > Q1.nh && Q2.gmax > Q2.gsub,'a start far out'); ok(Q3.nh == 64 && Q3.gmax == 1,'a zero start');
 
 sec('a fixed start where the guard trips: no value, and a warning');
-refused(dfdet_trend(-1),1,struct('g0',50),26,'50');
+refused(dfdet_trend(-1),2.26,struct('g0',34.9,'c0',2.26),26,'range of double precision');
 % (at c = 0.5 and g0 = 40 the start's factor overflowed, and no longer does; the value from a grid five times as fine)
 dfdet_cache('clear'); dfdet_par('warnreset'); lastwarn(''); [F,info] = dfdet_cdf(26,dfdet_trend(-1),0.5,struct('g0',40));
 ok(isempty(lastwarn) && info.nhanded == 0,'g0 = 40'); chk(abs(F - 0.43734164136),1e-10,'g0 = 40');
-refused(dfdet_trend(1),3,struct('g0',20,'c0',2),9,'20');
+refused(dfdet_perron('A',0.3),3.55,struct('g0',25.37,'c0',3.1),9,'25.37');
 sm = ltratio_switch('mex',false); old = dfdet_par('dev','UNRESMAX',-1);      % (the threshold of the MATLAB programs' guard)
 refused(dfdet_trend(0),-5,struct('g0',1,'vol',V3),-2,'with regimes'); dfdet_par('dev','UNRESMAX',old); dfdet_cache('clear'); ltratio_switch('mex',sm);
     function refused(D_,c_,o_,x_,frag_)

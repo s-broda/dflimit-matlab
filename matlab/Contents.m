@@ -242,6 +242,8 @@
 %                   (validation/spans_ref.txt), dependent and nearly dependent trend functions
 %   nodes_test    - the merged blocks above the unit root and for many trend functions, and the side on which the
 %                   parabola turns, against the Julia package (validation/nodes_ref.txt)
+%   startgrid_test - fixed starts above the unit root and with a large c0, and the laws without a value
+%                   (validation/startgrid_ref.txt)
 %   dfdet_prep    - the prepared design: the functionals ell, the matrices A, B of U + 1/2 and V - int J^2, the
 %                   roots and their signs (least squares, GLS, the point-optimal and the LM statistics)
 %   dfdet_model, dfdet_startmodel - the design with its start (the shift of the fixed start, the extended

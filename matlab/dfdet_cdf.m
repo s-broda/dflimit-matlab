@@ -59,9 +59,11 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   the transform not reproduced at a node of its grid), the value is taken
 %   from the old engines by a fixed rule, with the warning dfdet:parabola that
 %   names the case and the reason (DFDET_PAR); with a fixed start or under
-%   regimes it is NaN instead, with the same warning (above the unit root with
-%   g0 from about 20; with c0 ~= 0 and g0 from about 45 or |c g0| from about
-%   300 in some cases).
+%   regimes it is NaN instead, with the same warning (above the unit root from
+%   g0 = 13 at c = 4, 15 at c = 3 and 24 at c = 2 on, later with more trend
+%   functions, and from g0 of about 60 to 100 at smaller c, with c0 far above c
+%   in single laws from 13; at and below it from |c g0| of about 800 or g0 of
+%   about 100, with no deterministic terms and c0 = c near zero from g0 = 30).
 %   The three laws without a parameter (no deterministic terms, an intercept,
 %   a linear trend; c = c0 = 0, a zero start, a constant variance) come from
 %   fixed polynomials (DFDET_CLASSIC); opts.shortcuts = false or
