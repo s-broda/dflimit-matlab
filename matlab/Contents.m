@@ -172,8 +172,9 @@
 %                   parabolas w = omega u^2 - c0 u, tabulated once for a law in log|omega| (Filon panels in z,
 %                   lazy Chebyshev tables, on the side where the parabola turns the split by a ray from the turn), a value one integral
 %                   of a fixed kernel in y; the checks, the cache of eight laws (dfdet_cache('clear')), verified
-%                   and the values handed to the old engines where its guard trips (a table unresolved, or with a
-%                   fixed start the nodes' checks of the transform failed; a port of
+%                   and what follows where its guard trips (a table unresolved, or with a fixed start the nodes'
+%                   checks of the transform failed): the old engines' value, or NaN with a fixed start or under
+%                   regimes, with a warning (a port of
 %                   src/DFPar.jl of DFLimit.jl); a normal component by the shift of the argument (the
 %                   transform on the line Im omega = (1 - rho^2)/(2 rho^2) as the Poisson average of the law's
 %                   real-axis table; dfdet_par('shift', ...), the cache of eight shifted laws)
@@ -235,6 +236,8 @@
 %                   sweeps and the variance profile, validation/step_ref.txt) and the MEX file
 %   start_test    - the starts of the three t-ratios with and without regimes, the first observation weighted and
 %                   the point-optimal statistic under a stationary start (validation/start_ref.txt)
+%   farstart_test - fixed starts near zero and far from it against values computed apart from the programs
+%                   (validation/farstart_ref.txt), the cases that return NaN, and the transform under regimes
 %   dfdet_prep    - the prepared design: the functionals ell, the matrices A, B of U + 1/2 and V - int J^2, the
 %                   roots and their signs (least squares, GLS, the point-optimal and the LM statistics)
 %   dfdet_model, dfdet_startmodel - the design with its start (the shift of the fixed start, the extended

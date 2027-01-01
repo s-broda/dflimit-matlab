@@ -82,18 +82,20 @@ end
 n = N;
 end
 
-function VM = step_model(D,V,cr,start,gls)
+function VM = step_model(D,V,cr,start,gls,P)
+% (P: the prepared design of the model, given where it is not that of D: with a fixed start in the denominator, DFDET_GLS, a
+% function more)
 if nargin < 4 || isempty(start), start = 'zero'; end
 if nargin < 5, gls = []; end
 start = lower(char(start));
 if ~any(strcmp(start,{'zero','stationary'})), error('dfdet:args','dfdet_step: the start must be ''zero'' or ''stationary''.'); end
 cr = double(cr(:).');
 if isempty(gls), gk = 'NaN'; else, gls = double(gls); gk = sprintf('%.17g',gls); end
-key = sprintf('%s|step%s|%s|%s|%s|%s',dfdet_key(D),dfdet_key(V.lam),dfdet_key(V.om),dfdet_key(cr),start,gk);
+key = sprintf('%s|step%s|%s|%s|%s|%s',dfdet_key(D),dfdet_key(V.lam),dfdet_key(V.om),dfdet_key(cr),start,gk); if nargin > 5, key = [key '|den']; end
 VM = dfdet_cache('get','volmodel',key);
 if ~isempty(VM), return, end
 % the engine's model of the design as given with the start (the model of the stationary start does not depend on c)
-Mi = dfdet_startmodel(D,-1,start,0,gls);
+if nargin > 5, Mi = dfdet_model(P,start,0); else, Mi = dfdet_startmodel(D,-1,start,0,gls); end
 P = Mi.P;
 % the steps: the regime boundaries and the breaks of the prepared design (a break within 1e-12 of a boundary is that boundary)
 bd = V.lam;

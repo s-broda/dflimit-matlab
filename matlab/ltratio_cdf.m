@@ -32,8 +32,7 @@ function [F,info] = ltratio_cdf(x,cas,c,opts)
 %   c must be at most 12 (beyond, the transform is not resolved in double
 %   precision, and an error is raised) and at least -550; with a fixed start
 %   (g0 ~= 0) at most 4 (beyond, the method's table is not resolved for some
-%   designs and the old engines are not reliable there, and an error is
-%   raised; at c <= 4 the tables are resolved in every design tried).  opts.vol (VOLPATH; c a vector of one value per
+%   designs, and an error is raised).  opts.vol (VOLPATH; c a vector of one value per
 %   regime) as in DFDET_CDF; opts.rho ~= 1 (a normal component, CADF_C0,
 %   PREDICTIVE_C0) goes through LTRATIO_CDF_OLD (the general engine, the C
 %   router with the MEX folder ahead), whose opts.method 'auto' computes by the
@@ -49,10 +48,12 @@ function [F,info] = ltratio_cdf(x,cas,c,opts)
 %   engine were removed (an error names them): the representations of the
 %   classical programs, their options and the router remain in
 %   LTRATIO_CDF_OLD, LTRATIO_PDF_OLD, LTRATIO_ICDF_OLD.  Where the method's
-%   guard trips (its table left unresolved: a few fixed starts with a large
-%   |c g0|; or, with a fixed start, the exponent of the transform not
-%   reproduced at a node of its grid), the value is taken from the old
-%   engines with the warning dfdet:parabola.
+%   guard trips (its table left unresolved or, with a fixed start, the
+%   exponent of the transform not reproduced at a node of its grid), the value
+%   is taken from the old engines with the warning dfdet:parabola; with a fixed
+%   start or under regimes it is NaN instead, with the same warning (above the
+%   unit root with g0 from about 20; with c0 ~= 0 and g0 from about 45 or
+%   |c g0| from about 300 in some cases).
 %   Non-finite x: 0 at -Inf, 1 at Inf, NaN at NaN.  F is returned in [0, 1]
 %   (far in the tails the rounding left values up to about 1e-10 outside, which
 %   are set to 0 or 1, as in the C engine).  With the folder of the

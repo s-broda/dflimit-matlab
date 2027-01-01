@@ -52,15 +52,16 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   the transform is not resolved in double precision and an error is raised;
 %   with a fixed start (g0 ~= 0) at most 4 (beyond, the method's table is not
 %   resolved in some designs, a function design from c = 4.5 and an
-%   intercept from c = 6, and the old engines are not reliable there: an
-%   error); at least -550.  The
+%   intercept from c = 6: an error); at least -550.  The
 %   options method and engine were removed (an error names them; the old
 %   engines with their options: DFDET_CDF_OLD).  Where the method's guard
-%   trips (its table left unresolved: a few fixed starts with a large
-%   |c g0|; or, with a fixed start, the exponent of the transform not
-%   reproduced at a node of its grid), the value is taken from the old
-%   engines by a fixed rule, with the warning dfdet:parabola that names the
-%   case and the reason (DFDET_PAR).
+%   trips (its table left unresolved or, with a fixed start, the exponent of
+%   the transform not reproduced at a node of its grid), the value is taken
+%   from the old engines by a fixed rule, with the warning dfdet:parabola that
+%   names the case and the reason (DFDET_PAR); with a fixed start or under
+%   regimes it is NaN instead, with the same warning (above the unit root with
+%   g0 from about 20; with c0 ~= 0 and g0 from about 45 or |c g0| from about
+%   300 in some cases).
 %   The three laws without a parameter (no deterministic terms, an intercept,
 %   a linear trend; c = c0 = 0, a zero start, a constant variance) come from
 %   fixed polynomials (DFDET_CLASSIC); opts.shortcuts = false or
@@ -72,7 +73,8 @@ function [F,info] = dfdet_cdf(x,D,c,opts)
 %   (LTRATIO_CROUTE('on')) the call is handed, after the checks, to the C
 %   engine's port of the same formula (DFDET_PAR); LTRATIO_SWITCH('mex',
 %   false) keeps it in MATLAB.  info: method ('parabola'), engine ('C' or
-%   'MATLAB'), nhanded (values taken from the old engines), time.
+%   'MATLAB'), nhanded (values the guard refused: taken from the
+%   old engines, or NaN), time.
 %
 %   Examples
 %      dfdet_cdf(-3.5, dfdet_perron('C', 0.3))                  % break in level and slope at 0.3

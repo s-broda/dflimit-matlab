@@ -27,8 +27,9 @@ function nfail = fast_test(quick,strict)
 %    5. an array of arguments against calls one at a time (exact);
 %    6. DFDET_CDF_EACH, DFDET_ICDF_EACH against DFDET_CDF, DFDET_ICDF, the
 %       shapes of their results, equal laws, the cache, the refusals;
-%    7. a fixed start far out (max |c| |g0| > 100) takes the route before, the
-%       nodes' checks run on the blocks, and the quantile search ends at the root;
+%    7. a fixed start far out on the fast route against values in extended
+%       precision, the nodes' checks on the blocks, NaN where they fail, and the
+%       quantile search, which ends at the root;
 %    8. the bits of a value whatever was asked before;
 %    9. the three laws without a parameter from fixed polynomials
 %       (DFDET_CLASSIC) against values in extended precision (F 1e-15, 2e-14
@@ -133,21 +134,18 @@ R = {@() dfdet_cdf_each(-3,D,0), 'no list'; @() dfdet_cdf_each([-3 -2],D,[0 -1 -
 for i = 1:size(R,1), id = ''; try, R{i,1}(); catch ME, id = ME.identifier; end, check(['refused: ' R{i,2}],double(~strcmp(id,'dfdet:args')),0); end
 
 fprintf('=== 7. the guards of the fast route; the last step of the quantile search ===\n');
-% (max |c| |g0| > 100: the route before as a whole, whose guard hands these values to the inversion on paths, with a warning;
-% the fast route alone is off by 2e-7, 1.5e-6 and 1.1e-5.  The references: an independent computation in extended precision)
+% (until December 2026 these laws took the route before as a whole, whose guard handed their values to the inversion on paths; the
+% fast route alone was off by 2e-7, 1.5e-6 and 1.1e-5.  The references: an independent computation in extended precision)
 W = {-60, [-34.3 -33.3 -32.3], [0.026773420370113 0.516283313458735 0.980875937963955]
     -80, [-39.5 -38.5 -37.5], [0.021446321643389 0.479291867337692 0.975735914573741]
     -100, [-44.05 -43.01 -42.0], [0.020371433455648 0.503616161459371 0.979966507749432]};
 for i = 1:3
-    warning('on','dfdet:parabola'); dfdet_par('warnreset'); lastwarn(''); [F,info] = dfdet_cdf(W{i,2},T(-1),W{i,1},struct('g0',6)); [~,id] = lastwarn; warning('off','dfdet:parabola');
-    check(sprintf('no deterministic terms, c = %g, g0 = 6: handed on (%d of 3) with the warning',W{i,1},info.nhanded),max(abs(F - W{i,3})) + ~strcmp(id,'dfdet:parabola') + (info.nhanded ~= 3),1e-10);
+    [F,info] = dfdet_cdf(W{i,2},T(-1),W{i,1},struct('g0',6)); Q = dfdet_par('law',T(-1),W{i,1},struct('g0',6));
+    check(sprintf('no deterministic terms, c = %g, g0 = 6: on the fast route, nothing refused',W{i,1}),max(abs(F - W{i,3})) + info.nhanded + ~Q.fast,1e-10);
 end
-L = @(c,g,varargin) dfdet_par('law',T(1),c,struct('g0',g,varargin{:})); V = volpath(0.5,[1 2]);      % (s/omega_1 = 2.5^{1/2})
-check('|c g0| s/omega_1 = 100 and 95 on the fast route, 100.5 and 103 on the route before', ...
-    double(~(L(-50,2).fast && ~L(-50,2.01).fast && L(-60,1,'vol',V).fast && ~L(-65,1,'vol',V).fast)),0);
 Q1 = dfdet_par('law',P('C',0.3),-5,struct('g0',1.5)); check('the nodes'' checks run on the blocks: their largest difference, not zero',max([Q1.chk, Q1.lphi, double(~(Q1.chk > 0))]),1e-11);
-o = dfdet_par('dev','CHKMAX',1e-30); dfdet_cache('clear'); [~,info] = dfdet_cdf(-3,P('C',0.3),-5,struct('g0',1.5)); dfdet_par('dev','CHKMAX',o); dfdet_cache('clear');
-check('a failed check of the nodes hands the value on',double(info.nhanded ~= 1),0);
+o = dfdet_par('dev','CHKMAX',1e-30); dfdet_cache('clear'); [F,info] = dfdet_cdf(-3,P('C',0.3),-5,struct('g0',1.5)); dfdet_par('dev','CHKMAX',o); dfdet_cache('clear');
+check('a failed check of the nodes: NaN',double(~(info.nhanded == 1 && isnan(F))),0);
 p = (1:100)/401; q = dfdet_icdf(p,T(0),-20); f = dfdet_pdf(q,T(0),-20); check('the quantiles stop at the root, not a bisection step beside it',max(abs(dfdet_cdf(q,T(0),-20) - p)./f),1e-12);
 x = dfdet_icdf(0.3,T(-1),-2,struct('c0',8,'x0',-4.5)); check('a quantile whose bracket meets the infinite density at x* = -4 (c0 = 8)',abs(dfdet_cdf(x,T(-1),-2,struct('c0',8)) - 0.3),1e-10);
 

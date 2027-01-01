@@ -27,8 +27,8 @@ function varargout = dfdet_cov(op,varargin)
 %   0.1 <= rho^2 <= 0.99 with a zero or stationary start at c <= 0, the
 %   mixture otherwise.  Where the formula's guard trips (the law's table
 %   unresolved, or with a fixed start the nodes' checks of the transform
-%   failed), the shift of the argument hands its values to the normal average
-%   with the warning dfdet:parabola.  opts.verified: both routes, where they differ by
+%   failed), the shift of the argument hands its values to the normal average,
+%   or returns NaN with a fixed start, with the warning dfdet:parabola.  opts.verified: both routes, where they differ by
 %   more than opts.vtol (1e-9) the mixture with half its step on the checked
 %   distribution function, with a warning.  Least squares detrending and the
 %   one-step regression only (DFDet_cov.jl).
@@ -150,7 +150,7 @@ end
 function [F,f] = shift_both(D,x,c,rho,c0,start,g0,which)
 % F and f (which 1 F, 2 f, 3 both; the other []) of T at the finite points x by the shift of the argument (shift_both,
 % shift_vals of DFDet.jl: DFDET_PAR, the laws cached); where the law's real tables are not resolved, the normal average on
-% the old engines with the warning dfdet:parabola
+% the old engines, or NaN with a fixed start (no value from them there), with the warning dfdet:parabola
 [F,f,ok] = dfdet_par('shift',D,x,c,rho,c0,start,g0,which);
 if ok, return, end
 nm = 'a design'; if isfield(D,'name') && ~isempty(D.name), nm = char(D.name); end
@@ -158,8 +158,9 @@ m = sprintf('a normal component, %s, c = %g',nm,c);
 if c0 ~= 0, m = [m sprintf(', c0 = %g',c0)]; end
 if ~strcmp(start,'zero'), m = [m sprintf(', start = ''%s''',start)]; end
 if strcmp(start,'fixed'), m = [m sprintf(', g0 = %g',g0)]; end
-warning('dfdet:parabola',['%s, rho = %g: the formula along parabolas leaves the table of the t-ratio unresolved here, and the values ' ...
-    'are taken from the normal average on the old engines'],m,rho);
+fx = strcmp(start,'fixed') && g0 ~= 0; w = 'the values are taken from the normal average on the old engines'; if fx, w = 'NaN is returned'; end
+warning('dfdet:parabola','%s, rho = %g: the formula along parabolas leaves the table of the t-ratio unresolved here, and %s',m,rho,w);
+if fx, F = []; f = []; if which ~= 2, F = NaN(size(x)); end, if which ~= 1, f = NaN(size(x)); end, return, end
 [F,f] = mixture_both(D,x,c,rho,c0,start,g0,[],false);
 if which == 1, f = []; elseif which == 2, F = []; end
 end

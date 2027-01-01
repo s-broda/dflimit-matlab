@@ -33,10 +33,11 @@ function varargout = dfdet_par(op,varargin)
 %   LTRATIO_SWITCH('fast',false) returns to one evaluation of DFDET_MGF a
 %   node and one plan of panels an argument, for comparison; the laws of the
 %   two routes are cached apart.
-%   A fixed start with max |c| |g0| s/omega_1 > 100, s^2 = int omega^2 (1
-%   without regimes), takes that route as a whole, since its guard needs
-%   values evaluated one at a time; the other fixed starts have the nodes'
-%   checks at twelve nodes of the blocks.
+%   Under regimes the transform always comes from the blocks, whatever the
+%   number and the degree of the trend functions.  With a fixed start the
+%   grid follows the phase of the start's factor (STARTPHASE), and the rule in
+%   y the distance of the mass of T from zero in units of its spread (NHSTART,
+%   NHGLS, YCHIRP); without regimes twelve nodes of the blocks are checked.
 %
 %   [v,info] = DFDET_PAR('dist',fn,which,D,x,c,opts): which = 1 the distribution
 %   function, 2 the density at the points x (any array; the values in its
@@ -78,17 +79,21 @@ function varargout = dfdet_par(op,varargin)
 %
 %   The values: |q| < 0.1 by the Chebyshev series of F and f through the
 %   formula on [-0.2, 0.2] (gapfit); elsewhere the formula.  The guard: where
-%   the table of q's side is left unresolved beyond 5e-9 (a fixed start with a
-%   large |c g0|), or, with a fixed start, where the exponent s N(s)/P(s) from
+%   a stretch of the table that the value at q reads is left unresolved beyond
+%   2e-8 (a few fixed starts with a large g0, most of them above the unit
+%   root), or, with a fixed start, where the exponent s N(s)/P(s) from
 %   the coefficients stored at a node differs from the direct evaluation by
 %   more than 1e-9 or the transform from them has a modulus above exp(1e-8)
 %   (the nodes' checks at s = +-i u from below the smallest pole to far
-%   beyond the largest, made when the law is set up), the value is taken
-%   from the old engines by the fixed rule of DFPar.jl (handval): the
+%   beyond the largest, made when the law is set up), the value is NaN with a
+%   fixed start or with regimes, for which the old engines are not dependable
+%   there, with the warning dfdet:parabola once for each case, naming the
+%   check that failed; in the other cases it is taken from the old engines by
+%   the fixed rule of DFPar.jl (handval): the
 %   classical engine (LTRATIO_DIST with engine 'classical') for a classical
 %   case, the general engine's inversion on paths (DFDET_CDF_OLD,
 %   DFDET_PDF_OLD) otherwise or where the classical one refuses, with the
-%   warning dfdet:parabola once for each case, naming the check that failed;
+%   same warning, naming the engine as well;
 %   where the inversion on paths has no value either, NaN with a second
 %   warning dfdet:parabola.
 %   verified = true computes every value a second time by the old checked
@@ -143,14 +148,14 @@ switch op
     case 'dev'
         % (for the tests: old = DFDET_PAR('dev',name,v) sets the switch NCIRC (false: the fixed start's numerator from the one
         % circle, as before 19 December 2026; NCIRC of DFPar.jl) or the guard's thresholds of the nodes' checks CHKMAX,
-        % PHIMAX (1e-9, 1e-8), or FASTCG (100), and returns the value before; v = [] the default; DFDET_CACHE('clear') after it, as the laws
-        % built keep their nodes)
+        % PHIMAX (1e-9, 1e-8), or that of the table, UNRESMAX (2e-8), and returns the value before; v = [] the default;
+        % DFDET_CACHE('clear') after it, as the laws built keep their nodes)
         nm = upper(char(varargin{1})); K = kc();
-        if ~any(strcmp(nm,{'NCIRC','CHKMAX','PHIMAX','FASTCG'})), error('dfdet:args','dfdet_par: the switches are NCIRC, CHKMAX, PHIMAX and FASTCG.'); end
+        if ~any(strcmp(nm,{'NCIRC','CHKMAX','PHIMAX','UNRESMAX'})), error('dfdet:args','dfdet_par: the switches are NCIRC, CHKMAX, PHIMAX and UNRESMAX.'); end
         old = K.(nm);
         if numel(varargin) > 1
             v = varargin{2};
-            if isempty(v), dflt = struct('FASTCG',100,'NCIRC',true,'CHKMAX',1e-9,'PHIMAX',1e-8); v = dflt.(nm); end
+            if isempty(v), dflt = struct('UNRESMAX',2e-8,'NCIRC',true,'CHKMAX',1e-9,'PHIMAX',1e-8); v = dflt.(nm); end
             if strcmp(nm,'NCIRC'), v = logical(v); else, v = double(v); end
             K.(nm) = v; kc(K);
         end
@@ -624,6 +629,18 @@ K.TZSTEP = 2; K.THMAX = 0.5; K.THB = 1.5; K.BRK_TAU = 0.3; K.BRK_DELTA = 0.15; K
 K.RAYFALL = 0.2; K.RAYLAGM = 4; K.RAYHF = 4; K.RAYGROW = 3; K.TURNF = 3; K.TURNHMIN = 1e-5; K.APANF = 4;
 J = diag(2*(1:32) - 1) + diag(1:31,1) + diag(1:31,-1);
 [V,E] = eig(J); [K.LGx,ix] = sort(diag(E)); V = V(:,ix); K.LGw = V(1,:)'.^2;
+% (a fixed start: w_k L_m(x_k) for m = 30, 31, L_m the Laguerre polynomials, the last coefficients of an integrand from its
+% values at the nodes; the rule is taken where they are below RAYLTOL of the first value.  The ray's panels: the largest change
+% of the log of the integrand over one)
+a = ones(32,1); b = 1 - K.LGx; for m = 1:30, d = ((2*m + 1 - K.LGx).*b - m*a)/(m + 1); a = b; b = d; end
+K.LGt = K.LGw.*[a b]; K.RAYLTOL = 1e-7; K.RAYVAR = 10;
+% (the grid with a fixed start, STARTPHASE: the octaves [2^j, 2^(j+1)], j = GVO0 to 2, that its phase may ask to be finer; finer
+% where that phase turns by more than STARTK radians a unit of log z^2, the quadratic part left on half a panel at most
+% STARTRES radians; GSUBUP panels an octave at least above the unit root; the rules on [0, e] while the phase there is at
+% most FIXPH)
+K.GVO0 = -6; K.STARTK = 16; K.STARTRES = 1/16; K.GSUBUP = 8; K.FIXPH = 3;
+% (the rule in y with a fixed start: NHSTART, and YCHIRP from NCCHIRP half periods on)
+K.SDMIN = 0.01; K.NCCHIRP = 25;
 K.LG0 = -45; K.LTOP = 54; K.WB = 1;
 K.BASES = [-45 -21 -12 -8 -5 -2 1 4 7 12 18 27 36 45 54];
 K.NB = numel(K.BASES) - 1; K.DMAX = 5; K.MTF = 10;
@@ -643,15 +660,15 @@ K.NHALF = 64; K.MUS = 0.05; K.LA1 = 24;
 K.NHMAX = 512; K.NGC2 = 12; K.ADEPH = 0.5; K.YBPAR = [1 0 10; 2 2 16; 3 6 24; 4 10 40];
 [K.DExc,K.DEwc,K.DExs,K.DEws] = derule(0.125);
 [K.GA8x,K.GA8w] = gauss(8);
-K.QG = 0.2; K.NGAP = 16; K.UNRESMAX = 5e-9;
+K.QG = 0.2; K.NGAP = 16; K.UNRESMAX = 2e-8;
 % (the guard's checks at the nodes with a fixed start, expchk: the exponent from the stored coefficients against the linear
 % system's at most CHKMAX (624 laws with a fixed start, c from -30 to 4, up to eight breaks: 1.5e-11 at most in DFLimit.jl;
 % the ten laws that were wrong until 19 December 2026 by the one circle: 3.9e-8 to 3.4e-3), the log of the transform's
 % modulus at most PHIMAX (the weaker check: above it in three of those ten laws only); NCIRC false takes the start's
 % numerator from the one circle, as before 19 December 2026, for the tests: DFDET_PAR('dev', ...))
 K.CHKMAX = 1e-9; K.PHIMAX = 1e-8; K.NCIRC = true;
-% (a fixed start beyond FASTCG takes the route before the merged blocks, PARAB2; the nodes that BLOCKCHK compares)
-K.FASTCG = 100; K.NBCHK = 12;
+% (the nodes that BLOCKCHK compares)
+K.NBCHK = 12;
 
 % (a normal component by the shift of the argument: the expansion in i eta/x above log(eta) + SLTAY, the real tables read
 % from log(eta) - SLLOW, the window of half-width SW_R in L about log|x| from |x| = SW_X eta, the chirp's phase on a fixed
@@ -840,44 +857,141 @@ end
 if ~fixed, gsub = 1; else, gs3 = [2 4 6]; gsub = gs3(lvl+1); end
 ru3 = [1.5 1.2 1.1]; ph3 = [4 2 1]; zg = 2;
 ratio_up = ru3(lvl+1); phmax = ph3(lvl+1); interp = lvl == 0;
-if shifted
-    % the start adds Vm = g0^2 Im cf'(0) to the mean of V, and the transform the factor exp(i z^2 Vm) about: the geometric
-    % panels end at z = 1 (above it GRID2 counts that phase), the last of them with at most 6 radians of it
-    [~,~,~,f1] = dfdet_mgf(Mo,cc,complex(0,1e-4)); Vm = g02*abs(imag(f1.cf))/1e-4;
-    zg = 1; gsub = min(max(ceil(2*log(2)*Vm/6),gsub),40);
-end
 % (the transforms by the merged blocks of DFDET_TREE where they serve the law, all nodes together; LTRATIO_SWITCH('fast',false):
 % one evaluation of DFDET_MGF a node, and the table one argument after the other)
-% (a fixed start far out, max |c| |g0| s/omega_1 > FASTCG with s^2 = int omega^2 (1 without regimes), takes the route
-% before as a whole, its guard included: the guard sees magnified rounding by the scatter of values of Psi evaluated one at a
-% time, while arguments that share their nodes are wrong together and smooth: F off by 1.5e-6 without a warning at c = -80,
-% g0 = 6, no deterministic terms, where the guard hands the values to the inversion on paths, which is right)
 fast = ltratio_switch('fast'); Tr = [];
-if fixed
-    far = max(abs(double(c)))*abs(Mo.g0); if ~isempty(VM), far = far*sqrt(sum(VM.L(:).*VM.om2(:)))/VM.om(1); end
-    fast = fast && ~(far > K.FASTCG);
-end
 if fast && K.NCIRC, Tr = dfdet_tree('model',D,c,Mo,gls,1e-13); end
 if fixed && isempty(Tr), fast = false; end           % (a fixed start without blocks: that route as a whole as well)
-if isempty(Tr)
-    G = grid2(K,Mo,cc,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,shifted);
-else
-    G = grid2b(K,Tr,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,double(c0));
-    if fixed, [G.chk,G.lphi] = blockchk(G,Mo,cc,g02); end
+if isempty(Tr), dat = @(t) mgfdat(Mo,cc,t); else, dat = @(t) treedat(Tr,t); end
+gv = ones(1,9); fine = false;                        % (the panels that the octaves from 2^GVO0 up need for the start's phase)
+if shifted
+    % the start adds Vm = g0^2 Im cf'(0) to the mean of V, and the transform the factor exp(i z^2 Vm) about: the geometric
+    % panels end at z = 1 (above it the grid counts that phase), each with at most 6 radians of it
+    [~,f1] = dat(1e-4); Vm = g02*abs(imag(f1))/1e-4;
+    zg = 1; gv = min(max(ceil(2*log(2)*Vm*4.^(K.GVO0+1:K.GVO0+9)/6),1),40);
+elseif fixed
+    [Kv,Kup] = startphase(K,dat,g02,1e-13,max(abs(double(c(:))))); fine = max([Kv Kup]) > K.STARTK;
+    if fine, gv = min(max(ceil(log(2)/2*sqrt(Kv/K.STARTRES)),1),40); end
+    % (above the unit root the peak at u_c lies in the octaves below as well, where the start's phase is small)
+    if fine && isempty(VM) && double(c) > 0, gsub = max(gsub,K.GSUBUP); end
+    if max(gv) > gsub || fine, interp = false; end
 end
-Q = G; Q.fast = fast;
+if isempty(Tr)
+    G = grid2(K,Mo,cc,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,shifted,gv,fine);
+else
+    G = grid2b(K,Tr,fixed,g02,1e-13,zg,ratio_up,phmax,K.NTAU,interp,gsub,double(c0),shifted,gv,fine);
+    if fixed && isempty(VM), [G.chk,G.lphi] = blockchk(G,Mo,cc,g02); end      % (under regimes the closed form is no reference)
+end
+Q = G; Q.fast = fast; Q.gmax = max(gsub,G.gmax);
 Q.g02 = g02; Q.lam = lam; Q.c0 = double(c0);
+% (lam and the scale of the start's factor in u: the phase about u = 0; the half periods of the rule in y, how far out the
+% mass of T lies, at least and at most, and the half periods to where its factor dies out)
+Q.nul = lam; if g02 ~= 0 && G.r > 0, Q.nul = lam + g02*abs(G.N(1,1)); end
+Q.nh = K.NHALF; Q.mlo = 0; Q.mt = 0; Q.nc = 0;
+if shifted && c0 ~= 0
+    [Q.nh,Q.mlo,Q.mt,Q.nc] = nhgls(K,dat,abs(Mo.g0),double(c0),G.vm);
+elseif fixed
+    g1 = abs(Mo.g0); if ~isempty(VM), g1 = g1/VM.om(1); end
+    [Q.nh,Q.mlo,Q.mt,Q.nc] = nhstart(K,double(c(:)).',g1,double(c0),G.vm);
+end
 Q.tabs = {[],[]}; Q.gap = [];
 Q.D = D; Q.c = c; Q.start = start; Q.g0 = g0; Q.gls = gls; Q.vol = vol;
 if gsub == 1, Q.xw = K.XW; elseif gsub == 2, Q.xw = K.XW2; else, Q.xw = extweights(K,gsub,K.DEXT); end
 Q.gsub = gsub;
 if isempty(VM), Q.cpk = max(double(c),0); else, Q.cpk = 0; end
-Q.zm = sqrt(G.taum);
+Q.zm = sqrt(G.taum); if fixed && G.taum == 0, Q.zm = 1; end
 Q.neng = 0;
 Q.cmin = min(c(:))*max(1,g02);
 Q.fixed = fixed; Q.invol = ~isempty(VM);
 [Q.pkY,Q.pkR,Q.pkok] = peakroots(K,G.C,G.z,G.r,isempty(VM) && isscalar(c) && c > 0);
 Q.key = '';
+end
+
+function [lD,cf] = mgfdat(Mo,cc,tau)
+% log D_V (its real part; the imaginary one modulo 2 pi) and the start's part cf of the exponent at t = i tau, by DFDET_MGF
+lD = complex(zeros(1,numel(tau))); cf = lD;
+for k = 1:numel(tau), [~,lD(k),~,fx] = dfdet_mgf(Mo,cc,complex(0,tau(k))); cf(k) = fx.cf; end
+end
+
+function [lD,cf] = treedat(Tr,tau)
+% the same by the merged blocks
+[lD,~,~,cf] = dfdet_tree('eval',Tr,tau);
+end
+
+function [Kv,Kup] = startphase(K,dat,g02,tol,cmax)
+% the turning of a fixed start's factor exp(g0^2 cf): K radians a unit of log z^2, about z^2 g0^2 times the integral of the
+% start's square; the panels' rule follows a linear phase, and leaves K (log 2/gsub)^2/4 of a quadratic one.  Kv: the largest K
+% in each octave [2^j, 2^(j+1)], j = GVO0 to 2, where the integrand is not yet negligible.  Kup: above these octaves, where the
+% panels follow a linear phase in z, the part of K that is not linear, z^2 |phase''|/2, up to z = |c|, beyond which the phase
+% is linear.  (The levels by |c g0| do not see it: the phase is large for a large g0 at a small |c| too: no deterministic
+% terms, c = -2.7, g0 = 29 had F off by 5e-5 and an intercept, c = c0 = -6.7, g0 = 12 by 8e-8 until December 2026, without a
+% warning; startphase of DFPar.jl)
+no = 9; ku = 4*max(K.GVO0 + no,ceil(log2(max(cmax,1)))); zs = 2.^((4*K.GVO0:ku)/4);
+[lD,cf] = dat(zs.^2); ic = imag(cf); on = -real(lD)/2 + g02*real(cf) > log(tol);
+Kv = zeros(1,no); Kup = 0; du = log(2)/4;
+for k = 2:numel(zs)
+    if ~on(k-1), continue, end
+    o = floor((k - 2)/4) + 1;
+    if o > no
+        Kup = max(Kup,g02*abs((ic(k) - 2*ic(k-1) + ic(k-2))/du^2 - (ic(k) - ic(k-2))/(2*du))/2);
+    else
+        Kv(o) = max(Kv(o),g02*abs(ic(k) - ic(k-1))*(2/log(2)));
+    end
+end
+end
+
+function [nh,mlo,mhi,nc] = nhstart(K,c,g,c0,vm)
+% the half periods nh of the rule in y with a fixed start at g (units of the first regime's standard deviation), and how far
+% out the mass of T lies (mlo to mhi).  Where T is concentrated, about m with a spread sd << |m|, Psi(q^2/(4 y^2)) has a factor
+% exp(-i y^2 (m/q)^2), which at q near m cancels the turning of the kernel, and the integrand dies out only like
+% exp(-2 (sd (m/q)^2 y^2/m)^2): Euler's averages of a rule that ends before it see no alternating series.  To 1e-13 at
+% (m/q)^2 y^2 = 3.9 |m|/sd (nc half periods).  For a large g, T = z1 + (c - c0) sqrt(V) with sqrt(V) = a^{1/2} g + z2, a = int
+% e^{2cr} dr, z1 and z2 normal, so with b = 2c and d = c - c0: m = d a^{1/2} g and sd^2 = 1 + 2 d (e^b/a - 1)/b + d^2 (1 + e^b -
+% 2 e^b/a)/b^2; with g^2 + 1 for g^2 the mass of a zero start is covered too, whose 64 half periods are enough down to c =
+% -500.  With trend functions T is less concentrated, and the length of no deterministic terms is enough.  The mass of T itself
+% lies at |c - c0| vm^{1/2}, vm the mean of V, the start's part included (nhstart of DFPar.jl)
+n = 0;
+for ci = c
+    b = 2*ci; d = ci - c0;
+    if abs(b) < 1e-4, a = 1; c1 = 0.5; else, a = expm1(b)/b; c1 = (exp(b)/a - 1)/b; end
+    if abs(b) < 1e-2, v2 = 1/3; else, v2 = (1 + exp(b) - 2*exp(b)/a)/b^2; end
+    n = max(n,abs(d)*sqrt(a*(1 + g*g))/sqrt(max(1 + 2*d*c1 + d*d*v2,K.SDMIN)));
+end
+nc = ceil(min(3.9*n/pi,K.NHMAX - 21)); nh = min(max(32*ceil((nc + 21)/32),K.NHALF),K.NHMAX);
+mlo = min(abs(c - c0))*sqrt(vm); mhi = max(abs(c - c0))*sqrt(vm);
+end
+
+function [nh,mlo,mhi,nc] = nhgls(K,dat,g,c0,vm)
+% the same with the start in the denominator (GLS detrending, DFDET_GLS) and c0 ~= 0: the start stays in V, U is not near c V,
+% and T = U/sqrt(V) - c0 sqrt(V) lies about |c0| vm^{1/2}, up to U/sqrt(V), of the order |g|/2, with the spread |c0| sd(V)/(2
+% vm^{1/2}), sd(V) from the modulus of the transform near zero.  (By the formula above an intercept with c = -20, g0 = 2, c0 =
+% -5, cbar = -7 had 4 half periods for 60, and F off by 5e-4; nhgls of DFPar.jl)
+t = 0.1/vm; [lD,cf] = dat(t); vv = max(real(lD) - 2*g*g*real(cf),0)/t^2;
+m = abs(c0)*sqrt(vm); sd = sqrt(c0^2*vv/(4*vm) + K.SDMIN);
+nc = ceil(min(3.9*m/sd/pi,K.NHMAX - 21)); nh = min(max(32*ceil((nc + 21)/32),K.NHALF),K.NHMAX);
+mlo = max(m - g/2,0); mhi = m + g/2;
+end
+
+function [e,kfin,gmax] = geoedges(K,zgp,gsub,gv)
+% the edges of the geometric part, 0 and 2^-KG to zgp, gsub panels an octave, or gv (the octaves [2^j, 2^(j+1)] from j =
+% GVO0 up, the last for those above) where that is more; the first edge above which it is more (Inf: none); the panels of the
+% finest octave
+j = -K.KG:round(log2(zgp))-1; m = ones(size(j)); u = j >= K.GVO0; m(u) = gv(min(j(u) - K.GVO0 + 1,numel(gv))); gmax = max(m);
+if gmax <= gsub, e = [0, zgp*2.^(-(gsub*(K.KG + round(log2(zgp))):-1:0)/gsub)]; kfin = Inf; return, end
+m = max(m,gsub); e = cell(1,numel(j));
+for i = 1:numel(j), e{i} = 2^(j(i) + 1)*2.^(-(m(i)-1:-1:0)/m(i)); end
+kfin = 2 + sum(m(1:find(m > gsub,1)-1)); e = [0, 2^-K.KG, e{:}];
+end
+
+function fp = fixpanels(K,edges,np0,cf,g02)
+% a fixed start without the interpolation: the panels p whose rules on [0, edges(p+1)] are taken from transforms of their own,
+% for the edges below one up to which the start's phase g0^2 Im cf (cf at the grid's nodes) stays below FIXPH, one edge in half
+% an octave.  (Without them every value of Psi sums the panels down to its extrapolation)
+fp = zeros(1,0);
+for p = 2:np0
+    e = edges(p+1); if ~(e < 1 && g02*abs(imag(cf(K.NG*p))) <= K.FIXPH), break, end
+    if isempty(fp) || e >= 1.4*edges(fp(end)+1), fp(end+1) = p; end %#ok<AGROW>
+end
 end
 
 function [Y,R,ok] = peakroots(K,C,zs,r,on)
@@ -922,7 +1036,7 @@ for m = r:-1:1, Pd = Pd.*s + Pv; Pv = Pv.*s + C(m,:); end
 ds = Pv./Pd;
 end
 
-function G = grid2(K,Mo,cc,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub,shifted)
+function G = grid2(K,Mo,cc,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub,shifted,gv,fine)
 % the grid in z and the data at its nodes
 NG = K.NG; GX = K.GX;
 tp = 1e-6; [~,ld1,mu1] = dfdet_mgf(Mo,cc,complex(0,tp)); r = numel(mu1);
@@ -936,8 +1050,7 @@ mumax = 1.25*max([1e-3; abs(mu1(:))]);
 if interp, taum = min(Rt/2,64); else, taum = 0; end
 % the edges: geometric from 2^-KG to z_g = max(zg, a power of 2 above sqrt(tau_m)), then the panels above
 zgp = zg; while zgp < sqrt(taum), zgp = zgp*2; end
-ks = gsub*(K.KG + round(log2(zgp))):-1:0;
-edges = [0, zgp*2.^(-ks/gsub)];
+[edges,kfin,gmax] = geoedges(K,zgp,gsub,gv);
 np0 = numel(edges) - 1;
 zs = (edges(1:np0) + edges(2:np0+1))/2 + (edges(2:np0+1) - edges(1:np0))/2.*GX;     % NG x np0
 zs = zs(:).';
@@ -967,10 +1080,21 @@ if taum > 0
     fE = exp(-flD/2 + g02*fcf)./fz;
     if nf == 0, fz = zeros(1,0); end
 end
-fslot = zeros(1,numel(edges) + 400);
-fslot(fp) = 1:numel(fp);
 [lD(jd),Cz(:,jd),Nz(:,jd),cfz(jd),ck] = nodedata(Mo,cc,zs(jd).^2,r,fixed,ck);
 ndirect = numel(jd);
+vm = EV;                                                % (the mean of V, the start's part included, from the node nearest to 1e-3 sqrt(R_t))
+if fixed, [~,kv] = min(abs(zs - 1e-3*sqrt(Rt))); vm = vm + g02*abs(imag(cfz(kv)))/zs(kv)^2; end
+if fixed && taum == 0
+    fp = fixpanels(K,edges,np0,cfz,g02);
+    if ~isempty(fp)
+        ef = edges(fp+1); fz = ef/2 + ef/2.*GX; fz = fz(:).'; [sz,ix] = sort(fz); nf = numel(fz);
+        flD = complex(zeros(1,nf)); fcf = flD; fC = complex(zeros(r+1,nf)); fN = complex(zeros(r,nf));
+        [l,fC(:,ix),fN(:,ix),fcf(ix),ck] = nodedata(Mo,cc,sz.^2,r,fixed,ck); flD(ix) = unwrapim(l,0);
+        fE = exp(-flD/2 + g02*fcf)./fz; ndirect = ndirect + nf;
+    end
+end
+fslot = zeros(1,numel(edges) + 400);
+fslot(fp) = 1:numel(fp);
 [lD,prev] = unwrapim(lD,0);
 % the panels above z_g, one at a time: ratio <= ratio_up, the phase of D_V^{-1/2} below phmax a panel
 zz = zs; LL = lD; CF = cfz; CC = Cz; NN = Nz;
@@ -982,6 +1106,7 @@ while true
     % delta_0^2, and the phase g0^2 Im cf of the start's mean shift is the larger one)
     if shifted, rate = rate + g02*abs(imag(CF(n)) - imag(CF(n-1)))/(zz(n) - zz(n-1)); end
     h = min(zlo*(ratio_up - 1),phmax/rate);
+    if fine, h = min(h,2*sqrt(K.STARTRES/(g02*abs(imag(CF(n)) - imag(CF(n-1)))/(zz(n)^2 - zz(n-1)^2) + 1e-3))); end   % (the start's quadratic phase, STARTPHASE)
     zhi = zlo + h;
     zn = (zlo + zhi)/2 + h/2*GX.';
     [lb,cb,nb,fb,ck] = nodedata(Mo,cc,zn.^2,r,fixed,ck);
@@ -996,13 +1121,14 @@ end
 LEv = -LL/2 + g02*CF;
 fslot(end+1:numel(edges)) = 0;
 G = struct('edges',edges,'z',zz,'E',exp(LEv)./zz,'LE',LEv,'C',CC,'N',NN,'r',r,'Rt',Rt,'mumax',mumax,'taum',taum, ...
-    'nint',nint,'ndirect',ndirect,'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',ck(1),'lphi',ck(2));
+    'nint',nint,'ndirect',ndirect,'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',ck(1),'lphi',ck(2),'vm',vm,'kfin',kfin,'gmax',gmax);
 end
 
-function G = grid2b(K,Tr,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub,c0)
+function G = grid2b(K,Tr,fixed,g02,tol,zg,ratio_up,phmax,ntau,interp,gsub,c0,shifted,gv,fine)
 % GRID2 with the transforms by the merged blocks (DFDET_TREE): the same nodes, all of them in one evaluation.  The panels
 % above z_g are laid out beforehand, with the phase of D_V^{-1/2} from its leading term, half the sum of the regimes' Im
-% theta times their lengths (with c0 from its values at 48 points); the grid ends at the first panel that
+% theta times their lengths (with c0 from its values at 48 points), and with a fixed start whose phase counts (shifted, fine)
+% that of the start, from its values at 192 points; the grid ends at the first panel that
 % is below tol.  The nodes' checks of a fixed start: BLOCKCHK
 NG = K.NG; GX = K.GX; M = Tr.M; r = M.r;
 tp = 1e-6; [ld1,C1] = dfdet_tree('eval',Tr,tp); EV = -imag(ld1)/(2*tp);
@@ -1012,11 +1138,10 @@ if EV > 0, Rt = 1/(2*EV); else, Rt = 1; end
 mumax = 1.25*max([1e-3; abs(mu1(:))]);
 if interp, taum = min(Rt/2,64); else, taum = 0; end
 zgp = zg; while zgp < sqrt(taum), zgp = zgp*2; end
-ks = gsub*(K.KG + round(log2(zgp))):-1:0;
-edges = [0, zgp*2.^(-ks/gsub)]; np0 = numel(edges) - 1;
+[edges,kfin,gmax] = geoedges(K,zgp,gsub,gv); np0 = numel(edges) - 1;
 c = M.c(:); o2 = M.om2(:); len = M.L(:);
 if all(c == c(1)) && all(o2 == o2(1)), c = c(1); o2 = o2(1); len = sum(len); end
-dphi = [];
+dphi = []; cfi = []; zcfi = Inf;
     function p = phase(z)
         % Im log D_V at i z^2: its leading term, and with c0 what is left of it, interpolated (dphi)
         p = sum(len.*imag(sqrt(c.^2 - 2i*z.^2.*o2)),1);
@@ -1025,8 +1150,14 @@ dphi = [];
     function e = above(e,zend)
         % the edges e with those of further panels, up to zend: the slope of the phase from the last two nodes of a panel
         while e(end) < zend
-            zl = e(end); hp = (zl - e(end-1))/2; p = phase([zl - hp*(1 - GX(NG-1)), zl - hp*(1 - GX(NG))]);
-            e(end+1) = zl + min(zl*(ratio_up - 1),phmax/(abs(p(2) - p(1))/(2*hp*(GX(NG) - GX(NG-1))) + 0.05)); %#ok<AGROW>
+            zl = e(end); hp = (zl - e(end-1))/2; z = [zl - hp*(1 - GX(NG-1)), zl - hp*(1 - GX(NG))]; p = phase(z);
+            rate = abs(p(2) - p(1))/(2*(z(2) - z(1))) + 0.05; h = Inf;
+            if ~isempty(cfi)
+                f = g02*abs(diff(ppval(cfi,log(min(z,zcfi)))));       % (the start's phase, as in GRID2)
+                if shifted, rate = rate + f/(z(2) - z(1)); end
+                if fine, h = 2*sqrt(K.STARTRES/(f/(z(2)^2 - z(1)^2) + 1e-3)); end
+            end
+            e(end+1) = zl + min([zl*(ratio_up - 1), phmax/rate, h]); %#ok<AGROW>
         end
     end
     function z = reach(lv)
@@ -1040,6 +1171,11 @@ if c0 ~= 0
     % (the ray of the turning side sees the panels' edges: a per cent moves the density by 1e-10 far below the unit root)
     zp = exp(linspace(log(0.9*edges(end-1)),log(min(1.6*zend,sqrt(Tr.tcap))),48)); lp = dfdet_tree('eval',Tr,zp.^2);
     d = imag(lp) - phase(zp); d = d - 2*pi*cumsum([round(d(1)/(2*pi)), round(diff(d)/(2*pi))]); dphi = spline(log(zp),d);
+end
+if shifted || fine
+    zp = exp(linspace(log(0.9*edges(end-1)),log(min(1.6*zend,sqrt(Tr.tcap))),192)); [lp,~,~,cp] = dfdet_tree('eval',Tr,zp.^2);
+    cfi = spline(log(zp),imag(cp)); zcfi = zp(end); k = find(-real(lp)/2 + g02*real(cp) > log(tol),1,'last');      % (the start's part ends the grid earlier)
+    if k < numel(zp), zend = min(zend,max(zp(k+1),8)); end
 end
 edges = above(edges,zend);
 np = numel(edges) - 1;
@@ -1068,6 +1204,17 @@ if taum == 0
     [Lv,Cv,Nv,cv] = dfdet_tree('eval',Tr,tn);
     [LL(ji),CC(:,ji),NN(:,ji),CF(ji)] = tauinterp(zz(ji),tn,(-1).^kk.*sin(pi*(kk - 0.5)/6),Lv,Cv,Nv,cv,r);
 end
+vm = EV;                                             % (the mean of V, the start's part included, as in GRID2)
+if fixed, [~,kv] = min(abs(zz(1:NG*np0) - 1e-3*sqrt(Rt))); vm = vm + g02*abs(imag(CF(kv)))/zz(kv)^2; end
+if fixed && taum == 0
+    fp = fixpanels(K,edges,np0,CF,g02);
+    if ~isempty(fp)
+        fz = reshape(edges(fp+1)/2 + edges(fp+1)/2.*GX,1,[]); [sz,ix] = sort(fz); nf = numel(fz);
+        flD = complex(zeros(1,nf)); fcf = flD; fC = complex(zeros(r+1,nf)); fN = complex(zeros(r,nf));
+        [l,fC(:,ix),fN(:,ix),fcf(ix)] = dfdet_tree('eval',Tr,sz.^2); flD(ix) = unwrapim(l,0);
+        fE = exp(-flD/2 + g02*fcf)./fz;
+    end
+end
 LL = unwrapim(LL,0);
 while true                                           % (the last panel is the first below tol; more of them if none is)
     mx = max(reshape(-real(LL)/2 + g02*real(CF),NG,[]),[],1);
@@ -1083,7 +1230,7 @@ j = 1:NG*k; edges = edges(1:k+1);
 fslot = zeros(1,numel(edges) + 400); fslot(fp) = 1:numel(fp);
 LEv = -LL(j)/2 + g02*CF(j);
 G = struct('edges',edges,'z',zz(j),'E',exp(LEv)./zz(j),'LE',LEv,'C',CC(:,j),'N',NN(:,j),'r',r,'Rt',Rt,'mumax',mumax,'taum',taum, ...
-    'nint',nt,'ndirect',numel(j) - numel(ji),'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',0,'lphi',0);
+    'nint',nt,'ndirect',numel(j) - numel(ji),'fslot',fslot,'fz',fz,'fE',fE,'fC',fC,'fN',fN,'mu0',mu1(:),'chk',0,'lphi',0,'vm',vm,'kfin',kfin,'gmax',gmax);
 end
 
 function [lD,C,N,cf,ck] = nodedata(Mo,cc,taus,r,fixed,ck)
@@ -1309,7 +1456,11 @@ if Q.fixed
         Nv = Nv.*s + N(m,:);
     end
     X = Q.g02*s.*Nv.*iP;
-    V = V.*exp(X);
+    if der && Q.cpk == 0 && isempty(Q.pkok)
+        V = V.*exp(complex(min(real(X),700),imag(X)));         % (the monotone side without a peak: exp at most e^700, as in
+    else                                                       % the C engine's batches; where it overflows E is zero)
+        V = V.*exp(X);                                         % (elsewhere Inf*0 = NaN, and the value is refused)
+    end
     if nargout > 6, Xi = reshape(sig.*imag(X),sz); end
 end
 ng = sig < 0;
@@ -1486,7 +1637,7 @@ k1 = find(~(e < 1 & e <= Q.zm & e <= K.FPF*Rf),1); if isempty(k1), k1 = numel(pp
 cand = pp(1:k1-1); cand = cand(Q.fslot(cand) > 0);
 if isempty(cand), return, end
 ec = edges(cand+1); [um,gm] = umap0(ec/2,a,om);
-k2 = find(~(Q.lam*um.*gm./(ec/2).*ec/2 <= 8),1);
+k2 = find(~(Q.nul*um.*gm./(ec/2).*ec/2 <= 8),1);
 if isempty(k2), pf = cand(end); elseif k2 > 1, pf = cand(k2-1); end
 end
 
@@ -1505,7 +1656,11 @@ end
 if a > 0, gr = 1:numel(uc); else, [~,~,gr] = unique(pf); gr = gr(:).'; end
 for g = 1:max(gr)
     i = find(gr == g,1); ix = find(gr(ic) == g);
-    if pf(i) == 0, [psi(ix),dpsi(ix)] = psidv(Q,L(ix),sg,false); continue, end
+    if pf(i) == 0
+        nb = max(1,min(64,floor(64*8192/numel(Q.z))));
+        for b = 1:nb:numel(ix), jx = ix(b:min(b + nb - 1,end)); [psi(jx),dpsi(jx)] = psidv(Q,L(jx),sg,false); end
+        continue
+    end
     W = sharedplan(K,Q,pf(i),exp(K.LG0 + K.PSCELL*uc(i)),a,sg);
     nb = max(1,floor(K.PSMAX/numel(W.Z)));
     for b = 1:nb:numel(ix)
@@ -1585,7 +1740,7 @@ th = -lam*um.*gm./W.mid.';
 if Q.fixed && r > 0
     Nd = 0; Nv = W.N(:,r);
     for m = r-1:-1:1, Nd = Nd.*U + Nv; Nv = Nv.*U + W.N(:,m); end
-    X = Q.g02*U.*Nv.*iP; dl = dl + Q.g02*(Nv + U.*Nd).*iP - X.*Pd; V = V.*exp(X);
+    X = Q.g02*U.*Nv.*iP; dl = dl + Q.g02*(Nv + U.*Nd).*iP - X.*Pd; V = V.*exp(complex(min(real(X),700),imag(X)));
     h1 = NG/2:NG:NG*np; h2 = h1 + 1;
     dph = unalias(V(h1,:),V(h2,:),imag(X(h1,:)),imag(X(h2,:)))./(W.Z(h2) - W.Z(h1)); dph(~isfinite(dph)) = 0;
     th = th + dph;
@@ -1619,7 +1774,7 @@ k1 = find(~(e < 1 & e <= Q.zm & e <= K.FPF*Rf),1); if isempty(k1), k1 = numel(pp
 cand = pp(1:k1-1); cand = cand(Q.fslot(cand) > 0);
 if ~isempty(cand) && ~nofp
     ec = edges(cand+1); [um,gm] = umap0(ec/2,a,om);
-    k2 = find(~(Q.lam*um.*gm./(ec/2).*ec/2 <= 8),1);
+    k2 = find(~(Q.nul*um.*gm./(ec/2).*ec/2 <= 8),1);
     if isempty(k2), pf = cand(end); elseif k2 > 1, pf = cand(k2-1); end
 end
 ext = false;
@@ -1635,7 +1790,7 @@ if pf == 0                                           % (no such edge: the extrap
         if nu > Q.mumax, zs = min(zs,K.ZSF*sqrt(om/nu^2 + a/nu)); end
     end
     pstart = 1;
-    while pstart + 2*gs <= np && edges(pstart+2*gs) <= zs && edges(pstart+2*gs) < 1, pstart = pstart + gs; end
+    while pstart + 2*gs <= min(np,Q.kfin) && edges(pstart+2*gs) <= zs && edges(pstart+2*gs) < 1, pstart = pstart + gs; end
     ext = pstart >= 2;
 end
 eref = edges(pstart+gs);
@@ -1915,7 +2070,7 @@ Rft = min(0.9*sqrt(Q.Rt),sqrt(ct/Q.mumax));
 pf = 0;
 if K.TFP
     pp = 2:np; e = edges(pp+1);
-    k1 = find(~(e < 1 & e <= K.FPF*Rft & e <= K.TFPZ*zm & lam*e.*e/ct <= K.TFPH),1); if isempty(k1), k1 = numel(pp) + 1; end
+    k1 = find(~(e < 1 & e <= K.FPF*Rft & e <= K.TFPZ*zm & Q.nul*e.*e/ct <= K.TFPH),1); if isempty(k1), k1 = numel(pp) + 1; end
     cand = pp(1:k1-1); cand = cand(Q.fslot(cand) > 0);
     if ~isempty(cand), pf = cand(end); end
 end
@@ -1927,7 +2082,7 @@ zc = 0; if pc > 0, zc = edges(pc+1); end
 gs = Q.gsub; ext = false; pst = 1;
 if pf == 0 && Q.cpk == 0
     zs = K.ZSF*Rft;
-    while pst + 2*gs <= pc && edges(pst+2*gs) <= zs && edges(pst+2*gs) < 1 && edges(pst+2*gs) <= 0.02*zm && ...
+    while pst + 2*gs <= min(pc,Q.kfin) && edges(pst+2*gs) <= zs && edges(pst+2*gs) < 1 && edges(pst+2*gs) <= 0.02*zm && ...
             lam*edges(pst+2*gs)^2/ct <= K.TFPH
         pst = pst + gs;
     end
@@ -1964,7 +2119,7 @@ B{4} = rblocks(K,Q,3,np,pf > 0 && ~(zcp > 0 && zcp < 2*ef),pf,jf,ef,ct,om,zcp,dz
 thc = asin(min(1,zc/zm));
 umt = ct/(2*om);
 dsc = 0.05*min(sqrt(ct/Q.mumax),sqrt(Q.Rt));
-if Q.gsub >= 6, fz = 0.125; elseif Q.gsub >= 4, fz = 0.5; else, fz = 1; end
+if Q.gmax >= 6, fz = 0.125; elseif Q.gmax >= 4, fz = 0.5; else, fz = 1; end
 Sx = 0; doray = zm <= edges(end); rhp = 0;
 if doray
     dc = pi/2 - thc; dp = -1; if thp > 0, dp = abs(thp - pi/2); end
@@ -2033,7 +2188,7 @@ end
 function ed = dpanels(K,Q,zm,umt,dc,dp,dthp,dsc,fz,sigma)
 % the edges in delta = |theta - pi/2| of the turn's mirrored panels (`thetasum2`), outward from delta = 0 to dc: the width
 % keeps the quadratic residual lam u_m max|cos th| (h/2)^2/2 below RESMAX and the step in z, z_m max|cos th| h, below TZSTEP
-% grid panels (fz of one with a fixed start from |c g0| = 25, gsub 4, and a quarter from 80, gsub 6), with max |cos th| <=
+% grid panels (fz of one with a fixed start whose finest octave has 4 panels or more, and a quarter from 6), with max |cos th| <=
 % |cos t0| + h on the panel; h <= THMAX; panels close in on the peak above the unit root at dp (width dthp); with a fixed
 % start at most TURNCAP at the panel's start and middle on both halves
 edges = Q.edges; np = numel(edges) - 1;
@@ -2210,13 +2365,17 @@ if ~isempty(ig)
         if isempty(k), k = nx + 1; end
         acc = complex(0);
         for kk = 1:k-1, acc = acc + K.LGw(kk)*v(kk,j); end
+        % (a fixed start turns the integrand and makes it fall like e^{-b s^2}: the rule is taken where the integrand's last
+        % Laguerre coefficients say that it converged; else the panels.  Until December 2026 S and A jumped where the tests
+        % above changed the rule, by up to 0.1 at no deterministic terms, c = -0.1, g0 = 45, c0 = 2)
+        if Q.g02 ~= 0 && k > 1 && max(abs(v(1:k-1,j).'*K.LGt(1:k-1,:))) > K.RAYLTOL*av(1,j), continue, end
         Et(ig(j)) = -1i*acc/lam; pan(ig(j)) = false;
     end
 end
 ip = find(pan);
 if isempty(ip), return, end
 m = numel(ip); a = zeros(1,m); h = min(um(ip)/4,2/lam); gmax = zeros(1,m); smax = 40/lam;
-hmax = Inf; if Q.g02 ~= 0, hmax = K.RAYHF/lam; end
+hmax = Inf(1,m); if Q.g02 ~= 0, hmax(:) = K.RAYHF/lam; end
 acc = complex(zeros(1,m)); prev = R0(ip); act = true(1,m);
 while any(act)
     ja = find(act);
@@ -2230,10 +2389,19 @@ while any(act)
         for g = 1:kv
             pn = pn + GW(g)*t(g,jj); pm = max(pm,abs(t(g,jj))); dmin = min(dmin,dz(g,jj));
         end
+        if isnan(pn), acc(j) = NaN; act(j) = false; continue, end      % (MAX drops a NaN: the panels would stay as narrow as they come)
+        if Q.g02 ~= 0 && kv > 1 && pm > realmin
+            % (the panel again, narrower, where the log of the integrand changes by more than RAYVAR over it; not where it has
+            % underflowed, as with a start very far out: the ratios of subnormal numbers are noise and the panels crept along)
+            tk = t(1:kv,jj); g = find(tk(2:end) ~= 0 & tk(1:end-1) ~= 0); rate = max([0; abs(log(tk(g+1)./tk(g)))./(s(g+1,jj) - s(g,jj))]);
+            if rate*h(j) > K.RAYVAR && isfinite(rate) && pm > 1e-17*gmax(j) && h(j) > 1e-6/lam
+                h(j) = max(min(h(j)/2,0.8*K.RAYVAR/rate),h(j)/16); hmax(j) = h(j); continue
+            end
+        end
         acc(j) = acc(j) + h(j)/2*pn; gmax(j) = max(gmax(j),pm);
         if ~isempty(ko) || pm < 1e-17*gmax(j), act(j) = false; continue, end
         prev(j) = Rq(NG,jj);
-        a(j) = a(j) + h(j); h(j) = min([2*h(j),max(3*dmin,0.05),hmax]);
+        a(j) = a(j) + h(j); h(j) = min([2*h(j),max(3*dmin,0.05),hmax(j)]);
         if ~(a(j) < smax), act(j) = false; end
     end
 end
@@ -2294,8 +2462,9 @@ function lb = turnbreak(K,Q,sg)
 % With a fixed start exp(g0^2 s N/P) has an essential singularity at a zero of P, which revives the integrand far beyond
 % where |E z| e^{-lam s} is negligible and as far as the Laguerre rule reaches: the whole reach, s to 120/lam at 181
 % points, is scanned without that cut for a zero of P near the ray and for the log of the integrand's modulus, |E z
-% P^{-1/2} exp(g0^2 s N/P)| e^{-lam s}, rising more than RAYGROW above its value at s = 0 (raynear of DFLimit.jl,
-% src/DFPar.jl)
+% P^{-1/2} exp(g0^2 s N/P)| e^{-lam s}, rising more than RAYGROW above its value at s = 0 and above one: only its size costs
+% digits (at s = 0 it can be e^-65).  A zero counts where the integrand, with the start's factor at its largest in any
+% direction, is above 1e-17 (raynear of DFLimit.jl, src/DFPar.jl)
 ct = sg*Q.c0; lc = Q.lam*ct; r = Q.r; lam = Q.lam;
 Lhi = log(lc/K.THB); L = log(lc/400); Lb = Lhi;
 Lv = zeros(1,0); while L < Lhi, Lv(end+1) = L; L = L + 0.1; end %#ok<AGROW>
@@ -2311,8 +2480,8 @@ if ~isempty(Lv)
         Pv = C(r+1,:); for k = r:-1:1, Pv = Pv.*sc + C(k,:); end
         Nv = N(r,:); for k = r-1:-1:1, Nv = Nv.*sc + N(k,:); end
         fT = reshape(abs(Pv) < K.BRK_TAU*max(1,abs(sc).^r.*abs(C(r+1,:))),181,m);
-        lv = reshape(log(abs(E(:).'.*z(:).')) - log(abs(Pv))/2 + Q.g02*real(sc.*Nv./Pv),181,m) - lam*S;
-        fG = lv > lv(1,:) + K.RAYGROW;
+        l0 = reshape(log(abs(E(:).'.*z(:).')) - log(abs(Pv))/2,181,m) - lam*S; fx = reshape(Q.g02*sc.*Nv./Pv,181,m); lv = l0 + real(fx);
+        fT = fT & l0 + abs(fx) > -39; fG = lv > max(lv(1,:),0) + K.RAYGROW;
         fF = E == 0;
         for j = 1:m
             k = find(fF(:,j) | fT(:,j) | fG(:,j),1);
@@ -2353,11 +2522,12 @@ end
 function T = newtab(K,sg,turn,lb)
 % a table (LTab of DFPar.jl): on the turning side V, Dv hold S, S' and VA, DA, VB A, A', B = lam u* A; lb the break
 % (TURNBREAK; Inf on the monotone side), at and above which A = 0 and S = Psi, with the asymptotic fit above LTOP0 on
-% both sides; yr the turning side's rules in y for S (SRULE2), by bucket of kappa and length
+% both sides; yr the rules in y for S made for this table (SRULE2, YCHIRP); unres what is left unresolved, the largest, and ur
+% that of each base interval
 T = struct('sg',sg,'built',false(1,K.NB),'map',zeros(1,K.NMAP),'lo',zeros(1,0),'w',zeros(1,0),'off',zeros(1,0),'mt',zeros(1,0), ...
     'V',complex(zeros(0,1)),'Dv',complex(zeros(0,1)),'nev',0,'unres',0,'ltop',K.LTOP0,'asy',complex(zeros(0,1)),'turn',turn, ...
-    'VA',complex(zeros(0,1)),'DA',complex(zeros(0,1)),'VB',complex(zeros(0,1)),'lb',lb,'yr',[],'P',[]);
-if turn, T.yr = containers.Map('KeyType','char','ValueType','any'); end
+    'VA',complex(zeros(0,1)),'DA',complex(zeros(0,1)),'VB',complex(zeros(0,1)),'lb',lb,'yr',[],'P',[],'ur',zeros(1,K.NB));
+T.yr = containers.Map('KeyType','char','ValueType','any');
 end
 
 function [T,Q] = tabof(Q,sg)
@@ -2453,8 +2623,8 @@ for j = 1:nbs
         [lo,w,n,cv,cd,cb] = acc{j}{q}{:};
         if ~okf(cv,cd,cb)
             um_ = max(abs(cv(end-2:end)),[],'includenan'); ud_ = max(abs(cd(end-2:end)),[],'includenan'); ub_ = 0;
-            if T.turn, ub_ = max(abs(cb(end-2:end))); end
-            T.unres = max([T.unres, um_, ud_, ub_],[],'includenan');
+            if T.turn, ub_ = max(abs(cb(end-2:end)))/10; end
+            u_ = max([um_, ud_, ub_],[],'includenan'); T.ur(bs(j)) = max(T.ur(bs(j)),u_,'includenan'); T.unres = max(T.unres,u_,'includenan');
         end
         if n == 9, U = K.UM9; elseif n == 17, U = K.UM17; else, U = K.UM33; end
         T.off(end+1) = numel(T.V); T.mt(end+1) = size(U,1);
@@ -2497,7 +2667,7 @@ while ~isempty(pd)
         elseif ~fin && cut
             h = floor(nw/2)*K.WF; half = [half, [pd(1,i) pd(1,i); pd(2,i) pd(2,i)+h; h pd(3,i)-h; pd(4,i)+1 pd(4,i)+1]]; %#ok<AGROW>
         else
-            if ~fin, T.unres = max([T.unres a b],[],'includenan'); end
+            if ~fin, u = max([a b],[],'includenan'); jb = bs(pd(1,i)); T.ur(jb) = max(T.ur(jb),u,'includenan'); T.unres = max(T.unres,u,'includenan'); end
             dn(:,end+1) = pd(:,i); dc(:,end+1) = {cv; cd}; %#ok<AGROW>
         end
     end
@@ -2728,11 +2898,15 @@ for p = 1:np
 end
 y = vertcat(cy{:});
 Y = struct('ylog',2*log(y),'yc',cos(y.*y),'ys',sin(y.*y),'yw',vertcat(cw{:}),'yend',yend,'neul',neul,'eps',ye(1),'edges',ye);
+Y = yweights(Y);
+end
+
+function Y = yweights(Y)
 % (for YTAB: the weights with those of Euler's transformation, each partial sum at the last neul + 1 panel ends counting
 % binomial(neul, j)/2^neul, times 2 e^{i y^2} e^{-i pi/4}/pi^{3/2}: kr multiplies Im G and s ki Re G)
-b = 1; for j = 1:neul, b = conv(b,[0.5 0.5]); end
+neul = Y.neul; np = numel(Y.yend); b = 1; for j = 1:neul, b = conv(b,[0.5 0.5]); end
 e = ones(1,np); e(np-neul+1:np) = fliplr(cumsum(b(end:-1:2)));
-nn = diff([0 yend]); w = Y.yw.*repelem(e(:),nn(:))*(sqrt(2)/pi^1.5);
+y = exp(Y.ylog/2); nn = diff([0 Y.yend]); w = Y.yw.*repelem(e(:),nn(:))*(sqrt(2)/pi^1.5);
 Y.kr = w.*(Y.yc + Y.ys); Y.ki = w.*(Y.ys - Y.yc);
 % (their moments: the sums over the first nodes against y^j, j < NASY, and log y^2)
 K = kc(); yp = y.^(0:K.NASY-1); z1 = zeros(1,K.NASY);
@@ -2740,9 +2914,31 @@ Y.mr = [z1; cumsum(Y.kr.*yp)]; Y.mi = [z1; cumsum(Y.ki.*yp)]; Y.li = [0; cumsum(
 end
 
 function Y = yrule(Q)
-% the rule in y for the law: octaves split in osub = 1 (c >= -20), 2 (to -60), 3 (to -200), 4
-cm = Q.cmin;
-if cm >= -20, Y = yrules('ns',1); elseif cm >= -60, Y = yrules('ns',2); elseif cm >= -200, Y = yrules('ns',3); else, Y = yrules('ns',4); end
+% the rule in y for the law: octaves split in osub = 1 (c >= -20), 2 (to -60), 3 (to -200), 4; Q.nh half periods (NHSTART)
+Y = ybase(kc(),yrulek(Q),Q.nh);
+end
+
+function Y = ychirp(K,Q,T,q,Y,jk)
+% the rule Y in y for Psi (the turning side: S; jk tells its bucket) at a q much nearer zero than the mass of T: the start's
+% factor exp(-i (m/q)^2 y^2) turns faster than the kernel, all of it below y = sqrt(pi) in the end, where the base rule has a
+% few panels an octave.  The half periods of the factor are merged in, NGC2 points each, up to where it dies out (NHSTART); one
+% rule a bucket (m/q)^2 in [2^j, 2^(j+1)), kept in the table.  (Without it F at x = -2 was off by 5e-6 for no deterministic
+% terms, c = -10, g0 = 25, and by 4e-5 for an intercept, c = -30, g0 = 30, where F is one; ychirp of DFPar.jl)
+r2 = (Q.mt/q)^2;
+if ~(Q.nc > K.NCCHIRP && r2 > 2), return, end
+j = floor(log2(r2)); key = sprintf('c%d,%d,%d',j,numel(Y.edges),jk);
+if isKey(T.yr,key), Y = T.yr(key); return, end
+rm = 1 + 2^(j + 1); rl = max(2^j*(Q.mlo/Q.mt)^2,1);
+Y = ymerge(Y,sqrt((1:min(ceil(Q.nc*rm/rl),4096))*pi/rm),K.NGC2);
+if jk == -100, Y = yweights(Y); end
+T.yr(key) = Y;
+end
+
+function tf = sde(Q)
+% S's tail in y by the DE rule (YTAIL)?  It takes S as smooth beyond the break's image; with c0 < 0 the start's factor is part of
+% S and turns there until it dies out, so with more than a few half periods of it the rule with Euler, of the length that
+% NHSTART sets (no deterministic terms, c = -1, g0 = 50, c0 = -8: F off by 3e-2)
+tf = Q.nc <= 8;
 end
 
 function Y = yrules(kind,k,nh)
@@ -2998,23 +3194,23 @@ if T.turn
     ct = sg*Q.c0; kap = 4*Q.lam*ct/q^2; mu = sg - kap; k = yrulek(Q);
     yb = exp((lq - T.lb)/2);
     if abs(mu) < K.MUS
-        Y = ybase(K,k,nhfor(K,yb)); YS = Y; mode = 1; lqe = 0;
+        Y = ybase(K,k,max(Q.nh,nhfor(K,yb))); YS = ychirp(K,Q,T,q,Y,-99); mode = 1; lqe = 0;
         lo = max(K.LG0,min(lq - Y.ylog(end),lq + log(max(abs(mu),1e-12)) - 2*log(Y.edges(end)))) - 1e-9;
         hi = max(lq - 2*log(Y.eps),K.LA1);
         return
     end
     lqe = lq + log(abs(mu));
-    Y = ybase(K,k,nhfor(K,sqrt(abs(mu))*yb));
-    YS = srule2(K,Q,T,k,kap,mu,nhfor(K,yb));
+    Y = ybase(K,k,max(Q.nh,nhfor(K,sqrt(abs(mu))*yb)));
+    YS = ychirp(K,Q,T,q,srule2(K,Q,T,k,kap,mu,max(Q.nh,nhfor(K,yb))),floor(log2(kap)));
     ybe = sqrt(abs(mu))*yb;                          % (the head to Y_h, the DE tail's nodes to x = Y_h^2 + 124)
     yhS = YS.edges(min(max(ssfirst(YS.edges,max(yb,sqrt(pi))),1),numel(YS.edges)));
     yhA = Y.edges(min(max(ssfirst(Y.edges,max(ybe,sqrt(pi))),1),numel(Y.edges)));
-    if yb < 0.9*YS.edges(end), loS = lq - log(yhS^2 + 130); else, loS = lq - YS.ylog(end); end
+    if sde(Q) && yb < 0.9*YS.edges(end), loS = lq - log(yhS^2 + 130); else, loS = lq - YS.ylog(end); end
     if ybe < 0.9*Y.edges(end), loA = lqe - log(yhA^2 + 130); else, loA = lqe - Y.ylog(end); end
     mode = 2; lo = min(loS,loA) - 1e-9; hi = max(max(lq,lqe) - 2*log(Y.eps),K.LA1);
     return
 end
-Y = yrule(Q); YS = Y; mode = 0; mu = 0; lqe = 0;
+Y = ychirp(K,Q,T,q,yrule(Q),-100); YS = Y; mode = 0; mu = 0; lqe = 0;
 lo = lq - Y.ylog(end) - 1e-9; hi = lq - 2*log(Y.eps);
 end
 
@@ -3091,6 +3287,26 @@ end
 J = 2*acc;
 end
 
+function [lo,hi,Q] = yreach(Q,q)
+% fills the table where the value at q (not in the gap) reads it and returns that stretch of L, the further reach of the turning
+% side's rules (YINT) included (yreach! of DFPar.jl)
+K = kc(); [T,lq,mode,Y,YS,mu,lqe,lo,hi,Q] = yplan(Q,q,side(q));
+T = ensure(Q,T,lo,hi);
+if mode == 1                                         % (the panels near x* read A further down in L)
+    [yz,T] = apanok1(K,Q,T,lq,mu,Y,exp((lq - T.lb)/2),hi);
+    if yz > 0, lo = min(lo,lq - 2*log(yz)); end
+elseif mode == 2 && ~(exp((lq - T.lb)/2) >= YS.edges(end))
+    ybe = exp((lqe - T.lb)/2);                       % (the panels, and the rule with Euler, read A further down in L)
+    [apn,T] = apanok(K,Q,T,lqe,Y,ybe,hi);
+    if apn
+        lo = min(lo,lqe - 2*log(K.APANF*Y.edges(end)));
+    elseif ~(ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe))
+        lo = min(lo,lqe - Y.ylog(end) - 1e-9); T = ensure(Q,T,lo,hi);
+    end
+end
+Q = settab(Q,T);
+end
+
 function [v,Q] = yint(Q,q,sg,der)
 % the integral over y, as Im(e^{-i sg pi/4} ...)/pi^1.5; on the turning side the chirp term with the kernel exp(i mu y^2),
 % mu = sg - 4 lam ct/q^2, by the same rule in y' = sqrt|mu| y, times |mu|^{-1/2}: the head by the rule (the panel that
@@ -3107,7 +3323,7 @@ switch mode
     case 1
         yb = exp((lq - T.lb)/2);
         [yz1,T] = apanok1(K,Q,T,lq,mu,Y,yb,hi); Q = settab(Q,T);      % (near x*, A dies out: by panels in y as well)
-        if yb < 0.9*YS.edges(end), J = yheadtail(K,T,lq,sg,der,false,YS,yb); else, J = yraw(K,T,lq,sg,der,false,YS,yb); end
+        if sde(Q) && yb < 0.9*YS.edges(end), J = yheadtail(K,T,lq,sg,der,false,YS,yb); else, J = yraw(K,T,lq,sg,der,false,YS,yb); end
         if yz1 > 0, J = J + apanels(K,T,lq,mu,der,yb,yz1); else, J = J + yrawA_near2(K,T,lq,mu,der,Y); end
     otherwise
         yb = exp((lq - T.lb)/2);
@@ -3125,7 +3341,7 @@ switch mode
             [apn,T] = apanok(K,Q,T,lqe,Y,ybe,hi); Q = settab(Q,T);
             ade = ~apn && ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe);
             if ~ade && ~apn, T = ensure(Q,T,lqe - Y.ylog(end) - 1e-9,hi); Q = settab(Q,T); end
-            if yb < 0.9*YS.edges(end), JS = yheadtail(K,T,lq,sg,der,false,YS,yb); else, JS = yraw(K,T,lq,sg,der,false,YS,yb); end
+            if sde(Q) && yb < 0.9*YS.edges(end), JS = yheadtail(K,T,lq,sg,der,false,YS,yb); else, JS = yraw(K,T,lq,sg,der,false,YS,yb); end
             if ade
                 JA = yheadtail(K,T,lqe,se,der,true,Y,ybe);
             elseif apn
@@ -3184,16 +3400,33 @@ end
 y = x*b1 - b2 + c(1);
 end
 
-function tf = unresolved(Q,q)
-% the guard: has the table of q's side left Psi unresolved beyond UNRESMAX (a fixed start with |c g0| above about 30), or,
-% with a fixed start, has a node's exponent from the stored coefficients differed from the linear system's by more than
+function [tf,Q] = unresolved(Q,q)
+% the guard: has the value at q (not in the gap) read a base interval of the table left unresolved beyond UNRESMAX, or, with a
+% fixed start, has a node's exponent from the stored coefficients differed from the linear system's by more than
 % CHKMAX, or the transform's modulus from them exceeded one by more than PHIMAX (EXPCHK)?  The first measures the
 % smoothness of the table and does not see an error of the transform that varies smoothly (a fixed start with two breaks
 % or more until 19 December 2026: errors of order one in F at an indicator of zero); the other two look at the transform
-% itself, at the set-up of the law
+% itself, at the set-up of the law.  Only the intervals that q itself reads count (YREACH), so that the answer does not depend on
+% the arguments asked for before (until December 2026 the largest of all intervals built decided)
 K = kc();
-if side(q) > 0, T = Q.tabs{1}; else, T = Q.tabs{2}; end
-tf = ~nodesok(Q) || (~isempty(T) && ~(T.unres <= K.UNRESMAX));   % (a NaN trips it)
+if side(q) > 0, i = 1; else, i = 2; end
+tf = true; if ~nodesok(Q), return, end
+T = Q.tabs{i}; if isempty(T) || T.unres <= K.UNRESMAX, tf = false; return, end
+if isnan(T.unres), return, end                       % (a NaN trips it)
+[lo,hi,Q] = yreach(Q,q); T = Q.tabs{i};
+b = min(max(sum(K.BASES <= lo),1),K.NB):min(max(sum(K.BASES <= min(hi,T.ltop - 1e-9)),1),K.NB);
+tf = any(~(T.ur(b) <= K.UNRESMAX));
+end
+
+function tf = anyunres(Q)
+% has any base interval built so far been left unresolved, or a node's check failed?  (If not, no value need look further.)
+K = kc(); tf = ~nodesok(Q); for i = 1:2, T = Q.tabs{i}; tf = tf || (~isempty(T) && ~(T.unres <= K.UNRESMAX)); end
+end
+
+function [tf,Q] = gapunres(Q)
+% the guard for the series on the gap: the nodes of GAPFIT, on both sides
+K = kc(); tf = anyunres(Q); if ~tf, return, end
+for x = K.QG*cos(pi*((0:K.NGAP-1) + 0.5)/K.NGAP), [tf,Q] = unresolved(Q,x); if tf, return, end, end
 end
 
 function tf = nodesok(Q)
@@ -3212,42 +3445,40 @@ if isempty(w), w = 'does not pass its checks'; else, w = strjoin(w,' and '); end
 end
 
 function [v,Q] = handval(Q,q,kind)
+Q.neng = Q.neng + 1;
 if nosecond(Q)
-    % (a fixed start under regimes, or with GLS detrending in the denominator (kappa = 0, lam = 1/2): the inversion on paths
-    % does not compute the first and fails for the second where the guard trips, so there is no value)
+    % (where the guard trips the old engines are no reference for a fixed start: above the unit root and far from zero they are
+    % off by up to 0.06 or fail without a sign; nor under regimes, whose closed form the formula does not use)
     v = NaN; nohandwarn(Q); return
 end
-% a value the formula does not take (its guard, UNRESOLVED), by the fixed rule: the classical (low-rank) engine for a
+% a value the formula does not take (its guard, UNRESOLVED), by the fixed rule: NaN with a fixed start or regimes; else the classical (low-rank) engine for a
 % classical design, the general engine's inversion on paths otherwise or where the classical one refuses; the warning
 % dfdet:parabola once for each case, naming which of the guard's checks failed; where the inversion on paths has no value
 % either (NaN), NaN with a second warning dfdet:parabola, once for each case
-Q.neng = Q.neng + 1;
 cas = '';
 if isempty(Q.vol) && isscalar(Q.c)
-    S = ltratio_spec(Q.D,struct('start',Q.start,'g0',Q.g0,'gls',Q.gls)); cas = S.case;
+    S = ltratio_spec(Q.D,struct('start',Q.start,'g0',0,'gls',Q.gls)); cas = S.case;
 end
-if strcmp(Q.start,'fixed'), g0 = Q.g0; else, g0 = 0; end
 if kind == 1, md = 'cdf'; else, md = 'pdf'; end
 if ~isempty(cas)
     try
-        v = ltratio_dist(q,cas,Q.c,struct('c0',Q.c0,'g0',g0,'engine','classical'),md);
+        v = ltratio_dist(q,cas,Q.c,struct('c0',Q.c0,'engine','classical'),md);
         handwarn(Q,'the classical engine',cas);
         return
     catch ME
         if ~(strncmp(ME.identifier,'ltratio:',8) || strncmp(ME.identifier,'dfdet:',6) || strncmp(ME.identifier,'dfx:',4)), rethrow(ME); end
     end
 end
-o = struct('c0',Q.c0,'start',Q.start,'g0',g0,'gls',Q.gls,'vol',Q.vol);
+o = struct('c0',Q.c0,'start',Q.start,'gls',Q.gls,'vol',Q.vol);
 if kind == 1, v = dfdet_cdf_old(q,Q.D,Q.c,o); else, v = dfdet_pdf_old(q,Q.D,Q.c,o); end
 eng = 'the general engine''s inversion on paths';
-if strcmp(Q.start,'fixed') && isscalar(Q.c) && Q.c > 0, eng = [eng ' (documented to 3.2e-6 only for a fixed start above the unit root)']; end
 handwarn(Q,eng,cas);
 if isnan(v), handwarn(Q,'the general engine''s inversion on paths',cas,q); end
 end
 
 function tf = nosecond(Q)
-% whether the law has no second method where the guard trips: a fixed start under regimes, or in the denominator
-tf = Q.fixed && (Q.invol || (~isempty(Q.gls) && Q.lam == 0.5));
+% whether the law has no second method where the guard trips: a fixed start, or regimes
+tf = Q.fixed || Q.invol;
 end
 
 function nohandwarn(Q)
@@ -3269,7 +3500,9 @@ nm = 'a design'; if isfield(Q.D,'name') && ~isempty(Q.D.name), nm = char(Q.D.nam
 if nargin > 3 && isnan(q)
     m = sprintf('the t-ratio''s distribution, %s, c = %s',nm,mat2str(Q.c));
     if Q.c0 ~= 0, m = [m sprintf(', c0 = %g',Q.c0)]; end
-    m = [m sprintf(', start = ''fixed'', g0 = %g',Q.g0) eng];
+    if ~strcmp(Q.start,'zero'), m = [m sprintf(', start = ''%s''',Q.start)]; end
+    if Q.fixed, m = [m sprintf(', g0 = %g',Q.g0)]; end
+    m = [m eng];
     if ~isempty(Q.gls), m = [m sprintf(', gls = %g',Q.gls)]; end
     warning('dfdet:parabola','%s: the formula along parabolas %s here; NaN is returned',m,guardwhy(Q)); return
 end
@@ -3296,11 +3529,11 @@ if q == Inf, v = 1; return, end
 if isscalar(Q.c) && Q.c > K.CP2MAX, [v,Q] = handval(Q,q,1); return, end
 if abs(q) < K.QG/2
     if isempty(Q.gap), Q = gapfit(Q); end
-    if unresolved(Q,-1) || unresolved(Q,1), [v,Q] = handval(Q,q,1); return, end
+    [bad,Q] = gapunres(Q); if bad, [v,Q] = handval(Q,q,1); return, end
     v = clenshaw(Q.gap{1},q/K.QG); return
 end
 [v,Q] = fcdf(Q,q);
-if unresolved(Q,q), [v,Q] = handval(Q,q,1); end
+[bad,Q] = unresolved(Q,q); if bad, [v,Q] = handval(Q,q,1); end
 end
 
 function [v,Q] = ppdf(Q,q)
@@ -3311,13 +3544,13 @@ if isinf(q), v = 0; return, end
 if isscalar(Q.c) && Q.c > K.CP2MAX, [v,Q] = handval(Q,q,2); return, end
 if abs(q) < K.QG/2
     if isempty(Q.gap), Q = gapfit(Q); end
-    if unresolved(Q,-1) || unresolved(Q,1), [v,Q] = handval(Q,q,2); return, end
+    [bad,Q] = gapunres(Q); if bad, [v,Q] = handval(Q,q,2); return, end
     v = clenshaw(Q.gap{2},q/K.QG); return
 end
 % (numerator of rank one, c0 > 0: the density is infinite at x* = -2 sqrt(lam c0), where the chirp's frequency vanishes)
 if Q.c0 > 0 && Q.r == 1 && abs(q + 2*sqrt(Q.lam*Q.c0)) <= 1e-12*abs(q), v = Inf; return, end
 [v,Q] = fpdf(Q,q);
-if unresolved(Q,q), [v,Q] = handval(Q,q,2); end
+[bad,Q] = unresolved(Q,q); if bad, [v,Q] = handval(Q,q,2); end
 end
 
 function [v,Q] = pvals(Q,x,which)
@@ -3329,16 +3562,20 @@ K = kc();
 v = zeros(size(x)); n = numel(x);
 if Q.fast && n > 1 && ~(isscalar(Q.c) && Q.c > K.CP2MAX)
     % (the points on the side where the parabola does not turn: their tables, then all of them by YTAB)
-    Q0 = Q; done = false(size(x));
+    done = false(size(x));
     for sg = [1 -1]
         if sg*Q.c0 > 0, continue, end
         k = find(isfinite(x) & abs(x) >= K.QG/2 & (x <= 0) == (sg == 1)); if isempty(k), continue, end
-        [T,Q] = tabof(Q,sg); Y = yrule(Q); lq = reshape(2*log(abs(x(k))/2),1,[]);
-        T = ensure(Q,T,min(lq) - Y.ylog(end) - 1e-9,max(lq) - 2*log(Y.eps)); Q = settab(Q,T);
-        [y,ok] = ytab(K,T,lq,sg,which == 2,Y);
-        if ok && ~unresolved(Q,-sg), done(k) = true; if which == 1, v(k) = 0.5 - y; else, v(k) = -2./reshape(x(k),1,[]).*y; end, end
+        r2 = zeros(size(x(k))); if Q.nc > K.NCCHIRP, r2 = (Q.mt./x(k)).^2; end      % (the points of one rule in y together, YCHIRP)
+        jk = -ones(size(r2)); jk(r2 > 2) = floor(log2(r2(r2 > 2)));
+        for j = reshape(unique(jk),1,[])
+            kj = k(jk == j); [T,Q] = tabof(Q,sg); Y = ychirp(K,Q,T,x(kj(1)),yrule(Q),-100); lq = reshape(2*log(abs(x(kj))/2),1,[]);
+            T = ensure(Q,T,min(lq) - Y.ylog(end) - 1e-9,max(lq) - 2*log(Y.eps)); Q = settab(Q,T);
+            [y,ok] = ytab(K,T,lq,sg,which == 2,Y);
+            if ok, done(kj) = true; if which == 1, v(kj) = 0.5 - y; else, v(kj) = -2./reshape(x(kj),1,[]).*y; end, end
+        end
     end
-    if unresolved(Q,-1) || unresolved(Q,1), done(:) = false; if nosecond(Q), Q = Q0; end, end
+    if anyunres(Q), done(:) = false; end
     if which == 2 && Q.c0 > 0 && Q.r == 1, done(abs(x + 2*sqrt(Q.lam*Q.c0)) <= 1e-12*abs(x)) = false; end
     if all(done(:)), return, end
     if any(done(:)), k = find(~done); [w,Q] = pvals(Q,x(k),which); v(k) = w; return, end
@@ -3351,29 +3588,14 @@ if n < 4
 end
 fo = isfinite(x) & abs(x) >= K.QG/2;
 if which == 2 && Q.c0 > 0 && Q.r == 1, fo = fo & ~(abs(x + 2*sqrt(Q.lam*Q.c0)) <= 1e-12*abs(x)); end
-mono = false(size(x)); lq = zeros(size(x)); Q0 = Q;
+mono = false(size(x)); lq = zeros(size(x));
 for k = find(fo(:)).'
-    sg = side(x(k));
-    [T,lqk,mode,Y,YS,mu,lqe,lo,hi,Q] = yplan(Q,x(k),sg);
-    T = ensure(Q,T,lo,hi);
-    % (the turning side: the table also where YINT reads it further, A's panels and the rule with Euler, before the values,
-    % as prefill! of DFLimit.jl does)
-    if T.turn && mode == 1
-        [~,T] = apanok1(K,Q,T,lqk,mu,Y,exp((lqk - T.lb)/2),hi);
-    elseif T.turn && mode == 2 && ~(exp((lqk - T.lb)/2) >= YS.edges(end))
-        ybe = exp((lqe - T.lb)/2);
-        [apn,T] = apanok(K,Q,T,lqe,Y,ybe,hi);
-        if ~apn && ~(ybe < 0.9*Y.edges(end) && ~aosc(K,T,lqe,Y,ybe)), T = ensure(Q,T,lqe - Y.ylog(end) - 1e-9,hi); end
-    end
-    Q = settab(Q,T);
-    mono(k) = mode == 0; lq(k) = lqk;
+    % (the table where the value reads it, the turning side's further reach included, before the values, as prefill! of
+    % DFLimit.jl does; the points of the monotone side together where their rule in y is the law's, YCHIRP)
+    [~,~,Q] = yreach(Q,x(k));
+    mono(k) = ~(side(x(k))*Q.c0 > 0) && ~(Q.nc > K.NCCHIRP && (Q.mt/x(k))^2 > 2); lq(k) = 2*log(abs(x(k))/2);
 end
-if unresolved(Q,-1) || unresolved(Q,1)
-    mono(:) = false;
-    % (no second method: from the tables as they were, since those of the points together would trip at every point where
-    % DFLimit.jl gives the values that come before the one at which the guard trips)
-    if nosecond(Q), Q = Q0; end
-end
+if anyunres(Q), mono(:) = false; end
 for sg = [1 -1]
     k = find(mono(:) & (sg == 1) == (x(:) <= 0));
     if isempty(k), continue, end
@@ -3464,7 +3686,7 @@ end
 % the double-exponential rule for Fourier integrals in v = 1/|w|.  The MATLAB code evaluates a batch of points at once.
 function [F,f,ok] = shift_dist(D,x,c,rho,c0,start,g0,which)
 % the values at the finite points x (which 1 F, 2 f, 3 both; the other []); ok false where the law's real tables are not
-% resolved (nothing computed: the caller takes the normal average on the old engines, with a warning)
+% resolved (nothing computed: the caller takes the normal average on the old engines, or NaN with a fixed start, with a warning)
 if ~strcmp(start,'fixed'), g0 = 0; end
 S = slaw_get(D,c,c0,start,g0,rho);
 F = []; f = []; ok = S.ok;
@@ -3499,9 +3721,9 @@ eta = (1 - rho^2)/(2*rho^2);
 for sg = [1 -1]
     [T,Q] = tabof(Q,sg); T = ensure(Q,T,max(K.LG0,log(eta) - K.SLLOW),K.LTOP); Q = settab(Q,T);
 end
-ok = ~(unresolved(Q,-1) || unresolved(Q,1));
+ok = ~anyunres(Q);
 k = yrulek(Q);
-YD = ynodes(K.NHALF,10,20,max(2,K.YBPAR(k,1)),16,K.YBPAR(k,2),K.YBPAR(k,3),-48,-48);
+YD = ynodes(Q.nh,10,20,max(2,K.YBPAR(k,1)),16,K.YBPAR(k,2),K.YBPAR(k,3),-48,-48);
 t1 = newtab(K,1,false,Inf); t1.ltop = K.LTOP; t2 = newtab(K,-1,false,Inf); t2.ltop = K.LTOP;   % (built to LTOP, the one-term form above)
 S = struct('Q',Q,'rho',rho,'eta',eta,'R',{{prule(K,Q,1,eta),prule(K,Q,-1,eta)}},'tabs',{{t1,t2}},'Y',yrule(Q),'YD',YD,'ok',ok,'key','');
 end

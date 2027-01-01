@@ -38,8 +38,9 @@ function varargout = dfdet_tree(op,varargin)
 %   Mo (DFDET_STARTMODEL, or DFDET_VOL, DFDET_STEP with regimes), c the local
 %   alternative (used without regimes), for the arguments t = i z^2 up to the
 %   z where the transform falls below tol; [] where the blocks do not serve
-%   the law (c > 0, a fixed start in the denominator, more than 12 trend
-%   functions or a degree above 7).
+%   the law, which is without regimes only (c > 0, a fixed start in the
+%   denominator, more than 12 trend functions or a degree above 7): with
+%   regimes the transform always comes from the blocks.
 %   [lD,C,N,cf] = DFDET_TREE('eval',T,tau): log D_V(t) and the coefficients C (a
 %   column a value of tau) of D(s,t)/D_V(t) in s at t = i tau; with a fixed
 %   start cf and the coefficients N of the start's part, E1(s) = s N(s)/P(s)
@@ -67,20 +68,20 @@ end
 % ---------------------------------------------------------------------------------------------------- the blocks ------
 function T = tree_model(D,c,Mo,gls,tol)
 T = []; M = [];
-P = Mo.P; if isfield(Mo,'vm'), P = Mo.Mi.P; end
-if P.p > 12 || any(cellfun(@(G) size(G,1),P.g) > 8), return, end
-if isfield(Mo,'vm')
+regs = isfield(Mo,'vm'); P = Mo.P;
+if ~regs && (P.p > 12 || any(cellfun(@(G) size(G,1),P.g) > 8)), return, end
+if regs
     if isfield(Mo,'step'), M = Mo; else, V = struct('lam',Mo.lam,'om',Mo.om); cr = Mo.cr; end
 else
     if ~(isscalar(c) && c <= 0), return, end
     V = struct('lam',[0 1],'om',1); cr = c;
 end
 if strcmp(Mo.start,'fixed')
-    Mi = Mo; if isfield(Mo,'vm'), Mi = dfdet_startmodel(D,-1,'fixed',Mo.g0,gls); end
-    if Mi.cq ~= 0 || any(Mi.bq ~= 0) || size(Mi.A,1) ~= Mi.P.N, return, end      % (the start in the denominator: DFDET_GLS)
-    M = dfdet_step('model',D,V,cr,'zero',gls);
-    if M.N ~= Mi.P.N, return, end
-    M.start = 'fixed'; M.g0 = Mi.g0; M.yb = Mi.yb;
+    Mi = Mo; if regs, Mi = dfdet_startmodel(D,-1,'fixed',Mo.g0,gls); end
+    den = Mi.cq ~= 0 || any(Mi.bq ~= 0);                          % (the start in the denominator: DFDET_GLS)
+    if ~regs && den, return, end
+    if den, M = dfdet_step('model',D,V,cr,'zero',gls,Mi.P); else, M = dfdet_step('model',D,V,cr,'zero',gls); end
+    M.start = 'fixed'; M.g0 = Mi.g0; M.yb = Mi.yb; M.bq = Mi.bq(:); M.cq = Mi.cq;
 elseif isempty(M)
     M = dfdet_step('model',D,V,cr,Mo.start,gls);
 end
@@ -293,6 +294,7 @@ end
 S = complex(zeros(nt,Nn,Nn));
 fac = exp(as + ls - L0).*iW;                                    % (e^{scales}/W, lanes x blocks)
 stat = strcmp(M.start,'stationary'); fix = strcmp(M.start,'fixed');
+lin = fix && (M.cq ~= 0 || any(M.bq ~= 0));                     % (a fixed start in the denominator)
 if p > 0
     R1 = B(:,3:q,:); R2 = B(:,q+3:2*q,:); s3 = @(v) reshape(v,nt,1,K);
     Tr = R1.*s3(p1) + R2.*s3(p2); Fr = R1.*s3(f1) + R2.*s3(f2);
@@ -337,7 +339,8 @@ end
 t = 1i*tau; Sr = reshape(S,nt*Nn,Nn);
 A = -2*t.*reshape(Sr*M.B,nt,Nn,Nn); A(:,:,1) = A(:,:,1) + b1.*S(:,:,1);
 for i = 1:Nn, A(:,i,i) = A(:,i,i) + 1; end
-Y = cat(3,reshape(Sr*M.Lx,nt,Nn,r),mn); A0 = A; Y0 = Y;
+Y = cat(3,reshape(Sr*M.Lx,nt,Nn,r),mn); if lin, Y = cat(3,Y,reshape(Sr*M.bq,nt,Nn)); end
+A0 = A; Y0 = Y;
 dt = complex(ones(nt,1)); bad = false(nt,1);
 for k = 1:Nn
     pv = A(:,k,k); dt = dt.*pv; i = k+1:Nn;
@@ -360,9 +363,17 @@ C = ccoef(Hh,nt,r);
 N = complex(zeros(r,nt)); cf = complex(zeros(1,nt));
 if fix
     % cf = phi(0)/2 + m' M_0^{-1} (t B - b_1/2 E_11) m, and N(s) = w' Dv adj(I - s H') w, w = L' (M_0'^{-1} m + yb), by v_k =
-    % H' v_{k-1} + C_k w, v_0 = w, N_k = (Dv w)' v_k
+    % H' v_{k-1} + C_k w, v_0 = w, N_k = (Dv w)' v_k.  With the start in the denominator (GLS detrending) V has J(0) b' (ell + J(0)
+    % y) + J(0)^2 cq more, b = M.bq, y = M.yb: t b/2 in the right-hand side of cf, then t (cq + b' y + b' m/2 + h' (t (B m + b/2) -
+    % b_1/2 E_11 m)) with h = M_0'^{-1} Sigma b, and t h in w
     g = Y(:,:,r+1);
-    cf = (p2(:,1).*ip1/2 + sum(g.*(t.*(mn*M.B)),2) - b1/2.*g(:,1).*mn(:,1)).';
+    cf = p2(:,1).*ip1/2 + sum(g.*(t.*(mn*M.B)),2) - b1/2.*g(:,1).*mn(:,1);
+    if lin
+        h = Y(:,:,r+2); bh = M.bq.'/2;
+        cf = cf + t.*(g*bh.') + t.*(M.cq + M.bq.'*M.yb(:) + mn*bh.' + sum(h.*(t.*(mn*M.B + bh)),2) - b1/2.*h(:,1).*mn(:,1));
+        g = g + t.*h;
+    end
+    cf = cf.';
     w = (g + M.yb(:).')*M.Lx; v = w; Dw = w.*M.Dv(:).';
     for k = 0:r-1
         if k > 0, v = reshape(sum(Hh.*v,2),nt,r) + C(k+1,:).'.*w; end

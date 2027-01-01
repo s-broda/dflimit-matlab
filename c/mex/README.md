@@ -163,7 +163,7 @@ method's: `c/test/par_timing_c_t1.txt`). With this folder ahead of `matlab/` on 
 `ltratio_icdf`, `dfdet_cdf`, `dfdet_pdf` and `dfdet_icdf` of `matlab/` hand their calls to the C formula as well
 (`info.engine` is `'C'`; `ltratio_switch('mex', false)` keeps them in MATLAB), and their `_old` forms, `ltratio_mom`
 and the other functions run on the C engine as before. `det_check.m` checks the old functions,
-`par_mex_check.m` the new ones against `par_ref.txt` (536 checks).
+`par_mex_check.m` the new ones against `par_ref.txt` (1,700 checks).
 
 The start and g0 of the point-optimal statistic and of MSB are the last two arguments of `ltratio('det', ...)`: with
 `W = ltratio('design', 'weight', ltratio('design', 'trend', 1))`, `ltratio('det', 'ptenvelope', W, -10, 0.05, [], [], [], [], 2, 0)`

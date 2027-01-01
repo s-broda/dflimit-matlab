@@ -22,7 +22,7 @@ function [F,info] = dfdet_cdf_each(x,D,c,opts)
 %   folder of the MEX file ahead on the path (LTRATIO_CROUTE('on')) all laws go
 %   to the C engine in one call, which spreads them over its threads.
 %   [F,info] = ...: the method, the engine, the number of different laws and
-%   nhanded, the values taken from the old engines (with the MEX file NaN for
+%   nhanded, the values the guard refused (with the MEX file NaN for
 %   more than eight laws; the warning dfdet:parabola says so in any case).
 %
 %   Examples

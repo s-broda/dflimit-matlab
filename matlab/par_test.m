@@ -326,13 +326,13 @@ check('the cache keeps at most eight laws',double(n > 8),0);
 dfdet_cache('clear');
 check('dfdet_cache(''clear'') empties the cache of laws',nlaws_(),0);
 check('a law built again gives the same value',abs(ltratio_cdf(-2,'DT',-7) - a),0);
-% the guard: a law whose table is marked unresolved (as by a fixed start with a large |c g0|) hands its values to the old
+% the guard: a law whose table is marked unresolved hands the values of a law without a fixed start to the old
 % engines, the classical programs for a classical case and the general engine otherwise, with the warning dfdet:parabola
 for k = 1:2
     if k == 1, D = dfdet_trend(0); else, D = dfdet_perron('C',0.5); end
     dfdet_cache('clear'); x = [-3 -2.2];
     dfdet_cdf(x,D,-5);                                           % (the law and the table of q < 0)
-    Q = dfdet_par('law',D,-5,struct()); Q.tabs{1}.unres = 1; dfdet_cache('put','parlaw',Q.key,Q); dfdet_par('warnreset');
+    Q = dfdet_par('law',D,-5,struct()); Q.tabs{1}.unres = 1; Q.tabs{1}.ur(:) = 1; dfdet_cache('put','parlaw',Q.key,Q); dfdet_par('warnreset');
     warning('on','dfdet:parabola'); lastwarn(''); [F,info] = dfdet_cdf(x,D,-5); [~,wid] = lastwarn; warning('off','dfdet:parabola');
     if k == 1, Fo = arrayfun(@(y) ltratio_cdf_old(y,'DU',-5,struct('engine','classical')),x); else, Fo = arrayfun(@(y) dfdet_cdf_old(y,D,-5),x); end
     check(sprintf('the guard, %s: the old engine''s values, nhanded = 2, the warning dfdet:parabola',char(D.name)), ...
@@ -341,8 +341,8 @@ end
 % the guard's checks at the nodes with a fixed start (EXPCHK of DFDET_PAR; the Julia testset "the guard's checks at the
 % nodes, and verified = true where the two evaluations differ"): model A with breaks at 0.05, 0.5, 0.95, c = c0 = 2.99,
 % g0 = 2 (a law of group 16), F(-2.455) = 0.013386465893 by DFLimit.jl.  The shipped rule passes them; the numerator
-% from the one circle (as before 19 December 2026, DFDET_PAR('dev','NCIRC',false)) trips them and the value comes from the
-% old engine with the warning that names them; with the checks off as well (thresholds Inf) the table's check is alone.
+% from the one circle (as before 19 December 2026, DFDET_PAR('dev','NCIRC',false)) trips them and the value is NaN with the
+% warning that names them; with the checks off as well (thresholds Inf) the table's check is alone.
 % What the one circle then returns depends on the rounding of the machine (at this argument a value off by 3e-9 to order
 % one without a warning, or the table's check trips: the C engine on Windows), so that it is printed and not tested;
 % verified = true where the two evaluations differ is tested in group 9 with a tolerance that cannot be met
@@ -358,11 +358,9 @@ check('a law without a fixed start (Perron C, six breaks, c = -5): chk = lphi = 
 dfdet_par('dev','NCIRC',false); dfdet_cache('clear'); dfdet_par('warnreset');
 Q = dfdet_par('law',A3,2.99,oA);
 check(sprintf('the numerator from the one circle: the nodes'' checks trip (chk %.3g, lphi %.3g)',Q.chk,Q.lphi),double(~(Q.chk > 1e-9 || Q.lphi > 1e-8)),0);
-if ~quick                                                % (the old engine's two evaluations of this law, about two minutes each)
-    lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [msg,wid] = lastwarn;
-    check('the one circle: the guard trips, the old engine''s value, the warning dfdet:parabola names the check', ...
-        double(~(info.nhanded == 1 && strcmp(wid,'dfdet:parabola') && contains(msg,'does not reproduce the fixed start''s exponent at its nodes'))) + abs(F - FA),1e-6);
-end
+lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [msg,wid] = lastwarn;
+check('the one circle: the guard trips, NaN, the warning dfdet:parabola names the check', ...
+    double(~(info.nhanded == 1 && isnan(F) && strcmp(wid,'dfdet:parabola') && contains(msg,'does not reproduce the fixed start''s exponent at its nodes') && contains(msg,'NaN is returned'))),0);
 dfdet_par('dev','CHKMAX',Inf); dfdet_par('dev','PHIMAX',Inf); dfdet_cache('clear'); dfdet_par('warnreset');
 lastwarn(''); [F,info] = dfdet_cdf(xA,A3,2.99,oA); [~,wid] = lastwarn;
 fprintf('  ----  the one circle with the checks off (not tested): F off by %.3g on this machine, %d handed on, warning ''%s''\n',abs(F - FA),info.nhanded,wid);
